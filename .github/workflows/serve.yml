@@ -1,0 +1,49 @@
+name: Serve
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/serve.yml'
+      - 'server/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+jobs:
+  serve:
+    runs-on: self-hosted
+    env:
+      PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      APP_NAME: ${{ vars.APP_NAME }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ${{ vars.APP_NAME }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: ./${{ vars.APP_NAME }}
+        run: npm ci
+
+      - name: Start server
+        working-directory: ./${{ vars.APP_NAME }}
+        run: |
+          pm2 delete $APP_NAME-monitor 2>/dev/null || true
+          pm2 delete $APP_NAME 2>/dev/null || true
+          pm2 start "node server/main.mjs" --name $APP_NAME
+          pm2 start "node server/crash-notifier.mjs" --name $APP_NAME-monitor
+          pm2 save
+          osascript -e "tell application \"Messages\" to send \"[$APP_NAME] server restarted (deploy)\" to buddy \"$NOTIFY_PHONE\" of (1st account whose service type = iMessage)"
+        env:
+          AUTH_URL: https://auth.visheshk.org
+          APP_URL: ${{ vars.APP_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PORT: ${{ vars.PORT }}
+          ADMIN_USERNAMES: vishesh-khemani
+          NOTIFY_PHONE: ${{ secrets.NOTIFY_PHONE }}
