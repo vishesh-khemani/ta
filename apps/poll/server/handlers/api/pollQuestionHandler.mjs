@@ -27,11 +27,12 @@ function validate(body) {
 }
 
 export class PollQuestionHandler {
-  constructor({ getLiveQuestion, setLiveQuestion, adminUsernames = new Set(), getSession = () => null, clearSubmissions = () => {} }) {
+  constructor({ getLiveQuestion, setLiveQuestion, adminUsernames = new Set(), getSession = () => null, startSession = () => {}, clearSubmissions = () => {} }) {
     this._get              = getLiveQuestion;
     this._set              = setLiveQuestion;
     this._admins           = adminUsernames;
     this._getSession       = getSession;
+    this._startSession     = startSession;
     this._clearSubmissions = clearSubmissions;
   }
 
@@ -51,12 +52,8 @@ export class PollQuestionHandler {
         }
       }
 
-      const session = this._getSession();
-      console.debug('[poll-question] session check', { session });
-      if (!session) {
-        console.debug('[poll-question] no active session — returning 409');
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'no_active_session' }));
+      if (!this._getSession()) {
+        this._startSession();
       }
 
       let raw = '';

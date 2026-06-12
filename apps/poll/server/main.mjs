@@ -11,7 +11,7 @@ import { FileHandler } from '../../../shared/server/handlers/fileHandler.mjs';
 import { makeAuthMiddleware, getTokenFromCookie } from '../../../shared/server/authMiddleware.mjs';
 import { ConfigHandler } from './handlers/api/configHandler.mjs';
 import { PollQuestionHandler } from './handlers/api/pollQuestionHandler.mjs';
-import { PollSessionHandler } from './handlers/api/pollSessionHandler.mjs';
+import { PollSessionHandler, generateCode } from './handlers/api/pollSessionHandler.mjs';
 import { SubmissionHandler } from './handlers/api/submissionHandler.mjs';
 import { EngagementHandler } from './handlers/api/engagementHandler.mjs';
 import { getLiveQuestion, setLiveQuestion } from './store/questionStore.mjs';
@@ -102,7 +102,7 @@ const pollSessionHandler = new PollSessionHandler({
   clearLiveQuestion: () => setLiveQuestion(null),
   adminUsernames,
 });
-const pollQuestionHandler = new PollQuestionHandler({ getLiveQuestion, setLiveQuestion: setLiveQuestionAndResetTimer, adminUsernames, getSession, clearSubmissions });
+const pollQuestionHandler = new PollQuestionHandler({ getLiveQuestion, setLiveQuestion: setLiveQuestionAndResetTimer, adminUsernames, getSession, startSession: () => startSessionAndResetTimer({ code: generateCode(), started_at: new Date().toISOString() }), clearSubmissions });
 const submissionHandler = new SubmissionHandler({ getSubmissions, addSubmission, getLiveQuestion, getSession, adminUsernames, logEngagement: engagementStore.logEvent });
 const engagementHandler = new EngagementHandler({ queryEvents: engagementStore.queryEvents, adminUsernames });
 const fileHandler = new FileHandler({

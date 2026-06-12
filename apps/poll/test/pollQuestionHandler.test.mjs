@@ -349,16 +349,19 @@ test('pollQuestionHandler POST: coding with non-string starter_code returns 400 
   assert.equal(get().body.error, 'invalid_question');
 });
 
-// POST — no active session returns 409 no_active_session
+// POST — no active session auto-starts one
 
-test('pollQuestionHandler POST: no active session returns 409 no_active_session', async () => {
+test('pollQuestionHandler POST: no active session auto-starts one', async () => {
+  let sessionStarted = false;
   const h = new PollQuestionHandler({
     getLiveQuestion: () => null,
     setLiveQuestion: () => {},
     getSession:      () => null,
+    startSession:    () => { sessionStarted = true; },
+    clearSubmissions: () => {},
   });
   const { res, get } = makeRes();
   await h.handlePost()(makeReq(validMultiple), res);
-  assert.equal(get().statusCode, 409);
-  assert.equal(get().body.error, 'no_active_session');
+  assert.equal(get().statusCode, 200);
+  assert.ok(sessionStarted);
 });

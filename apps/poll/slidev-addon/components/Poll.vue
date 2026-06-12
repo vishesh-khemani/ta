@@ -84,25 +84,9 @@ async function makeLive() {
   }
 
   try {
-    let res = await fetch(`${props.server}/api/poll/question`, {
+    const res = await fetch(`${props.server}/api/poll/question`, {
       method: 'POST', headers, body: JSON.stringify(question),
     })
-
-    if (res.status === 409) {
-      const sessionRes = await fetch(`${props.server}/api/poll/session`, {
-        method: 'POST', headers, body: JSON.stringify({ action: 'start' }),
-      })
-      if (!sessionRes.ok) {
-        const data = await sessionRes.json().catch(() => ({}))
-        pollStatus.value = { success: false, message: data.error === 'forbidden' ? 'Not authorized' : 'Failed to start session' }
-        pollStatusTimer = setTimeout(() => pollStatus.value = null, 3000)
-        return
-      }
-      res = await fetch(`${props.server}/api/poll/question`, {
-        method: 'POST', headers, body: JSON.stringify(question),
-      })
-    }
-
     if (res.ok) {
       pollStatus.value = { success: true, message: 'Live!' }
     } else {

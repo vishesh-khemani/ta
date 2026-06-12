@@ -1,6 +1,6 @@
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-function generateCode() {
+export function generateCode() {
   return Array.from({ length: 6 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join('');
 }
 
