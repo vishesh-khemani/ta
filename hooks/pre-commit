@@ -10,6 +10,15 @@ run_tests() {
   }
 }
 
+run_e2e() {
+  dir=$1
+  printf 'running e2e tests in %s...\n' "$dir"
+  (cd "$dir" && npm run test:ui) || {
+    printf '\ne2e tests failed in %s\n' "$dir" >&2
+    exit 1
+  }
+}
+
 root=$(git rev-parse --show-toplevel)
 run_tests "$root/shared"
 run_tests "$root/apps/auth"
@@ -18,3 +27,7 @@ run_tests "$root/apps/code"
 run_tests "$root/apps/hw"
 run_tests "$root/apps/grade"
 run_tests "$root/launchd"
+run_e2e "$root/apps/poll"
+run_e2e "$root/apps/code"
+run_e2e "$root/apps/hw"
+run_e2e "$root/apps/grade"
