@@ -16,6 +16,9 @@ JWT auth middleware for client apps (not the auth service itself). Checks for a 
 ### `server/handlers/fileHandler.mjs`
 Serves static files. Requires `publicDir` in the constructor. Maps file extensions to MIME types; falls back to `application/octet-stream`. Returns 404 for missing files and blocks path traversal.
 
+### `server/accessLog.mjs`
+Middleware factory that logs requests to a file (NDJSON - timestamp, method, path, user, status). Pass `{ logPath, getUserFromReq }` to the factory function.
+
 ## Usage
 
 ```js

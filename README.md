@@ -8,81 +8,82 @@ Monorepo for personal web apps. Each app runs as an independent PM2 process behi
 | --- | ---- | ----------- |
 | `auth` | 3003 | GitHub OAuth provider - issues JWTs, manages sessions |
 | `poll` | 3004 | Live polling for classroom use - sessions, questions, submissions |
-
-Coming soon: `code`, `hw`, `grade`.
+| `code` | 3005 | Sandboxed code execution in Docker containers |
+| `hw` | 3006 | Assignment management - Canvas + GitHub Classroom integration |
+| `grade` | 3007 | Grading interface - clone repos, run tests, push grades to Canvas |
 
 ## Structure
 
 ```
 apps/
   auth/                   # GitHub OAuth service
-    server/main.mjs       # Entry point
-    server/handlers/      # Route handlers
-    server/state/         # SQLite DB, sessions, users
-    public/               # OAuth popup, access log viewer
-    test/
   poll/                   # Live polling app
-    server/main.mjs       # Entry point
-    server/handlers/      # Route handlers
-    server/store/         # In-memory session/question/submission, NDJSON engagement log
-    public/               # Admin dashboard, student polling UI, embeddable show view
     slidev-addon/         # Slidev Vue component for embedding polls in presentations
-    test/
+  code/                   # Code execution service (requires Docker)
+  hw/                     # Homework/assignment management
+  grade/                  # Grading interface
 shared/
   server/
     router.mjs            # HTTP router
     httpServer.mjs        # HTTP server wrapper
-    authMiddleware.mjs    # JWT + GitHub OAuth SSO (used by client apps)
+    authMiddleware.mjs    # JWT + GitHub OAuth SSO middleware
+    accessLog.mjs         # Access log middleware factory
     handlers/
       fileHandler.mjs     # Static file serving
 launchd/                  # macOS PM2 health monitor (iMessage alerts)
+hooks/
+  pre-commit              # Runs all test suites before commit
 .github/workflows/
-  serve-auth.yml          # Deploy auth
+  serve-auth.yml
+  serve-poll.yml
+  serve-code.yml
+  serve-hw.yml
+  serve-grade.yml
 ```
 
 ## Running an app
 
 ```sh
-cd apps/auth
+cd apps/<name>
 cp .env.example .env
-# fill in GH_CLIENT_ID, GH_CLIENT_SECRET, JWT_SECRET
+# fill in required env vars (see each app's README)
 npm install
-npm run setup-db
 npm run dev
 ```
+
+The `auth` app also requires `npm run setup-db` after install.
 
 ## Tests
 
 ```sh
-cd apps/auth && node --test   # 30 tests
+cd shared && node --test        # 39 tests
+cd apps/auth && node --test     # 30 tests
+cd apps/poll && node --test
+cd apps/code && node --test
+cd apps/hw && node --test
+cd apps/grade && node --test
+cd launchd && node --test
 ```
 
-## Adding a new app
+The pre-commit hook at `hooks/pre-commit` runs all suites. Install it:
 
-1. Create `apps/<name>/` with `server/main.mjs`, `public/`, `test/`, and `package.json`.
-2. Use these shared imports in `server/main.mjs`:
-   ```js
-   import { Router }             from '../../../shared/server/router.mjs';
-   import { HttpServer }         from '../../../shared/server/httpServer.mjs';
-   import { FileHandler }        from '../../../shared/server/handlers/fileHandler.mjs';
-   import { makeAuthMiddleware } from '../../../shared/server/authMiddleware.mjs';
-   ```
-   Pass `publicDir` to `FileHandler`:
-   ```js
-   new FileHandler({ publicDir: resolve(__dirname, '../public') })
-   ```
-3. Copy `.github/workflows/serve-auth.yml` to `serve-<name>.yml` and update the path triggers and PM2 process name.
+```sh
+cp hooks/pre-commit .git/hooks/pre-commit
+```
 
 ## Deployment
 
-GitHub Actions with a self-hosted runner and PM2. Each app has its own workflow triggered on pushes to `apps/<name>/**` or `shared/**`.
+GitHub Actions with a self-hosted runner and PM2. Each app has a manually-triggered workflow (`workflow_dispatch`).
 
-**Repository secrets per app** (Settings - Secrets):
+**Shared secrets** (Settings - Secrets):
 
-| Name              | Required | Notes |
-| ----------------- | -------- | ----- |
-| `JWT_SECRET`      | Yes      | Shared across all apps |
-| `GH_CLIENT_ID`    | auth only | GitHub OAuth app |
-| `GH_CLIENT_SECRET`| auth only | GitHub OAuth app |
+| Name | Required by |
+| ---- | ----------- |
+| `JWT_SECRET` | all apps |
+| `GH_CLIENT_ID` | auth |
+| `GH_CLIENT_SECRET` | auth |
+| `CANVAS_API_URL` | hw, grade |
+| `CANVAS_API_TOKEN` | hw, grade |
+| `GITHUB_TOKEN` | hw, grade |
 
-**Process monitoring**: `launchd/` runs a health check every 60 seconds and sends iMessage alerts on state changes for all PM2 processes. See [launchd/README.md](launchd/README.md).
+**Process monitoring**: `launchd/` runs a health check every 60 seconds and sends iMessage alerts on state changes. See [launchd/README.md](launchd/README.md).
