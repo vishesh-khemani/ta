@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 
-const JWT_SECRET = 'test-secret-playwright';
+const JWT_SECRET = process.env.JWT_SECRET ?? 'test-secret-playwright';
+const cookieDomain = new URL(process.env.BASE_URL ?? 'http://localhost').hostname;
 
 function makeJWT(payload) {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -10,36 +11,43 @@ function makeJWT(payload) {
   return `${header}.${body}.${sig}`;
 }
 
-const ADMIN = { github_username: 'test-admin', github_name: 'Test Admin', github_avatar_url: '' };
+function makeCookie(user) {
+  return { name: 'poll_token', value: makeJWT(user), domain: cookieDomain, path: '/' };
+}
+
+const ADMIN = {
+  github_username: process.env.TEST_ADMIN_USERNAME ?? 'test-admin',
+  github_name: process.env.TEST_ADMIN_NAME ?? 'Test Admin',
+  github_avatar_url: '',
+};
+
+const STUDENT = { github_username: 'test-student', github_name: 'Test Student', github_avatar_url: '' };
 
 const adminBearer = () => ({ Authorization: `Bearer ${makeJWT(ADMIN)}` });
 
-test.beforeEach(async ({ context, request }) => {
-  await context.addCookies([{
-    name: 'poll_token',
-    value: makeJWT(ADMIN),
-    domain: 'localhost',
-    path: '/',
-  }]);
+test.beforeEach(async ({ request }) => {
   // Silently end any session left over from a previous test.
   await request.post('/api/poll/session', { data: { action: 'end' }, headers: adminBearer() });
 });
 
-test('home page shows user profile', async ({ page }) => {
+test('home page shows user profile', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/');
-  await expect(page.locator('#real-name')).toContainText('Test Admin');
-  await expect(page.locator('#github-username')).toHaveText('@test-admin');
+  await expect(page.locator('#real-name')).toContainText(ADMIN.github_name);
+  await expect(page.locator('#github-username')).toHaveText(`@${ADMIN.github_username}`);
   await expect(page.locator('#admin-badge')).toBeVisible();
   await expect(page.locator('#go-btn')).toBeVisible();
 });
 
-test('admin dashboard shows no active session', async ({ page }) => {
+test('admin dashboard shows no active session', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/poll/');
   await expect(page.locator('#no-session-state')).toBeVisible();
   await expect(page.locator('#start-session-btn')).toBeVisible();
 });
 
-test('admin can start a session', async ({ page }) => {
+test('admin can start a session', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/poll/');
   await page.locator('#start-session-btn').click();
   await expect(page.locator('#active-session-state')).toBeVisible();
@@ -47,7 +55,8 @@ test('admin can start a session', async ({ page }) => {
   await expect(page.locator('#no-session-state')).toBeHidden();
 });
 
-test('admin can end a session', async ({ page, request }) => {
+test('admin can end a session', async ({ page, request, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
   await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
   await page.goto('/poll/');
   await expect(page.locator('#active-session-state')).toBeVisible();
@@ -57,22 +66,25 @@ test('admin can end a session', async ({ page, request }) => {
   await expect(page.locator('#active-session-state')).toBeHidden();
 });
 
-test('student live page shows no-session when no session active', async ({ page }) => {
+test('student live page shows no-session when no session active', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/poll/live/');
   await expect(page.locator('#no-session-state')).toBeVisible();
 });
 
-test('student live page shows join prompt when session is active', async ({ page, request }) => {
+test('student live page shows join prompt when session is active', async ({ page, request, context }) => {
   await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
+  await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/poll/live/');
   await expect(page.locator('#join-state')).toBeVisible();
   await expect(page.locator('#join-code-input')).toBeVisible();
 });
 
-test('student can join a session and see waiting state', async ({ page, request }) => {
+test('student can join a session and see waiting state', async ({ page, request, context }) => {
   const res = await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
   const { session } = await res.json();
 
+  await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/poll/live/');
   await expect(page.locator('#join-state')).toBeVisible();
   await page.locator('#join-code-input').fill(session.code);
@@ -88,7 +100,7 @@ async function startSession(request) {
 }
 
 async function setQuestion(request, question) {
-  await request.post('/api/poll/question', { data: { set_by_username: 'test-admin', ...question }, headers: adminBearer() });
+  await request.post('/api/poll/question', { data: { set_by_username: ADMIN.github_username, ...question }, headers: adminBearer() });
 }
 
 async function joinSession(page, code) {
@@ -100,7 +112,8 @@ async function joinSession(page, code) {
 
 // --- admin sets a question via the UI ---
 
-test('admin can set a multiple-choice question', async ({ page, request }) => {
+test('admin can set a multiple-choice question', async ({ page, request, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
   await startSession(request);
 
   await page.goto('/poll/question/');
@@ -114,7 +127,8 @@ test('admin can set a multiple-choice question', async ({ page, request }) => {
   await expect(page.locator('#status')).toContainText('Question is now live!');
 });
 
-test('admin can set an open-ended question', async ({ page, request }) => {
+test('admin can set an open-ended question', async ({ page, request, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
   await startSession(request);
 
   await page.goto('/poll/question/');
@@ -129,7 +143,7 @@ test('admin can set an open-ended question', async ({ page, request }) => {
 
 // --- student sees the live question ---
 
-test('student sees a multiple-choice question', async ({ page, request }) => {
+test('student sees a multiple-choice question', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, {
     type: 'multiple-choice',
@@ -137,6 +151,7 @@ test('student sees a multiple-choice question', async ({ page, request }) => {
     choices: ['3', '4', '5'],
   });
 
+  await context.addCookies([makeCookie(STUDENT)]);
   await joinSession(page, session.code);
 
   await expect(page.locator('#question-state')).toBeVisible();
@@ -144,10 +159,11 @@ test('student sees a multiple-choice question', async ({ page, request }) => {
   await expect(page.locator('.choice-btn')).toHaveCount(3);
 });
 
-test('student sees an open-ended question', async ({ page, request }) => {
+test('student sees an open-ended question', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.' });
 
+  await context.addCookies([makeCookie(STUDENT)]);
   await joinSession(page, session.code);
 
   await expect(page.locator('#question-state')).toBeVisible();
@@ -157,7 +173,7 @@ test('student sees an open-ended question', async ({ page, request }) => {
 
 // --- student submits an answer ---
 
-test('student can submit a multiple-choice answer', async ({ page, request }) => {
+test('student can submit a multiple-choice answer', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, {
     type: 'multiple-choice',
@@ -165,6 +181,7 @@ test('student can submit a multiple-choice answer', async ({ page, request }) =>
     choices: ['3', '4', '5'],
   });
 
+  await context.addCookies([makeCookie(STUDENT)]);
   await joinSession(page, session.code);
   await expect(page.locator('#question-state')).toBeVisible();
 
@@ -173,10 +190,11 @@ test('student can submit a multiple-choice answer', async ({ page, request }) =>
   await expect(page.locator('#submitted-answer')).toContainText('B. 4');
 });
 
-test('student can submit an open-ended answer', async ({ page, request }) => {
+test('student can submit an open-ended answer', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.' });
 
+  await context.addCookies([makeCookie(STUDENT)]);
   await joinSession(page, session.code);
   await expect(page.locator('#open-ended-form')).toBeVisible();
 

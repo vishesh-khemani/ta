@@ -70,8 +70,10 @@ The poll app also has Playwright browser tests (not run by the hook):
 ```sh
 cd apps/poll
 npm run install:browsers   # first time only
-npm run test:ui
+npm run test:ui            # runs against a local server
 ```
+
+The poll deploy workflow also runs these against the live server after deployment. See [apps/poll/README.md](apps/poll/README.md) for how to run them manually against the deployed URL.
 
 The pre-commit hook at `hooks/pre-commit` runs all unit suites. Install it:
 
@@ -93,5 +95,7 @@ GitHub Actions with a self-hosted runner and PM2. Each app has a manually-trigge
 | `CANVAS_API_URL` | hw, grade |
 | `CANVAS_API_TOKEN` | hw, grade |
 | `GITHUB_TOKEN` | hw, grade |
+| `TEST_ADMIN_USERNAME` | poll (post-deploy e2e) |
+| `TEST_ADMIN_NAME` | poll (post-deploy e2e) |
 
 **Process monitoring**: `launchd/` runs a health check every 60 seconds and sends iMessage alerts on state changes. See [launchd/README.md](launchd/README.md).

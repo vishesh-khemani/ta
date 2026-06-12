@@ -64,4 +64,16 @@ Then run:
 npm run test:ui
 ```
 
-Playwright starts the server on port 14004 with a test JWT secret and injects a signed cookie, so no running auth service or `.env` file is needed.
+Playwright starts the server on port 14004 with a test JWT secret. Each test injects its own signed cookie - admin tests use `test-admin` (in `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No running auth service or `.env` file is needed.
+
+To run against the deployed server instead, set `BASE_URL`, `JWT_SECRET`, `TEST_ADMIN_USERNAME`, and `TEST_ADMIN_NAME` - no local server will be started:
+
+```sh
+BASE_URL=https://poll-v2.visheshk.org \
+JWT_SECRET=<real-secret> \
+TEST_ADMIN_USERNAME=<github-username> \
+TEST_ADMIN_NAME=<display-name> \
+npm run test:ui
+```
+
+The deploy workflow (`serve-poll.yml`) runs this automatically after starting the server, using GitHub secrets.
