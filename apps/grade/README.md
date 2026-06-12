@@ -47,6 +47,38 @@ npm run dev
 
 ## Tests
 
+Unit tests (picked up by the pre-commit hook):
+
 ```sh
 node --test
 ```
+
+Browser (Playwright) tests - first-time setup:
+
+```sh
+npm install
+npm run install:browsers   # installs Chromium
+```
+
+Then run:
+
+```sh
+npm run test:ui
+```
+
+Playwright starts the server on port 14007 with a test JWT secret. Admin tests use `vishesh-khemani` (the default `ADMIN_USERNAMES`), student tests use `test-student`. The hw service does not need to be running - tests only cover auth-gated page behavior.
+
+To run against the deployed server instead, set `BASE_URL` and `JWT_SECRET` - no local server will be started:
+
+```sh
+BASE_URL=http://localhost:3007 \
+JWT_SECRET=<real-secret> \
+npm run test:ui
+```
+
+Use `localhost:3007` rather than the public Cloudflare URL. Going through Cloudflare can cause failures for several reasons:
+- Cloudflare may add bot-protection challenges or redirects that the headless browser doesn't handle.
+- Additional round-trip latency can cause async page state to not be ready when assertions run.
+- Cookie domain matching is stricter over HTTPS and can silently drop injected cookies.
+
+The deploy workflow (`serve-grade.yml`) runs this automatically after starting the server, using GitHub secrets.
