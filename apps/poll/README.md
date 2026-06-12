@@ -64,7 +64,7 @@ Then run:
 npm run test:ui
 ```
 
-Playwright starts the server on port 14004 with a test JWT secret. Each test injects its own signed cookie - admin tests use `test-admin` (in `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No running auth service or `.env` file is needed.
+Playwright starts the server on port 14004 with a test JWT secret. Each test injects its own signed cookie - admin tests use `vishesh-khemani` (the default `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No running auth service or `.env` file is needed.
 
 To run against the deployed server instead, set `BASE_URL`, `JWT_SECRET`, `TEST_ADMIN_USERNAME`, and `TEST_ADMIN_NAME` - no local server will be started:
 
@@ -73,5 +73,10 @@ BASE_URL=http://localhost:3004 \
 JWT_SECRET=<real-secret> \
 npm run test:ui
 ```
+
+Use `localhost:3004` rather than the public Cloudflare URL. Going through Cloudflare can cause failures for several reasons:
+- Cloudflare may add bot-protection challenges or redirects that the headless browser doesn't handle.
+- Additional round-trip latency can cause async page state (e.g. fetched session data) to not be ready when assertions run.
+- Cookie domain matching is stricter over HTTPS and can silently drop injected cookies.
 
 The deploy workflow (`serve-poll.yml`) runs this automatically after starting the server, using GitHub secrets.
