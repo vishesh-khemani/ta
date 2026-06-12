@@ -47,7 +47,7 @@ jobs:
         working-directory: ./apps/poll
         run: npm run test:ui
         env:
-          BASE_URL: https://poll-v2.visheshk.org
+          BASE_URL: http://localhost:3004
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           TEST_ADMIN_USERNAME: ${{ secrets.TEST_ADMIN_USERNAME }}
           TEST_ADMIN_NAME: ${{ secrets.TEST_ADMIN_NAME }}

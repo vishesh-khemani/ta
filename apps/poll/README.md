@@ -13,31 +13,31 @@ npm run dev
 
 ## Environment variables
 
-| Variable | Required | Default | Description |
-| -------- | -------- | ------- | ----------- |
-| `APP_URL` | yes | - | Public URL of this app (used for auth redirects) |
-| `JWT_SECRET` | yes | - | Shared JWT signing secret |
-| `PORT` | yes | - | Port to listen on (3004 in production) |
-| `AUTH_URL` | no | `https://auth.visheshk.org` | Public URL of the auth service |
-| `AUTH_INTERNAL_URL` | no | `http://localhost:3003` | Internal URL of the auth service |
-| `CODE_INTERNAL_URL` | no | - | Internal URL of the code service (enables coding questions) |
-| `ADMIN_USERNAMES` | no | `vishesh-khemani` | Comma-separated admin GitHub usernames |
-| `ENGAGEMENT_LOG` | no | `~/Documents/poll-data/engagement.ndjson` | NDJSON engagement log path |
-| `ENGAGEMENT_LOG_MAX_AGE_DAYS` | no | `15` | Prune entries older than N days |
-| `ACCESS_LOG` | no | `~/Documents/poll-data/access.log` | Access log path |
-| `SESSION_IDLE_TIMEOUT_MINUTES` | no | `60` | Auto-end session after N minutes of inactivity |
+| Variable                       | Required | Default                                   | Description                                                 |
+| ------------------------------ | -------- | ----------------------------------------- | ----------------------------------------------------------- |
+| `APP_URL`                      | yes      | -                                         | Public URL of this app (used for auth redirects)            |
+| `JWT_SECRET`                   | yes      | -                                         | Shared JWT signing secret                                   |
+| `PORT`                         | yes      | -                                         | Port to listen on (3004 in production)                      |
+| `AUTH_URL`                     | no       | `https://auth.visheshk.org`               | Public URL of the auth service                              |
+| `AUTH_INTERNAL_URL`            | no       | `http://localhost:3003`                   | Internal URL of the auth service                            |
+| `CODE_INTERNAL_URL`            | no       | -                                         | Internal URL of the code service (enables coding questions) |
+| `ADMIN_USERNAMES`              | no       | `vishesh-khemani`                         | Comma-separated admin GitHub usernames                      |
+| `ENGAGEMENT_LOG`               | no       | `~/Documents/poll-data/engagement.ndjson` | NDJSON engagement log path                                  |
+| `ENGAGEMENT_LOG_MAX_AGE_DAYS`  | no       | `15`                                      | Prune entries older than N days                             |
+| `ACCESS_LOG`                   | no       | `~/Documents/poll-data/access.log`        | Access log path                                             |
+| `SESSION_IDLE_TIMEOUT_MINUTES` | no       | `60`                                      | Auto-end session after N minutes of inactivity              |
 
 ## Key routes
 
-| Method | Path | Description |
-| ------ | ---- | ----------- |
-| `GET/POST` | `/api/poll/session` | Get or start/end a polling session (POST: admin only) |
-| `GET/POST` | `/api/poll/question` | Get or set the live question (POST: admin only) |
-| `GET/POST` | `/api/poll/submission` | Get submissions or submit an answer |
-| `GET` | `/api/poll/stats` | Engagement stats (admin only) |
-| `POST` | `/api/code/run` | Proxy code execution to the code service |
-| `GET` | `/show/*` | Embeddable read-only question display (no auth required) |
-| `GET` | `/logs/access` | Access log (admin only) |
+| Method     | Path                   | Description                                              |
+| ---------- | ---------------------- | -------------------------------------------------------- |
+| `GET/POST` | `/api/poll/session`    | Get or start/end a polling session (POST: admin only)    |
+| `GET/POST` | `/api/poll/question`   | Get or set the live question (POST: admin only)          |
+| `GET/POST` | `/api/poll/submission` | Get submissions or submit an answer                      |
+| `GET`      | `/api/poll/stats`      | Engagement stats (admin only)                            |
+| `POST`     | `/api/code/run`        | Proxy code execution to the code service                 |
+| `GET`      | `/show/*`              | Embeddable read-only question display (no auth required) |
+| `GET`      | `/logs/access`         | Access log (admin only)                                  |
 
 ## Slidev addon
 
@@ -69,10 +69,8 @@ Playwright starts the server on port 14004 with a test JWT secret. Each test inj
 To run against the deployed server instead, set `BASE_URL`, `JWT_SECRET`, `TEST_ADMIN_USERNAME`, and `TEST_ADMIN_NAME` - no local server will be started:
 
 ```sh
-BASE_URL=https://poll-v2.visheshk.org \
+BASE_URL=http://localhost:3004 \
 JWT_SECRET=<real-secret> \
-TEST_ADMIN_USERNAME=<github-username> \
-TEST_ADMIN_NAME=<display-name> \
 npm run test:ui
 ```
 
