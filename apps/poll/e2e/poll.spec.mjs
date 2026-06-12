@@ -16,8 +16,8 @@ function makeCookie(user) {
 }
 
 const ADMIN = {
-  github_username: process.env.TEST_ADMIN_USERNAME ?? 'test-admin',
-  github_name: process.env.TEST_ADMIN_NAME ?? 'Test Admin',
+  github_username: process.env.TEST_ADMIN_USERNAME || 'test-admin',
+  github_name: process.env.TEST_ADMIN_NAME || 'Test Admin',
   github_avatar_url: '',
 };
 
