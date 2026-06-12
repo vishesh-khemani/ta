@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+run_tests() {
+  dir=$1
+  printf 'running tests in %s...\n' "$dir"
+  (cd "$dir" && node --test --test-reporter=spec 2>&1) || {
+    printf '\ntests failed in %s\n' "$dir" >&2
+    exit 1
+  }
+}
+
+root=$(git rev-parse --show-toplevel)
+run_tests "$root/shared"
+run_tests "$root/apps/auth"
+run_tests "$root/apps/poll"
