@@ -32,7 +32,7 @@ export function check(list, prev) {
     } else if (was.status !== 'online' && status === 'online') {
       notifications.push(`[${name}] recovered (now online)`);
     } else if (status === 'online' && uptime !== was.uptime) {
-      notifications.push(`[${name}] restarted at ${new Date().toISOString()}`);
+      notifications.push(`[${name}] restarted at ${new Date().toLocaleString('sv')}`);
     }
   }
   for (const name of Object.keys(prev)) {
