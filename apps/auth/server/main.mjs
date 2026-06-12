@@ -82,10 +82,6 @@ const authHandler = new AuthHandler({
 
 const router = new Router();
 router.addGlobal(accessLog.middleware);
-router.addGlobal((req, res) => {
-  const start = Date.now();
-  res.on('finish', () => console.log(`${new Date().toLocaleString('sv')} ${req.method} ${req.url} ${res.statusCode} ${Date.now() - start}ms`));
-});
 router.addRoute('GET|POST',       url => url.startsWith('/auth/'),     authHandler.handle());
 router.addRoute('GET|POST|PATCH', url => url.startsWith('/api/auth/'), authHandler.handle());
 router.addRoute('GET',            url => url === '/logs/access',       accessLog.handler);

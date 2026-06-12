@@ -37,7 +37,7 @@ npm run dev
 | `GET`      | `/api/poll/stats`      | Engagement stats (admin only)                            |
 | `POST`     | `/api/code/run`        | Proxy code execution to the code service                 |
 | `GET`      | `/show/*`              | Embeddable read-only question display (no auth required) |
-| `GET`      | `/logs/access`         | Access log (admin only)                                  |
+| `GET`      | `/logs/access`         | Access log viewer (admin only)                           |
 
 ## Slidev addon
 

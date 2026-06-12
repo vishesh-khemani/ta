@@ -9,7 +9,7 @@ import { Router } from './router.mjs';
 import { HttpServer } from './httpServer.mjs';
 import { FileHandler } from './handlers/fileHandler.mjs';
 import { makeAuthMiddleware } from './authMiddleware.mjs';
-import { AccessLogHandler } from './handlers/accessLogHandler.mjs';
+import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 import { HwHandler } from './handlers/hwHandler.mjs';
 import { CloneHandler } from './handlers/cloneHandler.mjs';
 import { TestHandler } from './handlers/testHandler.mjs';
@@ -49,11 +49,10 @@ const adminUsernames = new Set(
 );
 const cookiePat = new RegExp(`(?:^|;\\s*)${APP_NAME}_token=([^;]+)`);
 
-const accessLog = new AccessLogHandler({
+const accessLog = makeAccessLog({
   logPath: resolvePath(ACCESS_LOG ?? `~/Documents/${APP_NAME}-data/access.log`),
   adminUsernames,
 });
-accessLog.startPurger();
 
 const hwHandler = new HwHandler({ hwUrl: HW_INTERNAL_URL, cookiePat, adminUsernames });
 
@@ -94,8 +93,7 @@ const authMiddleware = makeAuthMiddleware({
 
 const router = new Router();
 
-router.addGlobal(accessLog.middleware());
-router.addGlobal((req) => { console.log(`${req.method} ${req.url}`); });
+router.addGlobal(accessLog.middleware);
 
 const corsOrigins = new Set(CORS_ORIGIN.split(',').map(s => s.trim()).filter(Boolean));
 if (corsOrigins.size > 0) {
@@ -128,7 +126,7 @@ router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), hwHandle);
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), hwHandle);
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), hwHandle);
 
-router.addRoute('GET', url => url === '/logs/access', accessLog.handle());
+router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.count());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.handle());

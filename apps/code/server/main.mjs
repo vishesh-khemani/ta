@@ -1,7 +1,6 @@
 import { config } from 'dotenv';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync, appendFileSync, readFileSync, writeFileSync, renameSync } from 'fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, '../.env') });
@@ -14,6 +13,7 @@ import { UsageHandler } from './handlers/api/usageHandler.mjs';
 import { run } from './runner.mjs';
 import { makeAuthMiddleware } from '../../../shared/server/authMiddleware.mjs';
 import { makeUsageStore } from './store/usageStore.mjs';
+import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 
 const {
   PORT = '4005',
@@ -39,27 +39,10 @@ const resolvedAccessLogPath = (() => {
   const p = ACCESS_LOG ?? '~/Documents/code-data/access.log';
   return p.startsWith('~/') ? resolve(process.env.HOME ?? '~', p.slice(2)) : resolve(p);
 })();
-mkdirSync(dirname(resolvedAccessLogPath), { recursive: true });
-
-const ACCESS_LOG_TTL = 7 * 24 * 60 * 60 * 1000;
-
-function purgeOldAccessLogs() {
-  try {
-    const cutoff = Date.now() - ACCESS_LOG_TTL;
-    const kept = readFileSync(resolvedAccessLogPath, 'utf8')
-      .split('\n')
-      .filter(line => { try { return line && JSON.parse(line).ts >= cutoff; } catch { return false; } });
-    writeFileSync(resolvedAccessLogPath + '.tmp', kept.join('\n') + (kept.length ? '\n' : ''));
-    renameSync(resolvedAccessLogPath + '.tmp', resolvedAccessLogPath);
-  } catch (err) {
-    if (err.code !== 'ENOENT') console.error('Access log purge error:', err);
-  }
-}
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-purgeOldAccessLogs();
-setInterval(purgeOldAccessLogs, MS_PER_DAY).unref();
+const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
 
 const usageStore = makeUsageStore(USAGE_LOG);
 const maxAgeDays = parseInt(USAGE_LOG_MAX_AGE_DAYS, 10);
@@ -78,15 +61,7 @@ const fileHandler = new FileHandler({ publicDir: resolve(__dirname, '../public')
 const authMiddleware = makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL, appUrl: APP_URL, jwtSecret: JWT_SECRET });
 
 const router = new Router();
-router.addGlobal((req, res) => {
-  res.on('finish', () => {
-    const path = new URL(req.url, 'http://localhost').pathname;
-    const github_username = req.user?.github_username ?? null;
-    const line = JSON.stringify({ ts: Date.now(), method: req.method, path, github_username, status: res.statusCode });
-    appendFileSync(resolvedAccessLogPath, line + '\n');
-  });
-});
-router.addGlobal((req) => { console.log(`${req.method} ${req.url}`); });
+router.addGlobal(accessLog.middleware);
 const corsOrigins = new Set(CORS_ORIGIN.split(',').map(s => s.trim()).filter(Boolean));
 if (corsOrigins.size > 0) {
   router.addGlobal((req, res) => {
@@ -111,18 +86,7 @@ router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
 });
-router.addRoute('GET', url => url === '/logs/access', (req, res) => {
-  if (!req.user) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unauthorized' })); return; }
-  if (!adminUsernames.has(req.user.github_username)) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Forbidden' })); return; }
-  try {
-    const entries = readFileSync(resolvedAccessLogPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(entries));
-  } catch (err) {
-    if (err.code === 'ENOENT') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('[]'); return; }
-    res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Failed to read logs' }));
-  }
-});
+router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 router.addRoute('GET', () => true, fileHandler.handle());
 
 const server = new HttpServer(router);

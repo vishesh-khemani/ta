@@ -44,6 +44,7 @@ npm run dev
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/feedback` | Push feedback to GitHub |
 | `POST` | `/api/courses/:cid/assignments/:aid/canvas` | Sync grades to Canvas |
+| `GET` | `/logs/access` | Access log viewer (admin only) |
 
 ## Tests
 

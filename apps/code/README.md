@@ -38,7 +38,7 @@ npm run dev
 | `POST` | `/api/run` | Execute code (requires auth; max 10 concurrent) |
 | `GET` | `/api/usage` | Execution usage stats (admin only) |
 | `GET` | `/api/me` | Current user |
-| `GET` | `/logs/access` | Access log (admin only) |
+| `GET` | `/logs/access` | Access log viewer (admin only) |
 
 ## Tests
 

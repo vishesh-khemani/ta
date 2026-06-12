@@ -17,7 +17,12 @@ JWT auth middleware for client apps (not the auth service itself). Checks for a 
 Serves static files. Requires `publicDir` in the constructor. Maps file extensions to MIME types; falls back to `application/octet-stream`. Returns 404 for missing files and blocks path traversal.
 
 ### `server/accessLog.mjs`
-Middleware factory that logs requests to a file (NDJSON - timestamp, method, path, user, status). Pass `{ logPath, getUserFromReq }` to the factory function.
+Middleware factory. `makeAccessLog({ logPath, getUser, adminUsernames, maxSizeBytes, maxRotations })` returns `{ middleware, handler }`.
+
+- `middleware` logs each request to stdout (`console.log`) and appends a JSON line to `logPath`. Each entry includes: `ts`, `method`, `path`, `github_username`, `status`, `latencyMs`, `ip`.
+- `handler` serves an admin-only log viewer at `/logs/access`. Browser requests get a filterable/sortable HTML UI; requests with `Accept: application/json` or `?format=json` get a JSON array. Supports query params: `user`, `method`, `path`, `status`, `from`, `to`, `sort`, `order`, `limit`.
+- Rotation: when the log file exceeds `maxSizeBytes` (default 10 MB) it is shifted to `.1`–`.N` (default 5 rotated files). Oldest rotation is deleted when a new one is created.
+- `getUser` defaults to `(req) => req.user?.github_username ?? null` (works for all client apps). The auth app overrides it with a session-based lookup.
 
 ## Usage
 

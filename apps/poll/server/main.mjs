@@ -1,7 +1,6 @@
 import { config } from 'dotenv';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync, appendFileSync, readFileSync, writeFileSync, renameSync } from 'fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, '../.env') });
@@ -19,6 +18,7 @@ import { getLiveQuestion, setLiveQuestion } from './store/questionStore.mjs';
 import { getSession, startSession, endSession } from './store/sessionStore.mjs';
 import { getSubmissions, addSubmission, clearSubmissions } from './store/submissionStore.mjs';
 import { makeEngagementStore } from './store/engagementStore.mjs';
+import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 
 const {
   APP_NAME = 'poll',
@@ -46,27 +46,10 @@ const resolvedAccessLogPath = (() => {
   const p = ACCESS_LOG ?? '~/Documents/poll-data/access.log';
   return p.startsWith('~/') ? resolve(process.env.HOME ?? '~', p.slice(2)) : resolve(p);
 })();
-mkdirSync(dirname(resolvedAccessLogPath), { recursive: true });
-
-const ACCESS_LOG_TTL = 7 * 24 * 60 * 60 * 1000;
-
-function purgeOldAccessLogs() {
-  try {
-    const cutoff = Date.now() - ACCESS_LOG_TTL;
-    const kept = readFileSync(resolvedAccessLogPath, 'utf8')
-      .split('\n')
-      .filter(line => { try { return line && JSON.parse(line).ts >= cutoff; } catch { return false; } });
-    writeFileSync(resolvedAccessLogPath + '.tmp', kept.join('\n') + (kept.length ? '\n' : ''));
-    renameSync(resolvedAccessLogPath + '.tmp', resolvedAccessLogPath);
-  } catch (err) {
-    if (err.code !== 'ENOENT') console.error('Access log purge error:', err);
-  }
-}
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-purgeOldAccessLogs();
-setInterval(purgeOldAccessLogs, MS_PER_DAY).unref();
+const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
 
 const engagementStore = makeEngagementStore(ENGAGEMENT_LOG);
 const maxAgeDays = parseInt(ENGAGEMENT_LOG_MAX_AGE_DAYS, 10);
@@ -127,14 +110,7 @@ const fileHandler = new FileHandler({ publicDir: resolve(__dirname, '../public')
 const router = new Router();
 const cookieName = `${APP_NAME}_token`;
 router.addGlobal(makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL, appUrl: APP_URL, jwtSecret: JWT_SECRET, cookieName, publicPathPrefixes: ['/show/'] }));
-router.addGlobal((req, res) => {
-  res.on('finish', () => {
-    const path = new URL(req.url, 'http://localhost').pathname;
-    const line = JSON.stringify({ ts: Date.now(), method: req.method, path, github_username: req.user?.github_username ?? null, status: res.statusCode });
-    appendFileSync(resolvedAccessLogPath, line + '\n');
-  });
-});
-router.addGlobal((req, _res) => { console.log(`${req.method} ${req.url}`); });
+router.addGlobal(accessLog.middleware);
 router.addGlobal((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -165,18 +141,7 @@ router.addRoute('POST', url => url === '/api/poll/question', pollQuestionHandler
 router.addRoute('GET', url => url === '/api/poll/submission', submissionHandler.handleGet());
 router.addRoute('POST', url => url === '/api/poll/submission', submissionHandler.handlePost());
 router.addRoute('GET', url => url === '/api/poll/stats', engagementHandler.handle());
-router.addRoute('GET', url => url === '/logs/access', (req, res) => {
-  if (!req.user) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unauthorized' })); return; }
-  if (!adminUsernames.has(req.user.github_username)) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Forbidden' })); return; }
-  try {
-    const entries = readFileSync(resolvedAccessLogPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(entries));
-  } catch (err) {
-    if (err.code === 'ENOENT') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('[]'); return; }
-    res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Failed to read logs' }));
-  }
-});
+router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 router.addRoute('POST', url => url === '/api/code/run', async (req, res) => {
   if (!req.user) {
     res.writeHead(401, { 'Content-Type': 'application/json' });

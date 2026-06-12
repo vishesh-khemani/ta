@@ -41,6 +41,7 @@ npm run dev
 | `POST` | `/api/assignments/:id/accept` | Create GitHub repos for all students |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
+| `GET` | `/logs/access` | Access log viewer (admin only) |
 
 ## Tests
 
