@@ -5,7 +5,7 @@ const isRemote = !BASE_URL.startsWith('http://localhost');
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 15_000,
+  timeout: isRemote ? 30_000 : 15_000,
   use: {
     baseURL: BASE_URL,
   },

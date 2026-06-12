@@ -16,8 +16,8 @@ function makeCookie(user) {
 }
 
 const ADMIN = {
-  github_username: process.env.TEST_ADMIN_USERNAME || 'test-admin',
-  github_name: process.env.TEST_ADMIN_NAME || 'Test Admin',
+  github_username: process.env.TEST_ADMIN_USERNAME || 'vishesh-khemani',
+  github_name: process.env.TEST_ADMIN_NAME || 'Vishesh Khemani',
   github_avatar_url: '',
 };
 
@@ -27,7 +27,9 @@ const adminBearer = () => ({ Authorization: `Bearer ${makeJWT(ADMIN)}` });
 
 test.beforeEach(async ({ request }) => {
   // Silently end any session left over from a previous test.
-  await request.post('/api/poll/session', { data: { action: 'end' }, headers: adminBearer() });
+  try {
+    await request.post('/api/poll/session', { data: { action: 'end' }, headers: adminBearer(), timeout: 3000 });
+  } catch {}
 });
 
 test('home page shows user profile', async ({ page, context }) => {
@@ -42,6 +44,7 @@ test('home page shows user profile', async ({ page, context }) => {
 test('admin dashboard shows no active session', async ({ page, context }) => {
   await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/poll/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('#no-session-state')).toBeVisible();
   await expect(page.locator('#start-session-btn')).toBeVisible();
 });
@@ -49,6 +52,7 @@ test('admin dashboard shows no active session', async ({ page, context }) => {
 test('admin can start a session', async ({ page, context }) => {
   await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/poll/');
+  await page.waitForTimeout(2000);
   await page.locator('#start-session-btn').click();
   await expect(page.locator('#active-session-state')).toBeVisible();
   await expect(page.locator('#session-code')).not.toBeEmpty();
@@ -59,6 +63,7 @@ test('admin can end a session', async ({ page, request, context }) => {
   await context.addCookies([makeCookie(ADMIN)]);
   await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
   await page.goto('/poll/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('#active-session-state')).toBeVisible();
 
   await page.locator('#end-session-btn').click();
@@ -69,6 +74,7 @@ test('admin can end a session', async ({ page, request, context }) => {
 test('student live page shows no-session when no session active', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/poll/live/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('#no-session-state')).toBeVisible();
 });
 
@@ -76,6 +82,7 @@ test('student live page shows join prompt when session is active', async ({ page
   await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/poll/live/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('#join-state')).toBeVisible();
   await expect(page.locator('#join-code-input')).toBeVisible();
 });
@@ -86,6 +93,7 @@ test('student can join a session and see waiting state', async ({ page, request,
 
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/poll/live/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('#join-state')).toBeVisible();
   await page.locator('#join-code-input').fill(session.code);
   await page.locator('#join-btn').click();
@@ -105,6 +113,7 @@ async function setQuestion(request, question) {
 
 async function joinSession(page, code) {
   await page.goto('/poll/live/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('#join-state')).toBeVisible();
   await page.locator('#join-code-input').fill(code);
   await page.locator('#join-btn').click();
@@ -117,6 +126,7 @@ test('admin can set a multiple-choice question', async ({ page, request, context
   await startSession(request);
 
   await page.goto('/poll/question/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('[type="submit"]')).toBeEnabled();
 
   await page.locator('#question-text').fill('What is 2 + 2?');
@@ -132,6 +142,7 @@ test('admin can set an open-ended question', async ({ page, request, context }) 
   await startSession(request);
 
   await page.goto('/poll/question/');
+  await page.waitForTimeout(2000);
   await expect(page.locator('[type="submit"]')).toBeEnabled();
 
   await page.locator('#question-type').selectOption('open-ended');
