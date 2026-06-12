@@ -4,19 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Assignments</title>
+  <link rel="stylesheet" href="/common.css">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
-    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; }
+    body { margin: 40px; }
+    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
     .app-name { font-size: 1.5rem; font-weight: 700; }
-    .user-badge { font-size: 0.85rem; color: #666; }
-    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
-    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
     .back-link:hover { text-decoration: underline; }
     h1 { margin: 0 0 32px; }
-    .error-msg { color: #c00; font-size: 0.9rem; }
-    .empty-msg { color: #888; font-size: 0.9rem; }
     table { border-collapse: collapse; width: 100%; max-width: 700px; font-size: 0.9rem; }
-    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #e0e0e0; font-size: 0.8rem; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
     tr:last-child td { border-bottom: none; }
     tr.assignment-row { cursor: pointer; }

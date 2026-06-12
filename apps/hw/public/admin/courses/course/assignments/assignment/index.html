@@ -4,12 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Assignment</title>
+  <link rel="stylesheet" href="/common.css">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
-    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
-    .username-badge { font-size: 0.85rem; color: #666; }
-    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
-    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    body { margin: 40px; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    .back-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
     .back-link:hover { text-decoration: underline; }
     h1 { margin: 0 0 6px; }
     .assignment-meta { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
@@ -19,31 +18,31 @@
     .status-locked { background: #fef9c3; color: #854d0e; }
     .created-at { font-size: 0.85rem; color: #888; }
     h2 { font-size: 1rem; margin: 0; }
-    .empty { color: #888; font-size: 0.9rem; }
+    .empty { color: var(--muted); font-size: 0.9rem; }
     table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
-    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #e0e0e0; font-size: 0.8rem; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
     tr:last-child td { border-bottom: none; }
     .none { color: #bbb; }
     .people-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
     .people-header h2 { margin: 0; }
-    #refresh-repo-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid #ccc; border-radius: 4px; background: #f9f9f9; cursor: pointer; }
+    #refresh-repo-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: #f9f9f9; cursor: pointer; }
     #refresh-repo-btn:hover:not(:disabled) { background: #f0f0f0; }
     #refresh-repo-btn:disabled { opacity: 0.6; cursor: default; }
     .stale-yes { color: #b45309; font-weight: 600; }
     .stale-no { color: #15803d; }
-    .repo-info-error { color: #c00; font-size: 0.8rem; cursor: help; }
-    .repo-info-fetch-error { font-size: 0.8rem; color: #c00; margin-left: 8px; }
-    #update-stale-repos-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid #ccc; border-radius: 4px; background: #f9f9f9; cursor: pointer; }
+    .repo-info-error { color: var(--error-color); font-size: 0.8rem; cursor: help; }
+    .repo-info-fetch-error { font-size: 0.8rem; color: var(--error-color); margin-left: 8px; }
+    #update-stale-repos-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: #f9f9f9; cursor: pointer; }
     #update-stale-repos-btn:hover:not(:disabled) { background: #f0f0f0; }
     #update-stale-repos-btn:disabled { opacity: 0.6; cursor: default; }
-    .update-stale-repos-result { font-size: 0.8rem; color: #555; margin-left: 8px; }
-    .update-stale-repos-result.result-failed { color: #c00; }
+    .update-stale-repos-result { font-size: 0.8rem; color: var(--muted); margin-left: 8px; }
+    .update-stale-repos-result.result-failed { color: var(--error-color); }
   </style>
 </head>
 <body>
   <div class="header">
-    <span id="username-badge" class="username-badge"></span>
+    <span id="user-badge" class="user-badge"></span>
     <a id="back-link" href="../" class="back-link">&#8592; Assignments</a>
   </div>
 

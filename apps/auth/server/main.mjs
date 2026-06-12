@@ -68,7 +68,10 @@ const accessLog = makeAccessLog({
   adminUsernames,
 });
 
-const fileHandler = new FileHandler({ publicDir: resolve(__dirname, '../public') });
+const fileHandler = new FileHandler({
+  publicDir:       resolve(__dirname, '../public'),
+  sharedPublicDir: resolve(__dirname, '../../../shared/client'),
+});
 const authHandler = new AuthHandler({
   sessionState,
   usersState,

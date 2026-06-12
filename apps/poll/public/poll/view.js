@@ -1,6 +1,8 @@
+import { renderUserBadge } from '/user.js';
+
 export class PollView {
   constructor() {
-    this._badge                = document.getElementById('username-badge');
+    this._badge                = document.getElementById('user-badge');
     this._noSessionState       = document.getElementById('no-session-state');
     this._activeSessionState   = document.getElementById('active-session-state');
     this._sessionCode          = document.getElementById('session-code');
@@ -29,8 +31,8 @@ export class PollView {
     });
   }
 
-  setUsername(name) {
-    this._badge.textContent = name;
+  setUser(user) {
+    renderUserBadge(this._badge, user);
     this._badge.classList.remove('hidden');
   }
 

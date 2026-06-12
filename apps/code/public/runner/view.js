@@ -23,7 +23,7 @@ export class RunnerView {
     this._outputText     = document.getElementById('output-text');
     this._userInfo       = document.getElementById('user-info');
     this._userAvatar     = document.getElementById('user-avatar');
-    this._userLogin      = document.getElementById('user-login');
+    this._userBadge      = document.getElementById('user-badge');
     this._adminBadge     = document.getElementById('admin-badge');
     this._usageLink      = document.getElementById('usage-link');
 
@@ -133,7 +133,7 @@ export class RunnerView {
     if (!user) return;
     if (user.github_avatar_url) this._userAvatar.src = user.github_avatar_url;
     else this._userAvatar.remove();
-    this._userLogin.textContent = user.github_username ?? user.github_name ?? '';
+    this._userBadge.textContent = user.github_username ?? user.github_name ?? '';
     if (user.isAdmin) {
       this._adminBadge.classList.remove('hidden');
       this._usageLink.classList.remove('hidden');

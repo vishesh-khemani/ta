@@ -10,9 +10,10 @@ const MIME_TYPES = {
 };
 
 export class FileHandler {
-  constructor({ publicDir } = {}) {
+  constructor({ publicDir, sharedPublicDir } = {}) {
     if (!publicDir) throw new Error('FileHandler requires publicDir');
     this.publicDir = publicDir;
+    this.sharedPublicDir = sharedPublicDir ?? null;
   }
 
   handle() {
@@ -20,11 +21,18 @@ export class FileHandler {
   }
 
   async _serve(req, res) {
+    const filePath = this._getFilePath(req);
+    const ext = extname(filePath);
+    const mime = MIME_TYPES[ext] ?? 'application/octet-stream';
     try {
-      const filePath = this._getFilePath(req);
-      const ext = extname(filePath);
-      const content = await readFile(filePath);
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
+      let content;
+      try {
+        content = await readFile(filePath);
+      } catch {
+        if (!this.sharedPublicDir) throw new Error('Not found');
+        content = await readFile(this._getSharedFilePath(req));
+      }
+      res.writeHead(200, { 'Content-Type': mime });
       res.end(content);
     } catch {
       this._notFound(res);
@@ -37,6 +45,15 @@ export class FileHandler {
     if (pathname.endsWith('/')) pathname += 'index.html';
     const full = resolve(this.publicDir, pathname.slice(1));
     if (!full.startsWith(this.publicDir)) throw new Error('Forbidden');
+    return full;
+  }
+
+  _getSharedFilePath(req) {
+    const url = new URL(req.url, 'http://localhost');
+    let pathname = url.pathname;
+    if (pathname.endsWith('/')) pathname += 'index.html';
+    const full = resolve(this.sharedPublicDir, pathname.slice(1));
+    if (!full.startsWith(this.sharedPublicDir)) throw new Error('Forbidden');
     return full;
   }
 

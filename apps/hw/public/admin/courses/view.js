@@ -30,7 +30,7 @@ export class CourseView {
     this._submitBtn = document.getElementById('submit-btn');
     this._errorMsg = document.getElementById('error-msg');
     this._coursesList = document.getElementById('courses-list');
-    this._usernameBadge = document.getElementById('username-badge');
+    this._userBadge = document.getElementById('user-badge');
 
     this._newCourseBtn.addEventListener('click', () => this._showForm());
     this._cancelCreateBtn.addEventListener('click', () => this.hideForm());
@@ -107,7 +107,7 @@ export class CourseView {
   }
 
   showUser(user) {
-    renderUserBadge(this._usernameBadge, user);
+    renderUserBadge(this._userBadge, user);
   }
 
   renderCourses(courses) {

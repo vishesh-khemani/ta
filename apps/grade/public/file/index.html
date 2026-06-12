@@ -4,16 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>File View - Grade</title>
+  <link rel="stylesheet" href="/common.css">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
-    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; }
+    body { margin: 40px; }
+    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
     .app-name { font-size: 1.5rem; font-weight: 700; }
-    .user-badge { font-size: 0.85rem; color: #666; }
-    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
-    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
     .back-link:hover { text-decoration: underline; }
     h1 { margin: 0 0 24px; font-family: ui-monospace, monospace; font-size: 1.1rem; font-weight: 600; color: #374151; }
-    .error-msg { color: #c00; font-size: 0.9rem; }
+    .error-msg { color: var(--error-color); font-size: 0.9rem; }
     /* student sections */
     .student-section { border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; width: var(--section-w); max-width: 100%; box-sizing: border-box; }
     .student-section > summary { padding: 8px 14px; background: #f9fafb; cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: 10px; border-radius: 6px; }

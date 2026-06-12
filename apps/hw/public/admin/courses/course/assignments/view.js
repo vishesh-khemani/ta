@@ -24,7 +24,7 @@ export class AssignmentsView {
   constructor() {
     this._courseHeader = document.getElementById('course-header');
     this._assignmentsContainer = document.getElementById('assignments-container');
-    this._usernameBadge = document.getElementById('username-badge');
+    this._userBadge = document.getElementById('user-badge');
     this._backLink = document.getElementById('back-link');
     this._form = document.getElementById('create-assignment-form');
     this._formSection = document.getElementById('form-section');
@@ -61,7 +61,7 @@ export class AssignmentsView {
   }
 
   showUser(user) {
-    renderUserBadge(this._usernameBadge, user);
+    renderUserBadge(this._userBadge, user);
   }
 
   onDelete(handler) {

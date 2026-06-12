@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { FileHandler } from '../server/handlers/fileHandler.mjs';
 
 let dir;
+let sharedDir;
 
 // Create a temp public dir with fixture files before all tests
 const setup = mkdtemp(join(tmpdir(), 'filehandler-')).then(async (d) => {
@@ -16,6 +17,13 @@ const setup = mkdtemp(join(tmpdir(), 'filehandler-')).then(async (d) => {
   await writeFile(join(d, 'data.json'), '{"ok":true}');
   await writeFile(join(d, 'favicon.ico'), Buffer.from([0]));
   await writeFile(join(d, 'file.bin'), Buffer.from([1, 2, 3]));
+});
+
+// Create a temp shared dir with fallback files
+const setupShared = mkdtemp(join(tmpdir(), 'filehandler-shared-')).then(async (d) => {
+  sharedDir = d;
+  await writeFile(join(d, 'user.js'), 'export function loadUser() {}');
+  await writeFile(join(d, 'common.css'), ':root{}');
 });
 
 function makeReq(url) {
@@ -122,7 +130,39 @@ test('FileHandler: query string is ignored when resolving file path', async () =
   assert.equal(get().statusCode, 200);
 });
 
+// ── sharedPublicDir fallback ──────────────────────────────────────────────────
+
+test('FileHandler: serves file from sharedPublicDir when not in publicDir', async () => {
+  await setup; await setupShared;
+  const { res, get } = makeRes();
+  await new FileHandler({ publicDir: dir, sharedPublicDir: sharedDir })
+    .handle()(makeReq('/user.js'), res);
+  // user.js is only in sharedDir, not dir
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().contentType, 'text/javascript');
+  assert.ok(get().body.toString().includes('loadUser'));
+});
+
+test('FileHandler: publicDir takes priority over sharedPublicDir', async () => {
+  await setup; await setupShared;
+  // style.css exists in both; publicDir version should win
+  const { res, get } = makeRes();
+  await new FileHandler({ publicDir: dir, sharedPublicDir: sharedDir })
+    .handle()(makeReq('/style.css'), res);
+  assert.equal(get().statusCode, 200);
+  assert.ok(get().body.toString().includes('body{}'));
+});
+
+test('FileHandler: returns 404 when file missing from both dirs', async () => {
+  await setup; await setupShared;
+  const { res, get } = makeRes();
+  await new FileHandler({ publicDir: dir, sharedPublicDir: sharedDir })
+    .handle()(makeReq('/no-such-file.js'), res);
+  assert.equal(get().statusCode, 404);
+});
+
 // cleanup
-test('cleanup temp dir', async () => {
+test('cleanup temp dirs', async () => {
   if (dir) await rm(dir, { recursive: true });
+  if (sharedDir) await rm(sharedDir, { recursive: true });
 });

@@ -1,6 +1,8 @@
+import { renderUserBadge } from '/user.js';
+
 export class QuestionView {
   constructor() {
-    this._badge          = document.getElementById('username-badge');
+    this._badge          = document.getElementById('user-badge');
     this._noSessionEl    = document.getElementById('no-session-state');
     this._typeSelect     = document.getElementById('question-type');
     this._questionText   = document.getElementById('question-text');
@@ -15,8 +17,8 @@ export class QuestionView {
     this._status         = document.getElementById('status');
   }
 
-  setUsername(name) {
-    this._badge.textContent = name;
+  setUser(user) {
+    renderUserBadge(this._badge, user);
     this._badge.classList.remove('hidden');
   }
 

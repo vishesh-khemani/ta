@@ -1,3 +1,5 @@
+import { renderUserBadge } from '/user.js';
+
 const STATUS_LABELS = {
   PUBLISHED: 'Published',
   LOCKED: 'Locked',
@@ -29,9 +31,7 @@ export class AssignmentView {
   }
 
   showUser(user) {
-    let html = escapeHtml(user.github_username ?? '');
-    if (user.isAdmin) html += ' <span class="admin-badge">admin</span>';
-    this._userBadge.innerHTML = html;
+    renderUserBadge(this._userBadge, user);
   }
 
   setTitle(assignment, course) {

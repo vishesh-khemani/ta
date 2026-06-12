@@ -23,8 +23,7 @@ class UsageController {
       return;
     }
 
-    const name = user.github_name || user.github_username;
-    if (name) this._view.setUsername(name);
+    this._view.setUser(user);
 
     if (checkRes.ok) {
       const { stats } = await checkRes.json();

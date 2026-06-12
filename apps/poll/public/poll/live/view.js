@@ -1,6 +1,8 @@
+import { renderUserBadge } from '/user.js';
+
 export class LiveView {
   constructor() {
-    this._badge           = document.getElementById('username-badge');
+    this._badge           = document.getElementById('user-badge');
     this._noSessionEl     = document.getElementById('no-session-state');
     this._joinEl          = document.getElementById('join-state');
     this._joinInput       = document.getElementById('join-code-input');
@@ -78,8 +80,8 @@ export class LiveView {
     this._refreshBtn.addEventListener('click', fn);
   }
 
-  setUsername(name) {
-    this._badge.textContent = name;
+  setUser(user) {
+    renderUserBadge(this._badge, user);
     this._badge.classList.remove('hidden');
   }
 

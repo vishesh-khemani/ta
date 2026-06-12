@@ -1,3 +1,5 @@
+import { renderUserBadge } from '/user.js';
+
 export class PollView {
   constructor() {
     this.waitingEl       = document.getElementById('waiting-state');
@@ -7,12 +9,12 @@ export class PollView {
     this.starterCode     = document.getElementById('starter-code');
     this.starterCodeText = document.getElementById('starter-code-text');
     this.errorEl         = document.getElementById('error-message');
-    this.usernameBadge   = document.getElementById('username-badge');
+    this.userBadge       = document.getElementById('user-badge');
   }
 
-  setUsername(name) {
-    this.usernameBadge.textContent = name;
-    this.usernameBadge.classList.remove('hidden');
+  setUser(user) {
+    renderUserBadge(this.userBadge, user);
+    this.userBadge.classList.remove('hidden');
   }
 
   showWaiting() {

@@ -11,13 +11,13 @@ export class AssignmentDetailView {
   constructor() {
     this._content = document.getElementById('page-content');
     this._backLink = document.getElementById('back-link');
-    this._usernameBadge = document.getElementById('username-badge');
+    this._userBadge = document.getElementById('user-badge');
     this._people = [];
     this._repoInfo = {};
   }
 
   showUser(user) {
-    renderUserBadge(this._usernameBadge, user);
+    renderUserBadge(this._userBadge, user);
   }
 
   render({ assignment, course, people }) {

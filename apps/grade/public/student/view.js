@@ -1,3 +1,5 @@
+import { renderUserBadge } from '/user.js';
+
 export class StudentView {
   constructor() {
     this._content = document.getElementById('content');
@@ -9,9 +11,7 @@ export class StudentView {
   }
 
   showUser(user) {
-    let html = escapeHtml(user.github_username ?? '');
-    if (user.isAdmin) html += ' <span class="admin-badge">admin</span>';
-    this._userBadge.innerHTML = html;
+    renderUserBadge(this._userBadge, user);
   }
 
   setTitle(student, repo, org) {

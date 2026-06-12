@@ -32,10 +32,7 @@ class LiveController {
       // non-fatal; run button will be hidden if canRun is false
     }
 
-    const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
-      || user.github_name
-      || user.github_username;
-    this.view.setUsername(name);
+    this.view.setUser(user);
 
     this.view.onRefresh(() => this._poll());
     this.view.onJoin(() => {

@@ -4,21 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Course</title>
+  <link rel="stylesheet" href="/common.css">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
-    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
-    .username-badge { font-size: 0.85rem; color: #666; }
-    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
-    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    body { margin: 40px; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    .back-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
     .back-link:hover { text-decoration: underline; }
     h1 { margin: 0 0 6px; }
-    .canvas-name { color: #555; margin: 0 0 4px; font-size: 1rem; }
+    .canvas-name { color: var(--muted); margin: 0 0 4px; font-size: 1rem; }
     .canvas-id { color: #888; font-size: 0.85rem; margin: 0 0 28px; }
     .people-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
     .people-header h2 { font-size: 1.1rem; margin: 0; }
-    .empty { color: #888; font-size: 0.9rem; }
+    .empty { color: var(--muted); font-size: 0.9rem; }
     table { border-collapse: collapse; width: 100%; max-width: 900px; font-size: 0.9rem; }
-    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #e0e0e0; font-size: 0.8rem; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     th.sortable { cursor: pointer; user-select: none; }
     th.sortable:hover { color: #1d4ed8; }
     th.sorted { color: #1d4ed8; }
@@ -42,27 +41,27 @@
     .remove-btn:hover { background: #fef2f2; }
     .save-btn { font-size: 0.75rem; padding: 2px 8px; background: #1d4ed8; color: #fff; border: none; border-radius: 3px; cursor: pointer; }
     .save-btn:hover { background: #1e40af; }
-    .cancel-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #555; border: 1px solid #d1d5db; border-radius: 3px; cursor: pointer; margin-left: 4px; }
+    .cancel-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; margin-left: 4px; }
     .cancel-btn:hover { background: #f3f4f6; }
-    .inline-input { font-size: 0.85rem; padding: 2px 6px; border: 1px solid #d1d5db; border-radius: 3px; width: 100%; box-sizing: border-box; }
-    .inline-select { font-size: 0.85rem; padding: 2px 4px; border: 1px solid #d1d5db; border-radius: 3px; }
-    .refresh-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid #d1d5db; border-radius: 4px; background: #f9fafb; cursor: pointer; color: #374151; }
+    .inline-input { font-size: 0.85rem; padding: 2px 6px; border: 1px solid var(--border); border-radius: 3px; width: 100%; }
+    .inline-select { font-size: 0.85rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 3px; }
+    .refresh-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: #f9fafb; cursor: pointer; color: #374151; }
     .refresh-btn:hover:not(:disabled) { background: #f3f4f6; border-color: #9ca3af; }
     .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .refresh-summary { font-size: 0.8rem; color: #6b7280; }
+    .refresh-summary { font-size: 0.8rem; color: var(--muted); }
     .add-person-form { margin-top: 20px; max-width: 900px; }
     .add-person-form h3 { font-size: 0.95rem; margin: 0 0 10px; color: #374151; }
     .form-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .form-row input, .form-row select { font-size: 0.85rem; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 4px; }
+    .form-row input, .form-row select { font-size: 0.85rem; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; }
     .form-row input[placeholder="Name"] { flex: 1; min-width: 160px; }
     .action-btn { font-size: 0.85rem; padding: 5px 14px; background: #1d4ed8; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
     .action-btn:hover { background: #1e40af; }
-    .form-error { font-size: 0.8rem; color: #c00; margin: 6px 0 0; min-height: 1em; }
+    .form-error { font-size: 0.8rem; color: var(--error-color); margin: 6px 0 0; min-height: 1em; }
   </style>
 </head>
 <body>
   <div class="header">
-    <span id="username-badge" class="username-badge"></span>
+    <span id="user-badge" class="user-badge"></span>
     <a href="/admin/courses/" class="back-link">&#8592; All courses</a>
   </div>
 

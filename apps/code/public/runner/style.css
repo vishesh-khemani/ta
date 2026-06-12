@@ -1,25 +1,9 @@
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-:root {
-  --bg:            #f5f5f5;
-  --surface:       #ffffff;
-  --border:        #e0e0e0;
-  --text:          #1a1a1a;
-  --muted:         #666666;
-  --primary:       #2563eb;
-  --radius:        10px;
-  --error-color:   #dc2626;
-  --success-color: #16a34a;
-}
+*, *::before, *::after { margin: 0; padding: 0; }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
   background: var(--bg);
-  color: var(--text);
   min-height: 100vh;
 }
-
-.hidden { display: none !important; }
 
 .header {
   display: flex;
@@ -50,7 +34,7 @@ body {
   object-fit: cover;
 }
 
-.user-login {
+.user-badge {
   font-size: 0.875rem;
   color: var(--muted);
 }

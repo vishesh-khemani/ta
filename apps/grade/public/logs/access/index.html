@@ -4,10 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Access Logs</title>
+  <link rel="stylesheet" href="/common.css">
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f6f8fa; color: #1a1a1a; }
-    h1 { font-size: 1.4rem; margin: 0 0 14px; }
+    body { margin: 0; padding: 20px; background: #f6f8fa; }
+    .page-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+    .page-header h1 { margin: 0; font-size: 1.4rem; }
 
     .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
     .controls select, .controls input {
@@ -53,7 +54,10 @@
   </style>
 </head>
 <body>
-  <h1>Access Logs</h1>
+  <div class="page-header">
+    <h1>Access Logs</h1>
+    <span id="user-badge" class="user-badge"></span>
+  </div>
   <div class="controls">
     <select id="f-time">
       <option value="0">All time</option>
@@ -90,6 +94,11 @@
     <div id="msg"></div>
   </div>
 
+  <script type="module">
+    import { loadUser, renderUserBadge } from '/user.js';
+    const user = await loadUser();
+    if (user) renderUserBadge(document.getElementById('user-badge'), user);
+  </script>
   <script>
     const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 

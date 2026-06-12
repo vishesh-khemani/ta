@@ -1,11 +1,13 @@
+import { renderUserBadge } from '/user.js';
+
 export class ClaimView {
   constructor() {
     this._content = document.getElementById('content');
-    this._usernameBadge = document.getElementById('username-badge');
+    this._userBadge = document.getElementById('user-badge');
   }
 
   showUser(user) {
-    this._usernameBadge.textContent = user.github_username ?? '';
+    renderUserBadge(this._userBadge, user);
   }
 
   renderLoading() {

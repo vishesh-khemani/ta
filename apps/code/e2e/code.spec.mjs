@@ -28,8 +28,8 @@ const STUDENT = { github_username: 'test-student', github_name: 'Test Student', 
 test('runner page shows user login', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/');
-  await expect(page.locator('#user-login')).toBeVisible();
-  await expect(page.locator('#user-login')).toContainText(STUDENT.github_username);
+  await expect(page.locator('#user-badge')).toBeVisible();
+  await expect(page.locator('#user-badge')).toContainText(STUDENT.github_username);
 });
 
 test('admin sees admin badge and usage link', async ({ page, context }) => {

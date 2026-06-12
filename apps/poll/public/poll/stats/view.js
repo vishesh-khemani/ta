@@ -1,6 +1,8 @@
+import { renderUserBadge } from '/user.js';
+
 export class StatsView {
   constructor() {
-    this._badge        = document.getElementById('username-badge');
+    this._badge        = document.getElementById('user-badge');
     this._form         = document.getElementById('stats-form');
     this._queryBtn     = document.getElementById('query-btn');
     this._resultsPanel = document.getElementById('results-panel');
@@ -9,8 +11,8 @@ export class StatsView {
     this._errorMsg     = document.getElementById('error-msg');
   }
 
-  setUsername(name) {
-    this._badge.textContent = name;
+  setUser(user) {
+    renderUserBadge(this._badge, user);
     this._badge.classList.remove('hidden');
   }
 

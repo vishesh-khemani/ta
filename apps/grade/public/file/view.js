@@ -1,3 +1,5 @@
+import { renderUserBadge } from '/user.js';
+
 export class FileView {
   constructor() {
     this._content = document.getElementById('content');
@@ -10,9 +12,7 @@ export class FileView {
   }
 
   showUser(user) {
-    let html = escapeHtml(user.github_username ?? '');
-    if (user.isAdmin) html += ' <span class="admin-badge">admin</span>';
-    this._userBadge.innerHTML = html;
+    renderUserBadge(this._userBadge, user);
   }
 
   setHeader(courseId, assignmentId, courseName, assignmentName, filePath, backUrl) {

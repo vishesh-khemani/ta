@@ -12,10 +12,7 @@ class PollController {
       .then(r => r.ok ? r.json() : null)
       .then(user => {
         if (!user) return;
-        const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
-          || user.github_name
-          || user.github_username;
-        this.view.setUsername(name);
+        this.view.setUser(user);
       })
       .catch(() => {});
 

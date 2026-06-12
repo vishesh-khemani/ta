@@ -1,24 +1,9 @@
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-:root {
-  --bg:          #f5f5f5;
-  --surface:     #ffffff;
-  --border:      #e0e0e0;
-  --text:        #1a1a1a;
-  --muted:       #666666;
-  --primary:     #2563eb;
-  --radius:      10px;
-  --error-color: #dc2626;
-}
+*, *::before, *::after { margin: 0; padding: 0; }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
   background: var(--bg);
-  color: var(--text);
   min-height: 100vh;
 }
-
-.hidden { display: none !important; }
 
 /* Header */
 .header {
@@ -46,15 +31,6 @@ body {
 .refresh-btn:hover {
   background: var(--bg);
   color: var(--text);
-}
-
-.username-badge {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--primary);
-  background: #eff6ff;
-  padding: 4px 10px;
-  border-radius: 20px;
 }
 
 /* Container */
@@ -279,21 +255,6 @@ body {
   margin-bottom: 10px;
 }
 
-.btn-primary {
-  display: inline-block;
-  padding: 10px 20px;
-  background: var(--primary);
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  font-family: inherit;
-  cursor: pointer;
-  align-self: flex-start;
-}
-
-.btn-primary:hover { opacity: 0.9; }
-
 .btn-secondary {
   display: inline-block;
   padding: 8px 16px;
@@ -319,6 +280,14 @@ body {
 .waiting-sub {
   font-size: 0.9rem;
   color: var(--muted);
+}
+
+/* Join form */
+.join-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
 }
 
 /* Error */

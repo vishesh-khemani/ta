@@ -22,10 +22,7 @@ class StatsController {
       return;
     }
 
-    const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
-      || user.github_name
-      || user.github_username;
-    this._view.setUsername(name);
+    this._view.setUser(user);
 
     this._view.onQuery(filters => this._runQuery(filters));
   }

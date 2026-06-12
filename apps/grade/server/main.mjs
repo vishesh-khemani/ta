@@ -7,7 +7,7 @@ config({ path: resolve(__dirname, '../.env') });
 
 import { Router } from './router.mjs';
 import { HttpServer } from './httpServer.mjs';
-import { FileHandler } from './handlers/fileHandler.mjs';
+import { FileHandler } from '../../../shared/server/handlers/fileHandler.mjs';
 import { makeAuthMiddleware } from './authMiddleware.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 import { HwHandler } from './handlers/hwHandler.mjs';
@@ -81,7 +81,10 @@ const commentHandler = new CommentHandler({ cookiePat, adminUsernames, commentSt
 const feedbackHandler = new FeedbackHandler({ hwUrl: HW_INTERNAL_URL, githubToken: GITHUB_TOKEN, cookiePat, adminUsernames, commentStore });
 const canvasHandler = new CanvasHandler({ hwUrl: HW_INTERNAL_URL, canvasApiUrl: CANVAS_API_URL, canvasApiToken: CANVAS_API_TOKEN, cookiePat, adminUsernames, commentStore });
 
-const fileHandler = new FileHandler();
+const fileHandler = new FileHandler({
+  publicDir:       resolve(__dirname, '../public'),
+  sharedPublicDir: resolve(__dirname, '../../../shared/client'),
+});
 
 const authMiddleware = makeAuthMiddleware({
   authUrl: AUTH_URL,

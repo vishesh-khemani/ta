@@ -105,7 +105,10 @@ const pollSessionHandler = new PollSessionHandler({
 const pollQuestionHandler = new PollQuestionHandler({ getLiveQuestion, setLiveQuestion: setLiveQuestionAndResetTimer, adminUsernames, getSession, clearSubmissions });
 const submissionHandler = new SubmissionHandler({ getSubmissions, addSubmission, getLiveQuestion, getSession, adminUsernames, logEngagement: engagementStore.logEvent });
 const engagementHandler = new EngagementHandler({ queryEvents: engagementStore.queryEvents, adminUsernames });
-const fileHandler = new FileHandler({ publicDir: resolve(__dirname, '../public') });
+const fileHandler = new FileHandler({
+  publicDir:       resolve(__dirname, '../public'),
+  sharedPublicDir: resolve(__dirname, '../../../shared/client'),
+});
 
 const router = new Router();
 const cookieName = `${APP_NAME}_token`;

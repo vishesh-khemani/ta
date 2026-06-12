@@ -57,7 +57,10 @@ setInterval(pruneUsage, MS_PER_DAY).unref();
 
 const runHandler = new RunHandler({ run, logUsage: usageStore.logEvent });
 const usageHandler = new UsageHandler({ queryEvents: usageStore.queryEvents, adminUsernames });
-const fileHandler = new FileHandler({ publicDir: resolve(__dirname, '../public') });
+const fileHandler = new FileHandler({
+  publicDir:       resolve(__dirname, '../public'),
+  sharedPublicDir: resolve(__dirname, '../../../shared/client'),
+});
 const authMiddleware = makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL, appUrl: APP_URL, jwtSecret: JWT_SECRET });
 
 const router = new Router();

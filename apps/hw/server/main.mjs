@@ -59,7 +59,10 @@ const courseHandler = new CourseHandler({ adminUsernames, ...courseStore, canvas
 courseStore.purgeOrphanedPeople();
 setInterval(courseStore.purgeOrphanedPeople, MS_PER_DAY).unref();
 
-const fileHandler = new FileHandler({ publicDir: resolve(__dirname, '../public') });
+const fileHandler = new FileHandler({
+  publicDir:       resolve(__dirname, '../public'),
+  sharedPublicDir: resolve(__dirname, '../../../shared/client'),
+});
 const authMiddleware = makeAuthMiddleware({
   authUrl: AUTH_URL,
   authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL,

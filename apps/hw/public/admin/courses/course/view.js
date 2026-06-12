@@ -25,14 +25,14 @@ export class CourseDetailView {
     this._addPersonForm = document.getElementById('add-person-form');
     this._peopleActions = document.getElementById('people-actions');
     this._refreshSummary = document.getElementById('refresh-summary');
-    this._usernameBadge = document.getElementById('username-badge');
+    this._userBadge = document.getElementById('user-badge');
     this._sortCol = null;
     this._sortDir = 'asc';
     this._people = [];
   }
 
   showUser(user) {
-    renderUserBadge(this._usernameBadge, user);
+    renderUserBadge(this._userBadge, user);
   }
 
   renderCourse(course) {

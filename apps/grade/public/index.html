@@ -4,18 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Grade</title>
+  <link rel="stylesheet" href="/common.css">
   <style>
-    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
-    .page-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; }
+    body { margin: 40px; }
+    .page-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
     h1 { margin: 0; }
-    .user-badge { font-size: 0.85rem; color: #666; }
-    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
     .field { margin-bottom: 14px; }
-    label { display: block; font-size: 0.9rem; font-weight: 500; margin-bottom: 4px; }
-    select { width: 320px; padding: 7px 10px; font-size: 0.95rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; background: #fff; }
-    select:focus { outline: none; border-color: #555; }
-    .error-msg { color: #c00; font-size: 0.9rem; margin-top: 10px; }
-    .empty-msg { color: #888; font-size: 0.9rem; }
+    select { width: 320px; }
   </style>
 </head>
 <body>

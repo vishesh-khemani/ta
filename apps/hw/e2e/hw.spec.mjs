@@ -43,7 +43,7 @@ test('home page shows course selector for student', async ({ page, context }) =>
 test('admin courses page shows courses list', async ({ page, context }) => {
   await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/admin/courses/');
-  await expect(page.locator('#username-badge')).toBeVisible();
+  await expect(page.locator('#user-badge')).toBeVisible();
   await expect(page.locator('#new-course-btn')).toBeVisible();
   await expect(page.locator('#courses-list')).toBeVisible();
 });

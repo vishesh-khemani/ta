@@ -24,10 +24,7 @@ class QuestionController {
       return;
     }
 
-    const name = [user.first_name, user.last_name].filter(Boolean).join(' ')
-      || user.github_name
-      || user.github_username;
-    this.view.setUsername(name);
+    this.view.setUser(user);
 
     this._sub      = user.sub;
     this._username = user.github_username;
