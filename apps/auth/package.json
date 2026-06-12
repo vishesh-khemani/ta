@@ -1,13 +1,16 @@
 {
-  "name": "webapp",
+  "name": "auth",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "start": "node server/main.mjs",
     "dev": "node --watch server/main.mjs",
+    "setup-db": "node server/state/database/dbSetup.mjs",
     "test": "node --test"
   },
   "dependencies": {
-    "dotenv": "^16.4.5"
+    "better-sqlite3": "^9.6.0",
+    "dotenv": "^16.4.5",
+    "jsonwebtoken": "^9.0.2"
   }
 }

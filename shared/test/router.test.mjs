@@ -96,3 +96,22 @@ test('router: global returning truthy stops further processing', async () => {
   await router.handle({ method: 'GET', url: '/x' }, makeRes().res);
   assert.ok(!routeCalled);
 });
+
+test('router: multiple globals run in order', async () => {
+  const router = new Router();
+  const order = [];
+  router.addGlobal(() => { order.push(1); });
+  router.addGlobal(() => { order.push(2); });
+  router.addRoute('GET', () => true, () => { order.push(3); });
+  await router.handle({ method: 'GET', url: '/x' }, makeRes().res);
+  assert.deepEqual(order, [1, 2, 3]);
+});
+
+test('router: awaits async global before continuing', async () => {
+  const router = new Router();
+  const order = [];
+  router.addGlobal(async () => { await Promise.resolve(); order.push('global'); });
+  router.addRoute('GET', () => true, () => { order.push('route'); });
+  await router.handle({ method: 'GET', url: '/x' }, makeRes().res);
+  assert.deepEqual(order, ['global', 'route']);
+});

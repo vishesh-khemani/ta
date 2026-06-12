@@ -1,9 +1,5 @@
 import { readFile } from 'fs/promises';
-import { resolve, dirname, extname } from 'path';
-import { fileURLToPath } from 'url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = resolve(__dirname, '../../public');
+import { resolve, extname } from 'path';
 
 const MIME_TYPES = {
   '.html': 'text/html',
@@ -14,6 +10,11 @@ const MIME_TYPES = {
 };
 
 export class FileHandler {
+  constructor({ publicDir } = {}) {
+    if (!publicDir) throw new Error('FileHandler requires publicDir');
+    this.publicDir = publicDir;
+  }
+
   handle() {
     return (req, res) => this._serve(req, res);
   }
@@ -34,8 +35,8 @@ export class FileHandler {
     const url = new URL(req.url, 'http://localhost');
     let pathname = url.pathname;
     if (pathname.endsWith('/')) pathname += 'index.html';
-    const full = resolve(PUBLIC_DIR, pathname.slice(1));
-    if (!full.startsWith(PUBLIC_DIR)) throw new Error('Forbidden');
+    const full = resolve(this.publicDir, pathname.slice(1));
+    if (!full.startsWith(this.publicDir)) throw new Error('Forbidden');
     return full;
   }
 

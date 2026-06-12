@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, MONITORED } from '../launchd/pm2-health-check.mjs';
+import { check, MONITORED } from './pm2-health-check.mjs';
 
 function proc(name, status, uptime = 1000) {
   return { name, pm2_env: { status, pm_uptime: uptime } };
@@ -70,6 +70,9 @@ test('check: ignores processes not in MONITORED set', () => {
 test('MONITORED contains expected process names', () => {
   assert.ok(MONITORED.has('auth'));
   assert.ok(MONITORED.has('poll'));
+  assert.ok(MONITORED.has('code'));
+  assert.ok(MONITORED.has('hw'));
+  assert.ok(MONITORED.has('grade'));
   assert.ok(!MONITORED.has('webapp'));
 });
 
