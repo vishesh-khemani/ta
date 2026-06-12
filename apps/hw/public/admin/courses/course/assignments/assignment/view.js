@@ -1,0 +1,354 @@
+import { renderUserBadge } from '/user.js';
+
+const STATUS_LABELS = {
+  UNPUBLISHED: 'Unpublished',
+  PUBLISHED: 'Published',
+  LOCKED: 'Locked',
+  SOLUTION: 'Solution',
+};
+
+export class AssignmentDetailView {
+  constructor() {
+    this._content = document.getElementById('page-content');
+    this._backLink = document.getElementById('back-link');
+    this._usernameBadge = document.getElementById('username-badge');
+    this._people = [];
+    this._repoInfo = {};
+  }
+
+  showUser(user) {
+    renderUserBadge(this._usernameBadge, user);
+  }
+
+  render({ assignment, course, people }) {
+    this._people = people;
+    this._repoInfo = {};
+
+    const courseId = course?.id ?? assignment.course_id;
+    this._backLink.href = `/admin/courses/course/assignments/?id=${courseId}`;
+
+    const title = assignment.template_repo ?? 'Assignment';
+    document.title = `${title} - ${course?.github_org ?? ''}`;
+
+    const statusLabel = STATUS_LABELS[assignment.status] ?? assignment.status;
+    const statusClass = `status status-${assignment.status.toLowerCase()}`;
+    const canLock = assignment.status === 'PUBLISHED';
+    const canUnlock = assignment.status === 'LOCKED';
+    const canOpenSolution = assignment.status === 'LOCKED';
+    const canCloseSolution = assignment.status === 'SOLUTION';
+    const solutionMisconfigured = (canOpenSolution || canCloseSolution) && (!course?.solution_github_user || !assignment.repo_prefix);
+    const solutionConfigNote = solutionMisconfigured
+      ? `<span class="solution-config-missing">Solution release requires <code>solution_github_user</code> on the course${!assignment.repo_prefix ? ' and <code>repo_prefix</code> on this assignment' : ''}.</span>`
+      : '';
+
+    this._content.innerHTML = `
+      <h1>${escapeHtml(title)}</h1>
+      <div class="assignment-meta">
+        <span class="${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>
+        ${canLock ? `<div class="lock-section"><button id="lock-assignment-btn">Lock assignment</button></div>` : ''}
+        ${canUnlock ? `<div class="lock-section"><button id="unlock-assignment-btn">Publish (reinstate write access)</button></div>` : ''}
+        ${canOpenSolution ? `<div class="solution-section">${solutionConfigNote}<button id="open-solution-btn"${solutionMisconfigured ? ' disabled' : ''}>Release solution</button></div>` : ''}
+        ${canCloseSolution ? `<div class="solution-section">${solutionConfigNote}<button id="close-solution-btn"${solutionMisconfigured ? ' disabled' : ''}>Retract solution</button></div>` : ''}
+        ${assignment.template_repo && course?.github_org ? `<a href="https://github.com/${escapeHtml(course.github_org)}/${escapeHtml(assignment.template_repo)}" target="_blank" class="template-repo-link">Template</a>` : ''}
+        ${assignment.repo_prefix ? `<span class="repo-prefix">Prefix: <code>${escapeHtml(assignment.repo_prefix)}</code></span>` : ''}
+        <span class="created-at">${formatDate(assignment.created_at)}</span>
+      </div>
+      <div class="people-header">
+        <h2>People</h2>
+        ${people.length > 0 ? `<button id="refresh-repo-btn">Refresh repo info</button>` : ''}
+        ${people.length > 0 ? `<button id="update-stale-repos-btn">Update stale repos</button>` : ''}
+      </div>
+      ${people.length === 0
+        ? '<p class="empty">No people enrolled in this course.</p>'
+        : `<table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>GitHub</th>
+                <th>Repo</th>
+                <th>PR</th>
+                <th>Commits</th>
+                <th>Latest Commit</th>
+                <th>Questions Stale</th>
+              </tr>
+            </thead>
+            <tbody id="people-tbody">${this._renderPeopleRows()}</tbody>
+          </table>`}
+    `;
+  }
+
+  onLockAssignment(fn) {
+    const btn = document.getElementById('lock-assignment-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setLockLoading(loading) {
+    const btn = document.getElementById('lock-assignment-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Locking...' : 'Lock assignment';
+  }
+
+  showLockResult({ locked, succeeded, failed }) {
+    const section = document.querySelector('.lock-section');
+    if (!section) return;
+    section.querySelector('.lock-result')?.remove();
+
+    let msg;
+    if (locked) {
+      msg = `Assignment locked. ${succeeded.length} repo(s) set to read-only.`;
+    } else {
+      msg = `Lock failed: ${succeeded.length} repo(s) set to read-only, ${failed.length} failed.`;
+    }
+    if (failed.length) {
+      const details = failed.map(f => `${escapeHtml(f.github_user)}: ${escapeHtml(f.error)}`).join('; ');
+      msg += ` Failures: ${details}`;
+    }
+
+    const cls = locked ? 'lock-result' : 'lock-result result-failed';
+    const btn = document.getElementById('lock-assignment-btn');
+    if (btn) {
+      btn.insertAdjacentHTML('afterend', `<span class="${cls}">${msg}</span>`);
+    }
+  }
+
+  onUnlockAssignment(fn) {
+    const btn = document.getElementById('unlock-assignment-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setUnlockLoading(loading) {
+    const btn = document.getElementById('unlock-assignment-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Unlocking...' : 'Publish (reinstate write access)';
+  }
+
+  showUnlockResult({ unlocked, succeeded, failed }) {
+    const section = document.querySelector('.lock-section');
+    if (!section) return;
+    section.querySelector('.lock-result')?.remove();
+
+    let msg;
+    if (unlocked) {
+      msg = `Published. ${succeeded.length} repo(s) restored to write access.`;
+    } else {
+      msg = `Publish failed: ${succeeded.length} repo(s) restored, ${failed.length} failed.`;
+    }
+    if (failed.length) {
+      const details = failed.map(f => `${escapeHtml(f.github_user)}: ${escapeHtml(f.error)}`).join('; ');
+      msg += ` Failures: ${details}`;
+    }
+
+    const cls = unlocked ? 'lock-result' : 'lock-result result-failed';
+    const btn = document.getElementById('unlock-assignment-btn');
+    if (btn) {
+      btn.insertAdjacentHTML('afterend', `<span class="${cls}">${msg}</span>`);
+    }
+  }
+
+  onOpenSolution(fn) {
+    const btn = document.getElementById('open-solution-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setOpenSolutionLoading(loading) {
+    const btn = document.getElementById('open-solution-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Releasing...' : 'Release solution';
+  }
+
+  showOpenSolutionResult({ opened, succeeded, failed }) {
+    const section = document.querySelector('.solution-section');
+    if (!section) return;
+    section.querySelector('.solution-result')?.remove();
+
+    let msg;
+    if (opened) {
+      msg = `Solution released. ${succeeded.length} student(s) granted read access.`;
+    } else if (failed.length === 1 && !failed[0].github_user) {
+      msg = `Release failed: ${escapeHtml(failed[0].error)}`;
+    } else {
+      msg = `Release failed: ${succeeded.length} succeeded, ${failed.length} failed.`;
+    }
+    if (failed.length && failed.some(f => f.github_user)) {
+      const details = failed.filter(f => f.github_user).map(f => `${escapeHtml(f.github_user)}: ${escapeHtml(f.error)}`).join('; ');
+      msg += ` Failures: ${details}`;
+    }
+
+    const cls = opened ? 'solution-result' : 'solution-result result-failed';
+    const btn = document.getElementById('open-solution-btn');
+    if (btn) {
+      btn.insertAdjacentHTML('afterend', `<span class="${cls}">${msg}</span>`);
+    }
+  }
+
+  onCloseSolution(fn) {
+    const btn = document.getElementById('close-solution-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setCloseSolutionLoading(loading) {
+    const btn = document.getElementById('close-solution-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Retracting...' : 'Retract solution';
+  }
+
+  showCloseSolutionResult({ closed, succeeded, failed }) {
+    const section = document.querySelector('.solution-section');
+    if (!section) return;
+    section.querySelector('.solution-result')?.remove();
+
+    let msg;
+    if (closed) {
+      msg = `Solution retracted. ${succeeded.length} student(s) removed.`;
+    } else if (failed.length === 1 && !failed[0].github_user) {
+      msg = `Retract failed: ${escapeHtml(failed[0].error)}`;
+    } else {
+      msg = `Retract failed: ${succeeded.length} succeeded, ${failed.length} failed.`;
+    }
+    if (failed.length && failed.some(f => f.github_user)) {
+      const details = failed.filter(f => f.github_user).map(f => `${escapeHtml(f.github_user)}: ${escapeHtml(f.error)}`).join('; ');
+      msg += ` Failures: ${details}`;
+    }
+
+    const cls = closed ? 'solution-result' : 'solution-result result-failed';
+    const btn = document.getElementById('close-solution-btn');
+    if (btn) {
+      btn.insertAdjacentHTML('afterend', `<span class="${cls}">${msg}</span>`);
+    }
+  }
+
+  onRefreshRepoInfo(fn) {
+    const btn = document.getElementById('refresh-repo-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setRepoInfoLoading(loading) {
+    const btn = document.getElementById('refresh-repo-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Refreshing...' : 'Refresh repo info';
+  }
+
+  onUpdateStaleRepos(fn) {
+    const btn = document.getElementById('update-stale-repos-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setUpdateStaleReposLoading(loading) {
+    const btn = document.getElementById('update-stale-repos-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Updating...' : 'Update stale repos';
+  }
+
+  showUpdateStaleReposResult({ pushed, autoMerged, failed }) {
+    const btn = document.getElementById('update-stale-repos-btn');
+    if (!btn) return;
+    btn.parentElement.querySelector('.update-stale-repos-result')?.remove();
+    const prCount = pushed - autoMerged;
+    let msg = pushed === 0
+      ? 'All repos already up to date.'
+      : `Updated ${pushed} repo(s): ${autoMerged} auto-merged${prCount > 0 ? `, ${prCount} PR(s) opened` : ''}.`;
+    if (failed.length) {
+      msg += ` ${failed.length} failed.`;
+    }
+    const cls = failed.length ? 'update-stale-repos-result result-failed' : 'update-stale-repos-result';
+    btn.insertAdjacentHTML('afterend', `<span class="${cls}">${escapeHtml(msg)}</span>`);
+  }
+
+  updateRepoInfo(repoInfo, { cached = false, fetchedAt = null } = {}) {
+    this._repoInfo = Object.fromEntries(repoInfo.map(r => [r.github_user, r]));
+    const tbody = document.getElementById('people-tbody');
+    if (tbody) tbody.innerHTML = this._renderPeopleRows();
+    const btn = document.getElementById('refresh-repo-btn');
+    if (btn) {
+      const existing = btn.parentElement.querySelector('.repo-info-fetched-at');
+      if (existing) existing.remove();
+      if (fetchedAt) {
+        const label = cached ? 'cached' : 'fetched';
+        const time = new Date(fetchedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        btn.insertAdjacentHTML('afterend', `<span class="repo-info-fetched-at">${label} at ${time}</span>`);
+      }
+    }
+  }
+
+  showRepoInfoError(msg) {
+    const btn = document.getElementById('refresh-repo-btn');
+    if (!btn) return;
+    btn.parentElement.querySelector('.repo-info-fetched-at')?.remove();
+    btn.parentElement.querySelector('.repo-info-fetch-error')?.remove();
+    btn.insertAdjacentHTML('afterend', `<span class="repo-info-fetch-error">${escapeHtml(msg)}</span>`);
+  }
+
+  showError(msg) {
+    this._content.innerHTML = `<p style="color:#c00">${escapeHtml(msg)}</p>`;
+  }
+
+  _renderPeopleRows() {
+    if (!this._people.length) {
+      return '<tr><td colspan="8" class="none">No people enrolled.</td></tr>';
+    }
+    return this._people.map(p => {
+      const info = p.github_user ? (this._repoInfo[p.github_user] ?? null) : null;
+
+      let commitCount = '<span class="none">-</span>';
+      let latestCommit = '<span class="none">-</span>';
+      let questionsStale = '<span class="none">-</span>';
+
+      if (info) {
+        commitCount = info.commit_count != null
+          ? escapeHtml(String(info.commit_count))
+          : '<span class="none">-</span>';
+        latestCommit = info.latest_commit_at
+          ? escapeHtml(formatDate(info.latest_commit_at))
+          : '<span class="none">-</span>';
+        if (info.questions_stale === true) {
+          questionsStale = '<span class="stale-yes">Stale</span>';
+        } else if (info.questions_stale === false) {
+          questionsStale = '<span class="stale-no">Up to date</span>';
+        }
+        if (info.errors?.length) {
+          const title = escapeHtml(info.errors.join('; '));
+          commitCount = `<span class="repo-info-error" title="${title}">err</span>`;
+          latestCommit = '';
+          questionsStale = '';
+        }
+      }
+
+      return `
+        <tr>
+          <td>${escapeHtml(p.name ?? p.canvas_user_id)}</td>
+          <td>${escapeHtml(formatRole(p.role))}</td>
+          <td>${p.github_user ? escapeHtml(p.github_user) : '<span class="none">-</span>'}</td>
+          <td>${p.repo_url ? `<a href="${escapeHtml(p.repo_url)}" target="_blank">Repo</a>` : '<span class="none">-</span>'}</td>
+          <td>${p.pr_url ? `<a href="${escapeHtml(p.pr_url)}" target="_blank">PR</a>` : '<span class="none">-</span>'}</td>
+          <td>${commitCount}</td>
+          <td>${latestCommit}</td>
+          <td>${questionsStale}</td>
+        </tr>`;
+    }).join('');
+  }
+}
+
+function formatRole(role) {
+  if (!role) return '-';
+  return role.replace('Enrollment', '');
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}

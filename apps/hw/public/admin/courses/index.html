@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Courses</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+    .username-badge { font-size: 0.85rem; color: #666; }
+    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
+    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    .page-title-row { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+    h1 { margin: 0; }
+    .new-btn { font-size: 0.85rem; padding: 6px 14px; }
+    .form-section { margin-bottom: 40px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 0.9rem; font-weight: 500; margin-bottom: 4px; }
+    .field-note { font-weight: 400; color: #888; font-size: 0.8rem; }
+    input[type="text"] { width: 320px; padding: 7px 10px; font-size: 0.95rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    input[type="text"]:focus { outline: none; border-color: #555; }
+    button { padding: 8px 18px; font-size: 0.95rem; background: #1a1a1a; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #999; cursor: not-allowed; }
+    .error-msg { color: #c00; font-size: 0.9rem; margin-top: 10px; }
+    .hidden { display: none !important; }
+    .courses-section h2 { margin: 0 0 16px; font-size: 1.1rem; }
+    .course-card { border: 1px solid #e0e0e0; border-radius: 6px; padding: 14px 18px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; max-width: 480px; }
+    .course-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .course-card strong { font-size: 1rem; }
+    .people-link { font-size: 0.8rem; color: #555; text-decoration: none; white-space: nowrap; }
+    .people-link:hover { text-decoration: underline; color: #1a1a1a; }
+    .course-name { font-size: 0.9rem; color: #444; }
+    .canvas-id { font-size: 0.85rem; color: #555; }
+    .role-counts { font-size: 0.8rem; color: #777; }
+    .created-at { font-size: 0.78rem; color: #999; }
+    .empty { color: #888; font-size: 0.9rem; }
+    .no-canvas-id { color: #bbb; font-style: italic; }
+    .edit-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #666; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; }
+    .edit-btn:hover { border-color: #888; color: #1a1a1a; }
+    .settings-display { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .setting-item { font-size: 0.85rem; color: #555; }
+    .settings-edit { display: flex; flex-direction: column; gap: 6px; }
+    .settings-field { display: flex; align-items: center; gap: 8px; }
+    .settings-label { font-size: 0.8rem; color: #666; width: 140px; flex-shrink: 0; }
+    .settings-edit input[type="text"] { width: 220px; padding: 4px 8px; font-size: 0.85rem; }
+    .edit-row { display: flex; align-items: center; gap: 8px; }
+    .save-btn { font-size: 0.8rem; padding: 3px 10px; }
+    .cancel-btn { font-size: 0.8rem; padding: 3px 10px; background: transparent; color: #555; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; }
+    .cancel-btn:hover { border-color: #888; }
+    .form-actions { display: flex; align-items: center; gap: 10px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span id="username-badge" class="username-badge"></span>
+    <a href="/" class="back-link">&#8592; Home</a>
+  </div>
+
+  <div class="page-title-row">
+    <h1>Courses</h1>
+    <button id="new-course-btn" class="new-btn">+ New Course</button>
+  </div>
+
+  <div class="form-section hidden" id="form-section">
+    <form id="create-course-form">
+      <div class="field">
+        <label for="github-org">GitHub org <span class="field-note">(required)</span></label>
+        <input type="text" id="github-org" name="github_org" placeholder="my-org" required>
+      </div>
+      <div class="field">
+        <label for="canvas-course-id">Canvas course ID <span class="field-note">(optional)</span></label>
+        <input type="text" id="canvas-course-id" name="canvas_course_id" placeholder="12345">
+      </div>
+      <div class="field">
+        <label for="solution-github-user">Solution GitHub user <span class="field-note">(optional - GitHub user in the course org whose repo is the solution)</span></label>
+        <input type="text" id="solution-github-user" name="solution_github_user" placeholder="github-username">
+      </div>
+      <div class="field">
+        <label for="collaborators">Collaborators <span class="field-note">(optional - comma-separated GitHub usernames with write access to student repos)</span></label>
+        <input type="text" id="collaborators" name="collaborators" placeholder="ta1, ta2, instructor">
+      </div>
+      <div class="form-actions">
+        <button type="submit" id="submit-btn">Create Course</button>
+        <button type="button" id="cancel-create-btn" class="cancel-btn">Cancel</button>
+      </div>
+      <p id="error-msg" class="error-msg hidden"></p>
+    </form>
+  </div>
+
+  <div class="courses-section">
+    <h2>All courses</h2>
+    <div id="courses-list"></div>
+  </div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+import { renderUserBadge } from '/user.js';
+
+const STATUS_LABELS = {
+  UNPUBLISHED: 'Unpublished',
+  PUBLISHED: 'Published',
+  LOCKED: 'Locked',
+  SOLUTION: 'Solution',
+};
+
+const TRANSITIONS = {
+  UNPUBLISHED: [{ to: 'PUBLISHED', label: 'Publish', dir: 'forward' }],
+  PUBLISHED: [
+    { to: 'UNPUBLISHED', label: 'Unpublish', dir: 'backward' },
+    { to: 'LOCKED', label: 'Lock', dir: 'forward' },
+  ],
+  LOCKED: [
+    { to: 'PUBLISHED', label: 'Publish', dir: 'backward' },
+    { to: 'SOLUTION', label: 'Release Solution', dir: 'forward' },
+  ],
+  SOLUTION: [{ to: 'LOCKED', label: 'Retract Solution', dir: 'backward' }],
+};
+
+export class AssignmentsView {
+  constructor() {
+    this._courseHeader = document.getElementById('course-header');
+    this._assignmentsContainer = document.getElementById('assignments-container');
+    this._usernameBadge = document.getElementById('username-badge');
+    this._backLink = document.getElementById('back-link');
+    this._form = document.getElementById('create-assignment-form');
+    this._formSection = document.getElementById('form-section');
+    this._newAssignmentBtn = document.getElementById('new-assignment-btn');
+    this._cancelCreateBtn = document.getElementById('cancel-create-btn');
+    this._templateRepoSelect = document.getElementById('template-repo');
+    this._repoPrefixInput = document.getElementById('repo-prefix');
+    this._submitBtn = document.getElementById('submit-btn');
+    this._errorMsg = document.getElementById('error-msg');
+    this._sortCol = null;
+    this._sortDir = 'asc';
+    this._assignments = [];
+
+    this._newAssignmentBtn.addEventListener('click', () => this._showForm());
+    this._cancelCreateBtn.addEventListener('click', () => this.hideForm());
+  }
+
+  onFormOpen(handler) {
+    this._onFormOpenHandler = handler;
+  }
+
+  _showForm() {
+    this._formSection.classList.remove('hidden');
+    this._newAssignmentBtn.classList.add('hidden');
+    this._templateRepoSelect.innerHTML = '<option>Loading...</option>';
+    this._submitBtn.disabled = true;
+    this._onFormOpenHandler?.();
+  }
+
+  hideForm() {
+    this._formSection.classList.add('hidden');
+    this._newAssignmentBtn.classList.remove('hidden');
+    this.clearFormError();
+  }
+
+  showUser(user) {
+    renderUserBadge(this._usernameBadge, user);
+  }
+
+  onDelete(handler) {
+    this._assignmentsContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('.delete-btn');
+      if (!btn) return;
+      const id = parseInt(btn.dataset.id, 10);
+      handler(id);
+    });
+  }
+
+  onTransition(handler) {
+    this._assignmentsContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('.transition-btn');
+      if (!btn) return;
+      const id = parseInt(btn.dataset.id, 10);
+      const status = btn.dataset.status;
+      const fromStatus = btn.dataset.from;
+      handler(id, status, fromStatus);
+    });
+  }
+
+  onSubmit(handler) {
+    this._form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      handler({
+        template_repo: this._templateRepoSelect.value || null,
+        repo_prefix: this._repoPrefixInput.value.trim() || null,
+      });
+    });
+  }
+
+  renderRepoOptions(repos) {
+    const none = repos.length === 0;
+    this._templateRepoSelect.innerHTML = none
+      ? '<option value="">No repos available</option>'
+      : repos.map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('');
+    this._submitBtn.disabled = none;
+  }
+
+  setLoading(loading) {
+    this._submitBtn.disabled = loading;
+    this._submitBtn.textContent = loading ? 'Creating...' : 'Create Assignment';
+  }
+
+  showFormError(msg) {
+    this._errorMsg.textContent = msg;
+    this._errorMsg.classList.remove('hidden');
+  }
+
+  clearFormError() {
+    this._errorMsg.textContent = '';
+    this._errorMsg.classList.add('hidden');
+  }
+
+  resetForm() {
+    this._repoPrefixInput.value = '';
+  }
+
+  renderCourse(course) {
+    document.title = `${course.github_org} - Assignments`;
+    this._backLink.href = `/admin/courses/course/?id=${course.id}`;
+    this._backLink.textContent = `← ${course.github_org}`;
+    this._courseHeader.innerHTML = `
+      <h1>${escapeHtml(course.github_org)}</h1>
+      ${course.name ? `<p class="canvas-name">${escapeHtml(course.name)}</p>` : ''}
+    `;
+  }
+
+  renderAssignments(assignments) {
+    this._assignments = assignments;
+    this._renderAssignmentsTable();
+  }
+
+  _renderAssignmentsTable() {
+    const assignments = this._assignments;
+    if (assignments.length === 0) {
+      this._assignmentsContainer.innerHTML = '<p class="empty">No assignments yet.</p>';
+      return;
+    }
+    const sorted = this._sortAssignments(assignments);
+    const cols = [
+      { key: 'template_repo', label: 'Template repo' },
+      { key: 'repo_prefix', label: 'Repo prefix' },
+      { key: 'status', label: 'Status' },
+      { key: 'created_at', label: 'Created' },
+    ];
+    this._assignmentsContainer.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            ${cols.map(c => `<th class="sortable${this._sortCol === c.key ? ' sorted' : ''}" data-col="${escapeHtml(c.key)}">${escapeHtml(c.label)}${this._sortIndicator(c.key)}</th>`).join('')}
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sorted.map(a => {
+            const transitions = TRANSITIONS[a.status] ?? [];
+            const transitionBtns = transitions.map(t =>
+              `<button class="transition-btn transition-${t.dir}" data-id="${a.id}" data-status="${t.to}" data-from="${a.status}">${t.dir === 'forward' ? `${t.label} →` : `← ${t.label}`}</button>`
+            ).join('');
+            return `
+            <tr>
+              <td><a href="/admin/courses/course/assignments/assignment/?id=${a.id}" class="assignment-link">${a.template_repo ? escapeHtml(a.template_repo) : '<span class="none">-</span>'}</a></td>
+              <td>${a.repo_prefix ? escapeHtml(a.repo_prefix) : '<span class="none">-</span>'}</td>
+              <td><span class="status status-${a.status.toLowerCase()}">${escapeHtml(STATUS_LABELS[a.status] ?? a.status)}</span></td>
+              <td class="created-at">${formatDate(a.created_at)}</td>
+              <td class="actions">${transitionBtns}<button class="delete-btn" data-id="${a.id}">Delete</button></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+    this._assignmentsContainer.querySelector('thead').addEventListener('click', e => {
+      const th = e.target.closest('th[data-col]');
+      if (!th) return;
+      const col = th.dataset.col;
+      if (this._sortCol === col) {
+        this._sortDir = this._sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        this._sortCol = col;
+        this._sortDir = 'asc';
+      }
+      this._renderAssignmentsTable();
+    });
+  }
+
+  _sortAssignments(assignments) {
+    if (!this._sortCol) return assignments;
+    const col = this._sortCol;
+    const dir = this._sortDir === 'asc' ? 1 : -1;
+    return [...assignments].sort((a, b) => {
+      const av = (a[col] ?? '').toString().toLowerCase();
+      const bv = (b[col] ?? '').toString().toLowerCase();
+      if (av < bv) return -dir;
+      if (av > bv) return dir;
+      return 0;
+    });
+  }
+
+  _sortIndicator(col) {
+    if (this._sortCol !== col) return '';
+    return this._sortDir === 'asc' ? ' ▲' : ' ▼';
+  }
+
+  showPageError(msg) {
+    this._courseHeader.innerHTML = `<p style="color:#c00">${escapeHtml(msg)}</p>`;
+  }
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}

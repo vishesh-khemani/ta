@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Course</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+    .username-badge { font-size: 0.85rem; color: #666; }
+    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
+    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 6px; }
+    .canvas-name { color: #555; margin: 0 0 4px; font-size: 1rem; }
+    .canvas-id { color: #888; font-size: 0.85rem; margin: 0 0 28px; }
+    .people-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .people-header h2 { font-size: 1.1rem; margin: 0; }
+    .empty { color: #888; font-size: 0.9rem; }
+    table { border-collapse: collapse; width: 100%; max-width: 900px; font-size: 0.9rem; }
+    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #e0e0e0; font-size: 0.8rem; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: #1d4ed8; }
+    th.sorted { color: #1d4ed8; }
+    td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; }
+    tr:last-child td { border-bottom: none; }
+    .role-badge { display: inline-block; font-size: 0.75rem; padding: 2px 7px; border-radius: 3px; background: #f0f0f0; color: #444; }
+    .role-StudentEnrollment { background: #dbeafe; color: #1e40af; }
+    .role-TeacherEnrollment { background: #dcfce7; color: #166534; }
+    .role-TaEnrollment { background: #fef9c3; color: #854d0e; }
+    .role-ObserverEnrollment { background: #f3e8ff; color: #6b21a8; }
+    .role-DesignerEnrollment { background: #ffe4e6; color: #9f1239; }
+    .role-Lurker { background: #f3f4f6; color: #6b7280; }
+    .none { color: #bbb; }
+    .row-actions { white-space: nowrap; }
+    .unlink-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #c00; border: 1px solid #fca5a5; border-radius: 3px; cursor: pointer; margin-left: 6px; }
+    .unlink-btn:hover { background: #fee2e2; border-color: #c00; }
+    .unlink-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .edit-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 3px; cursor: pointer; }
+    .edit-btn:hover { background: #eff6ff; }
+    .remove-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #b91c1c; border: 1px solid #fecaca; border-radius: 3px; cursor: pointer; margin-left: 4px; }
+    .remove-btn:hover { background: #fef2f2; }
+    .save-btn { font-size: 0.75rem; padding: 2px 8px; background: #1d4ed8; color: #fff; border: none; border-radius: 3px; cursor: pointer; }
+    .save-btn:hover { background: #1e40af; }
+    .cancel-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #555; border: 1px solid #d1d5db; border-radius: 3px; cursor: pointer; margin-left: 4px; }
+    .cancel-btn:hover { background: #f3f4f6; }
+    .inline-input { font-size: 0.85rem; padding: 2px 6px; border: 1px solid #d1d5db; border-radius: 3px; width: 100%; box-sizing: border-box; }
+    .inline-select { font-size: 0.85rem; padding: 2px 4px; border: 1px solid #d1d5db; border-radius: 3px; }
+    .refresh-btn { font-size: 0.8rem; padding: 4px 10px; border: 1px solid #d1d5db; border-radius: 4px; background: #f9fafb; cursor: pointer; color: #374151; }
+    .refresh-btn:hover:not(:disabled) { background: #f3f4f6; border-color: #9ca3af; }
+    .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .refresh-summary { font-size: 0.8rem; color: #6b7280; }
+    .add-person-form { margin-top: 20px; max-width: 900px; }
+    .add-person-form h3 { font-size: 0.95rem; margin: 0 0 10px; color: #374151; }
+    .form-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .form-row input, .form-row select { font-size: 0.85rem; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 4px; }
+    .form-row input[placeholder="Name"] { flex: 1; min-width: 160px; }
+    .action-btn { font-size: 0.85rem; padding: 5px 14px; background: #1d4ed8; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    .action-btn:hover { background: #1e40af; }
+    .form-error { font-size: 0.8rem; color: #c00; margin: 6px 0 0; min-height: 1em; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span id="username-badge" class="username-badge"></span>
+    <a href="/admin/courses/" class="back-link">&#8592; All courses</a>
+  </div>
+
+  <div id="course-header"></div>
+
+  <div class="people-header">
+    <h2>People</h2>
+    <span id="people-actions"></span>
+    <span id="refresh-summary" class="refresh-summary"></span>
+  </div>
+  <div id="people-container"></div>
+  <div id="add-person-form"></div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

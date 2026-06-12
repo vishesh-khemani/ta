@@ -1,0 +1,37 @@
+name: Serve hw
+
+on:
+  workflow_dispatch:
+
+jobs:
+  serve:
+    runs-on: self-hosted
+    environment: production
+    env:
+      PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      APP_NAME: hw
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: ./apps/hw
+        run: npm ci
+
+      - name: Start server
+        working-directory: ./apps/hw
+        run: |
+          pm2 delete $APP_NAME 2>/dev/null || true
+          pm2 start "node server/main.mjs" --name $APP_NAME
+          pm2 save
+        env:
+          APP_URL: https://hw.visheshk.org
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PORT: 3006
+          CANVAS_API_URL: https://lwtech.instructure.com
+          CANVAS_API_TOKEN: ${{ secrets.CANVAS_API_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}

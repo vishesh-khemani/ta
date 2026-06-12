@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignments</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+    .username-badge { font-size: 0.85rem; color: #666; }
+    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 6px; }
+    .canvas-name { color: #555; margin: 0 0 4px; font-size: 1rem; }
+    .form-section { margin: 24px 0 40px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 0.9rem; font-weight: 500; margin-bottom: 4px; }
+    .field-note { font-weight: 400; color: #888; font-size: 0.8rem; }
+    input[type="text"] { width: 320px; padding: 7px 10px; font-size: 0.95rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    input[type="text"]:focus { outline: none; border-color: #555; }
+    select { width: 320px; padding: 7px 10px; font-size: 0.95rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; background: #fff; }
+    select:focus { outline: none; border-color: #555; }
+    button { padding: 8px 18px; font-size: 0.95rem; background: #1a1a1a; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #999; cursor: not-allowed; }
+    .error-msg { color: #c00; font-size: 0.9rem; margin-top: 10px; }
+    .hidden { display: none !important; }
+    .section-title-row { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+    h2 { font-size: 1.1rem; margin: 0; }
+    .new-btn { font-size: 0.85rem; padding: 6px 14px; }
+    .form-actions { display: flex; align-items: center; gap: 10px; }
+    .form-cancel-btn { font-size: 0.85rem; padding: 6px 14px; background: transparent; color: #555; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+    .form-cancel-btn:hover { border-color: #888; }
+    .empty { color: #888; font-size: 0.9rem; }
+    table { border-collapse: collapse; width: 100%; max-width: 860px; font-size: 0.9rem; }
+    th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #e0e0e0; font-size: 0.8rem; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: #1d4ed8; }
+    th.sorted { color: #1d4ed8; }
+    td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    .none { color: #bbb; }
+    .assignment-link { color: inherit; text-decoration: none; }
+    .assignment-link:hover { text-decoration: underline; }
+    .created-at { color: #888; font-size: 0.8rem; white-space: nowrap; }
+    .status { font-size: 0.8rem; font-weight: 600; padding: 2px 7px; border-radius: 3px; display: inline-block; }
+    .status-unpublished { background: #f3f4f6; color: #6b7280; }
+    .status-published { background: #dcfce7; color: #15803d; }
+    .status-locked { background: #fef9c3; color: #854d0e; }
+    .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .transition-btn { font-size: 0.75rem; padding: 2px 8px; border-radius: 3px; cursor: pointer; }
+    .transition-forward { background: #1a1a1a; color: #fff; border: 1px solid #1a1a1a; }
+    .transition-forward:hover { background: #333; }
+    .transition-backward { background: transparent; color: #555; border: 1px solid #ccc; }
+    .transition-backward:hover { background: #f3f4f6; border-color: #888; }
+    .delete-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #c00; border: 1px solid #fca5a5; border-radius: 3px; cursor: pointer; margin-left: auto; }
+    .delete-btn:hover { background: #fee2e2; border-color: #c00; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span id="username-badge" class="username-badge"></span>
+    <a id="back-link" href="/admin/courses/" class="back-link">&#8592; All courses</a>
+  </div>
+
+  <div id="course-header"></div>
+
+  <div class="section-title-row">
+    <h2>Assignments</h2>
+    <button id="new-assignment-btn" class="new-btn">+ New Assignment</button>
+  </div>
+
+  <div class="form-section hidden" id="form-section">
+    <form id="create-assignment-form">
+      <div class="field">
+        <label for="template-repo">Template repo</label>
+        <select id="template-repo" name="template_repo"></select>
+      </div>
+      <div class="field">
+        <label for="repo-prefix">Repo prefix</label>
+        <input type="text" id="repo-prefix" name="repo_prefix" placeholder="e.g. cs101-hw1">
+      </div>
+      <div class="form-actions">
+        <button type="submit" id="submit-btn">Create Assignment</button>
+        <button type="button" id="cancel-create-btn" class="form-cancel-btn">Cancel</button>
+      </div>
+      <p id="error-msg" class="error-msg hidden"></p>
+    </form>
+  </div>
+
+  <div id="assignments-container"></div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,1186 @@
+import { setupRepo } from '../../setupRepo.mjs';
+
+function parseCollaborators(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map(u => (typeof u === 'string' ? u.trim() : '')).filter(Boolean);
+}
+
+const ALLOWED_TRANSITIONS = {
+  UNPUBLISHED: new Set(['PUBLISHED']),
+  PUBLISHED: new Set(['UNPUBLISHED', 'LOCKED']),
+  LOCKED: new Set(['PUBLISHED']),
+};
+
+export class CourseHandler {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators, canvasClient = null, githubClient = null }) {
+    this._admins = adminUsernames;
+    this._getCourse = getCourse;
+    this._createCourse = createCourse;
+    this._listCourses = listCourses;
+    this._updateCourse = updateCourse;
+    this._syncCourseCanvas = syncCourseCanvas;
+    this._clearCourseCanvas = clearCourseCanvas;
+    this._refreshCoursePeople = refreshCoursePeople;
+    this._addCoursePerson = addCoursePerson;
+    this._updateCoursePerson = updateCoursePerson;
+    this._removeCoursePerson = removeCoursePerson;
+    this._getCoursePeople = getCoursePeople;
+    this._listAssignments = listAssignments;
+    this._createAssignment = createAssignment;
+    this._getAssignment = getAssignment;
+    this._updateAssignment = updateAssignment;
+    this._deleteAssignment = deleteAssignment;
+    this._getAssignmentPeople = getAssignmentPeople;
+    this._listStudentAssignments = listStudentAssignments;
+    this._acceptAssignment = acceptAssignment;
+    this._deleteAcceptance = deleteAcceptance;
+    this._getAcceptance = getAcceptance;
+    this._setAcceptanceUrls = setAcceptanceUrls;
+    this._getAssignmentWithCourse = getAssignmentWithCourse;
+    this._getPersonByGithubUser = getPersonByGithubUser;
+    this._getClaim = getClaim;
+    this._getUnclaimedStudents = getUnclaimedStudents;
+    this._setClaim = setClaim;
+    this._unsetClaim = unsetClaim;
+    this._setCourseCollaborators = setCourseCollaborators;
+    this._canvasClient = canvasClient;
+    this._githubClient = githubClient;
+    this._repoInfoCache = new Map(); // assignmentId -> { data, fetchedAt }
+  }
+
+  async _syncCanvas(courseId, canvasCourseId) {
+    if (!canvasCourseId) {
+      this._clearCourseCanvas(courseId);
+      return;
+    }
+    if (!this._canvasClient) return;
+    let name, people;
+    try {
+      [name, people] = await Promise.all([
+        this._canvasClient.getCourseName(canvasCourseId),
+        this._canvasClient.getCourseUsers(canvasCourseId),
+      ]);
+    } catch (err) {
+      console.error('Failed to fetch Canvas data:', err.message);
+      return;
+    }
+    this._syncCourseCanvas({ course_id: courseId, name, people });
+  }
+
+  list() {
+    return (req, res) => this._list(req, res);
+  }
+
+  getOne() {
+    return (req, res) => this._getOne(req, res);
+  }
+
+  create() {
+    return (req, res) => this._create(req, res);
+  }
+
+  update() {
+    return (req, res) => this._update(req, res);
+  }
+
+  listPeople() {
+    return (req, res) => this._listPeople(req, res);
+  }
+
+  listRepos() {
+    return (req, res) => this._listRepos(req, res);
+  }
+
+  listAssignments() {
+    return (req, res) => this._listAssignmentsHandler(req, res);
+  }
+
+  createAssignment() {
+    return (req, res) => this._createAssignmentHandler(req, res);
+  }
+
+  getAssignmentDetail() {
+    return (req, res) => this._getAssignmentDetailHandler(req, res);
+  }
+
+  getAssignmentRepoInfo() {
+    return (req, res) => this._getAssignmentRepoInfoHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  updateStaleRepos() {
+    return (req, res) => this._updateStaleReposHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  lockAssignment() {
+    return (req, res) => this._lockAssignmentHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  unlockAssignment() {
+    return (req, res) => this._unlockAssignmentHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  openSolution() {
+    return (req, res) => this._openSolutionHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  closeSolution() {
+    return (req, res) => this._closeSolutionHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  patchAssignment() {
+    return (req, res) => this._patchAssignmentHandler(req, res);
+  }
+
+  deleteAssignment() {
+    return (req, res) => this._deleteAssignmentHandler(req, res);
+  }
+
+  acceptAssignment() {
+    return (req, res) => this._acceptAssignmentHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message, failedStep: err.step ?? null, completedSteps: [] }));
+    });
+  }
+
+  getClaim() {
+    return (req, res) => this._getClaimHandler(req, res);
+  }
+
+  postClaim() {
+    return (req, res) => this._postClaimHandler(req, res);
+  }
+
+  deleteClaim() {
+    return (req, res) => this._deleteClaimHandler(req, res);
+  }
+
+  refreshPeople() {
+    return (req, res) => this._refreshPeopleHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  addPerson() {
+    return (req, res) => this._addPersonHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  updatePerson() {
+    return (req, res) => this._updatePersonHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  removePerson() {
+    return (req, res) => this._removePersonHandler(req, res);
+  }
+
+  _isAdmin(req) {
+    return this._admins.has(req.user?.github_username);
+  }
+
+  _forbidden(res) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'forbidden' }));
+  }
+
+  _list(req, res) {
+    const courses = this._listCourses();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ courses }));
+  }
+
+  _getOne(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ course }));
+  }
+
+  _listPeople(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    const people = this._getCoursePeople(id);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ people }));
+  }
+
+  async _create(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+
+    const { github_org, canvas_course_id, solution_github_user, collaborators } = body;
+    if (!github_org || typeof github_org !== 'string' || !github_org.trim()) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github_org is required' }));
+    }
+
+    try {
+      const course = this._createCourse({
+        github_org: github_org.trim(),
+        canvas_course_id: canvas_course_id?.trim() || null,
+        solution_github_user: solution_github_user?.trim() || null,
+      });
+      this._setCourseCollaborators({ course_id: course.id, github_users: parseCollaborators(collaborators) });
+      await this._syncCanvas(course.id, course.canvas_course_id);
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ course: this._getCourse(course.id) }));
+    } catch (err) {
+      if (err.code === 'DUPLICATE') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'github_org already exists' }));
+      }
+      throw err;
+    }
+  }
+
+  _listAssignmentsHandler(req, res) {
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    const assignments = this._isAdmin(req)
+      ? this._listAssignments(id)
+      : this._listStudentAssignments(id, req.user.github_username);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ assignments }));
+  }
+
+  _getAssignmentDetailHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    const course = this._getCourse(assignment.course_id);
+    const people = this._getAssignmentPeople(id);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ assignment, course, people }));
+  }
+
+  async _getAssignmentRepoInfoHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const parsedUrl = new URL(req.url, 'http://localhost');
+    const segments = parsedUrl.pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+
+    const force = parsedUrl.searchParams.get('force') === 'true';
+    const cached = this._repoInfoCache.get(id);
+    if (!force && cached) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ repoInfo: cached.data, cached: true, fetchedAt: cached.fetchedAt }));
+    }
+
+    const course = this._getCourse(assignment.course_id);
+    const people = this._getAssignmentPeople(id);
+    const students = people.filter(p => p.repo_url && p.github_user);
+
+    if (!students.length) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ repoInfo: [] }));
+    }
+
+    // Fetch template HEAD tree SHA once (for questions-branch staleness check).
+    // We compare tree SHAs (file content), not commit SHAs, because GitHub template
+    // repos produce fresh commit SHAs even when content is identical to the template.
+    let templateHeadTreeSha = null;
+    if (assignment.template_repo && course?.github_org) {
+      try {
+        const templateRepoData = await this._githubClient.getRepo(course.github_org, assignment.template_repo);
+        const templateRef = await this._githubClient.getRef(course.github_org, assignment.template_repo, `heads/${templateRepoData.default_branch}`);
+        const templateCommit = await this._githubClient.getCommit(course.github_org, assignment.template_repo, templateRef.object.sha);
+        templateHeadTreeSha = templateCommit.tree.sha;
+      } catch {
+        // staleness will be unknown if template info is unavailable
+      }
+    }
+
+    const repoInfo = await Promise.all(students.map(async (person) => {
+      const { github_user, repo_url } = person;
+      const match = repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
+      if (!match) return { github_user, error: 'invalid repo_url' };
+      const [, owner, repo] = match;
+
+      const [commitsResult, questionsRefResult] = await Promise.allSettled([
+        this._githubClient.listCommits(owner, repo, { author: github_user, perPage: 100 }),
+        this._githubClient.getRef(owner, repo, 'heads/questions'),
+      ]);
+
+      const commitCount = commitsResult.status === 'fulfilled' ? commitsResult.value.length : null;
+      const latestCommitAt = commitsResult.status === 'fulfilled' && commitsResult.value.length > 0
+        ? (commitsResult.value[0].commit.committer?.date ?? commitsResult.value[0].commit.author?.date ?? null)
+        : null;
+
+      let questionsStale = null;
+      if (questionsRefResult.status === 'fulfilled' && templateHeadTreeSha) {
+        try {
+          const questionsCommit = await this._githubClient.getCommit(owner, repo, questionsRefResult.value.object.sha);
+          questionsStale = questionsCommit.tree.sha !== templateHeadTreeSha;
+        } catch {
+          questionsStale = null;
+        }
+      }
+
+      const errors = [
+        commitsResult.status === 'rejected' ? commitsResult.reason?.message : null,
+        questionsRefResult.status === 'rejected' ? questionsRefResult.reason?.message : null,
+      ].filter(Boolean);
+
+      return {
+        github_user,
+        commit_count: commitCount,
+        latest_commit_at: latestCommitAt,
+        questions_stale: questionsStale,
+        ...(errors.length ? { errors } : {}),
+      };
+    }));
+
+    const fetchedAt = Date.now();
+    this._repoInfoCache.set(id, { data: repoInfo, fetchedAt });
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ repoInfo, fetchedAt }));
+  }
+
+  async _updateStaleReposHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+    const course = this._getCourse(assignment.course_id);
+    if (!assignment.template_repo || !course?.github_org) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment has no template repo or course has no github org' }));
+    }
+
+    const cached = this._repoInfoCache.get(id);
+    if (!cached) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Repo info not loaded; refresh first.' }));
+    }
+
+    const staleGithubUsers = new Set(cached.data.filter(r => r.questions_stale === true).map(r => r.github_user));
+    const people = this._getAssignmentPeople(id);
+    const students = people.filter(p => p.repo_url && p.github_user && staleGithubUsers.has(p.github_user));
+
+    if (!students.length) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ pushed: 0, autoMerged: 0, failed: [] }));
+    }
+
+    const { github_org: org, template_repo: templateRepo } = { github_org: course.github_org, template_repo: assignment.template_repo };
+    const templateRepoData = await this._githubClient.getRepo(org, templateRepo);
+    const templateRef = await this._githubClient.getRef(org, templateRepo, `heads/${templateRepoData.default_branch}`);
+    const templateCommit = await this._githubClient.getCommit(org, templateRepo, templateRef.object.sha);
+    const templateTree = await this._githubClient.getTree(org, templateRepo, templateCommit.tree.sha, { recursive: true });
+    const templateBlobs = await Promise.all(
+      templateTree.tree
+        .filter(e => e.type === 'blob')
+        .map(async entry => {
+          const blob = await this._githubClient.getBlob(org, templateRepo, entry.sha);
+          return { path: entry.path, mode: entry.mode, content: blob.content, encoding: blob.encoding };
+        })
+    );
+
+    const results = await Promise.allSettled(students.map(async ({ github_user, repo_url }) => {
+      const match = repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
+      if (!match) throw new Error(`invalid repo_url: ${repo_url}`);
+      const [, owner, repo] = match;
+
+      const qRef = await this._githubClient.getRef(owner, repo, 'heads/questions');
+      const qRefSha = qRef.object.sha;
+
+      const blobEntries = await Promise.all(
+        templateBlobs.map(async ({ path, mode, content, encoding }) => {
+          const blob = await this._githubClient.createBlob(owner, repo, { content, encoding });
+          return { path, mode, type: 'blob', sha: blob.sha };
+        })
+      );
+      const newTree = await this._githubClient.createTree(owner, repo, { tree: blobEntries });
+      const newCommit = await this._githubClient.createCommit(owner, repo, {
+        message: 'Push template update',
+        tree: newTree.sha,
+        parents: [qRefSha],
+      });
+      await this._githubClient.updateRef(owner, repo, 'heads/questions', newCommit.sha);
+
+      let autoMerged = false;
+      try {
+        await this._githubClient.mergeRepo(owner, repo, { base: 'main', head: 'questions', commitMessage: 'Merge template update' });
+        autoMerged = true;
+      } catch (e) {
+        if (e.status === 409) {
+          const existingPRs = await this._githubClient.listPullRequests(owner, repo, { state: 'open' });
+          const hasPR = existingPRs.some(pr => pr.head.ref === 'questions' && pr.base.ref === 'main');
+          if (!hasPR) {
+            await this._githubClient.createPullRequest(owner, repo, {
+              title: 'Template update',
+              head: 'questions',
+              base: 'main',
+              body: 'The assignment template has been updated. Merge this PR to pull the changes into your `main` branch.\n\nIf you get merge conflicts, resolve them and commit the result.',
+            });
+          }
+        } else {
+          throw e;
+        }
+      }
+      return { github_user, autoMerged };
+    }));
+
+    this._repoInfoCache.delete(id);
+
+    const failed = results
+      .map((r, i) => r.status === 'rejected' ? { github_user: students[i].github_user, error: r.reason?.message ?? String(r.reason) } : null)
+      .filter(Boolean);
+    const autoMergedCount = results.filter(r => r.status === 'fulfilled' && r.value?.autoMerged === true).length;
+    const pushed = results.length - failed.length;
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ pushed, autoMerged: autoMergedCount, failed }));
+  }
+
+  async _lockAssignmentHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (assignment.status !== 'PUBLISHED') {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `assignment must be PUBLISHED to lock (is ${assignment.status})` }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+
+    const solutionGithubUser = this._getAssignmentWithCourse(id)?.solution_github_user;
+    const people = this._getAssignmentPeople(id);
+    const students = people.filter(p => p.repo_url && p.github_user && p.github_user !== solutionGithubUser);
+
+    const results = await Promise.allSettled(students.map(async ({ github_user, repo_url }) => {
+      const match = repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
+      if (!match) throw new Error(`invalid repo_url: ${repo_url}`);
+      const [, owner, repo] = match;
+      await this._githubClient.addCollaborator(owner, repo, github_user, 'pull');
+      return { github_user };
+    }));
+
+    const succeeded = results
+      .map((r, i) => r.status === 'fulfilled' ? { github_user: students[i].github_user } : null)
+      .filter(Boolean);
+    const failed = results
+      .map((r, i) => r.status === 'rejected' ? { github_user: students[i].github_user, error: r.reason?.message ?? String(r.reason) } : null)
+      .filter(Boolean);
+
+    let locked = false;
+    if (failed.length === 0) {
+      this._updateAssignment({ id, status: 'LOCKED' });
+      locked = true;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ locked, succeeded, failed }));
+  }
+
+  async _unlockAssignmentHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (assignment.status !== 'LOCKED') {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `assignment must be LOCKED to unlock (is ${assignment.status})` }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+
+    const solutionGithubUser = this._getAssignmentWithCourse(id)?.solution_github_user;
+    const people = this._getAssignmentPeople(id);
+    const students = people.filter(p => p.repo_url && p.github_user && p.github_user !== solutionGithubUser);
+
+    const results = await Promise.allSettled(students.map(async ({ github_user, repo_url }) => {
+      const match = repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
+      if (!match) throw new Error(`invalid repo_url: ${repo_url}`);
+      const [, owner, repo] = match;
+      await this._githubClient.addCollaborator(owner, repo, github_user, 'push');
+      return { github_user };
+    }));
+
+    const succeeded = results
+      .map((r, i) => r.status === 'fulfilled' ? { github_user: students[i].github_user } : null)
+      .filter(Boolean);
+    const failed = results
+      .map((r, i) => r.status === 'rejected' ? { github_user: students[i].github_user, error: r.reason?.message ?? String(r.reason) } : null)
+      .filter(Boolean);
+
+    let unlocked = false;
+    if (failed.length === 0) {
+      this._updateAssignment({ id, status: 'PUBLISHED' });
+      unlocked = true;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ unlocked, succeeded, failed }));
+  }
+
+  async _openSolutionHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (assignment.status !== 'LOCKED') {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `assignment must be LOCKED to open solution (is ${assignment.status})` }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+    const assignmentWithCourse = this._getAssignmentWithCourse(id);
+    const solutionGithubUser = assignmentWithCourse?.solution_github_user;
+    const repoPrefix = assignment.repo_prefix;
+    if (!solutionGithubUser || !repoPrefix) {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course solution_github_user and assignment repo_prefix must be set to open solution' }));
+    }
+    const solutionOwner = assignmentWithCourse.github_org;
+    const solutionRepo = `${repoPrefix}-${solutionGithubUser}`;
+
+    const people = this._getAssignmentPeople(id);
+    const students = people.filter(p => p.github_user && p.github_user !== solutionGithubUser);
+
+    const results = await Promise.allSettled(students.map(async ({ github_user }) => {
+      await this._githubClient.addCollaborator(solutionOwner, solutionRepo, github_user, 'read');
+      return { github_user };
+    }));
+
+    const succeeded = results
+      .map((r, i) => r.status === 'fulfilled' ? { github_user: students[i].github_user } : null)
+      .filter(Boolean);
+    const failed = results
+      .map((r, i) => r.status === 'rejected' ? { github_user: students[i].github_user, error: r.reason?.message ?? String(r.reason) } : null)
+      .filter(Boolean);
+
+    let opened = false;
+    if (failed.length === 0) {
+      this._updateAssignment({ id, status: 'SOLUTION' });
+      opened = true;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ opened, succeeded, failed }));
+  }
+
+  async _closeSolutionHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (assignment.status !== 'SOLUTION') {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `assignment must be SOLUTION to close solution (is ${assignment.status})` }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+    const assignmentWithCourse = this._getAssignmentWithCourse(id);
+    const solutionGithubUser = assignmentWithCourse?.solution_github_user;
+    const repoPrefix = assignment.repo_prefix;
+    if (!solutionGithubUser || !repoPrefix) {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course solution_github_user and assignment repo_prefix must be set to close solution' }));
+    }
+    const solutionOwner = assignmentWithCourse.github_org;
+    const solutionRepo = `${repoPrefix}-${solutionGithubUser}`;
+
+    const people = this._getAssignmentPeople(id);
+    const students = people.filter(p => p.github_user && p.github_user !== solutionGithubUser);
+    const studentLogins = new Set(students.map(s => s.github_user));
+
+    const results = await Promise.allSettled(students.map(async ({ github_user }) => {
+      await this._githubClient.removeCollaborator(solutionOwner, solutionRepo, github_user);
+      return { github_user };
+    }));
+
+    const succeeded = results
+      .map((r, i) => r.status === 'fulfilled' ? { github_user: students[i].github_user } : null)
+      .filter(Boolean);
+    const failed = results
+      .map((r, i) => r.status === 'rejected' ? { github_user: students[i].github_user, error: r.reason?.message ?? String(r.reason) } : null)
+      .filter(Boolean);
+
+    if (failed.length === 0) {
+      try {
+        const invitations = await this._githubClient.listRepoInvitations(solutionOwner, solutionRepo);
+        const pending = invitations.filter(inv => studentLogins.has(inv.invitee?.login));
+        await Promise.all(pending.map(inv => this._githubClient.deleteRepoInvitation(solutionOwner, solutionRepo, inv.id)));
+      } catch (err) {
+        failed.push({ github_user: '', error: `Invite cleanup: ${err.message}` });
+      }
+    }
+
+    let closed = false;
+    if (failed.length === 0) {
+      this._updateAssignment({ id, status: 'LOCKED' });
+      closed = true;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ closed, succeeded, failed }));
+  }
+
+  async _patchAssignmentHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    const { status } = body;
+    if (!status || typeof status !== 'string') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'status is required' }));
+    }
+    const existing = this._getAssignment(id);
+    if (!existing) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    const allowed = ALLOWED_TRANSITIONS[existing.status];
+    if (!allowed || !allowed.has(status)) {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `cannot transition from ${existing.status} to ${status}` }));
+    }
+    const assignment = this._updateAssignment({ id, status });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ assignment }));
+  }
+
+  _deleteAssignmentHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    try {
+      this._deleteAssignment(id);
+      res.writeHead(204);
+      res.end();
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'assignment not found' }));
+      }
+      throw err;
+    }
+  }
+
+  async _createAssignmentHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    const assignment = this._createAssignment({ course_id: id, template_repo: body.template_repo?.trim() || null, repo_prefix: body.repo_prefix?.trim() || null });
+    res.writeHead(201, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ assignment }));
+  }
+
+  async _listRepos(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+    try {
+      const repos = await this._githubClient.listOrgRepos(course.github_org, { templatesOnly: true });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ repos }));
+    } catch (err) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+  }
+
+  async _acceptAssignmentHandler(req, res) {
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (assignment.status !== 'PUBLISHED') {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not published' }));
+    }
+    const githubUser = req.user.github_username;
+
+    // If no GitHub client or no repo_prefix/template_repo, accept immediately and skip provisioning
+    if (!this._githubClient || !assignment.template_repo || !assignment.repo_prefix) {
+      this._acceptAssignment({ assignment_id: id, github_user: githubUser });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ assignment }));
+    }
+
+    // Return cached URLs if already fully provisioned
+    const existing = this._getAcceptance({ assignment_id: id, github_user: githubUser });
+    if (existing?.repo_url) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ assignment, repoUrl: existing.repo_url, prUrl: existing.pr_url }));
+    }
+
+    const assignmentWithCourse = this._getAssignmentWithCourse(id);
+    const collaborators = (assignmentWithCourse
+      ? (this._getCourse(assignmentWithCourse.course_id)?.collaborators ?? [])
+      : []);
+    const person = this._getPersonByGithubUser(githubUser);
+    const templateOwner = assignmentWithCourse.github_org;
+    const templateRepo = assignment.template_repo;
+
+    const completedSteps = [];
+    let repoUrl, prUrl;
+    try {
+      ({ repoUrl, prUrl } = await setupRepo(this._githubClient, {
+        org: assignmentWithCourse.github_org,
+        templateOwner,
+        templateRepo,
+        repoPrefix: assignment.repo_prefix,
+        collaborators,
+        studentName: person?.name ?? null,
+        githubUser,
+        onStep: (step) => completedSteps.push(step),
+      }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: err.message, failedStep: err.step ?? null, completedSteps }));
+    }
+
+    // Only mark as accepted once all provisioning steps have succeeded
+    this._acceptAssignment({ assignment_id: id, github_user: githubUser });
+    this._setAcceptanceUrls({ assignment_id: id, github_user: githubUser, repo_url: repoUrl, pr_url: prUrl });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ assignment, repoUrl, prUrl, steps: completedSteps }));
+  }
+
+  _getClaimHandler(req, res) {
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    const claim = this._getClaim(req.user.github_username);
+    if (claim) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ claimed: true, name: claim.name, course_name: claim.course_name, github_org: claim.github_org }));
+    }
+    const students = this._getUnclaimedStudents(id);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ claimed: false, students }));
+  }
+
+  async _postClaimHandler(req, res) {
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    const { canvas_user_id } = body;
+    if (!canvas_user_id || typeof canvas_user_id !== 'string') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'canvas_user_id is required' }));
+    }
+    try {
+      this._setClaim({ course_id: id, canvas_user_id, github_username: req.user.github_username });
+    } catch (err) {
+      if (err.code === 'ALREADY_CLAIMED') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'already_claimed' }));
+      }
+      if (err.code === 'SLOT_TAKEN') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'slot_taken' }));
+      }
+      throw err;
+    }
+    const claim = this._getClaim(req.user.github_username);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ claimed: true, name: claim.name, course_name: claim.course_name, github_org: claim.github_org }));
+  }
+
+  _deleteClaimHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const canvas_user_id = new URL(req.url, 'http://localhost').searchParams.get('canvas_user_id');
+    if (!canvas_user_id) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'canvas_user_id is required' }));
+    }
+    try {
+      this._unsetClaim({ course_id: id, canvas_user_id });
+      res.writeHead(204);
+      res.end();
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'not found' }));
+      }
+      throw err;
+    }
+  }
+
+  async _update(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+
+    const canvas_course_id = body.canvas_course_id?.trim() || null;
+    const solution_github_user = body.solution_github_user?.trim() || null;
+
+    try {
+      const course = this._updateCourse({ id, canvas_course_id, solution_github_user });
+      if ('collaborators' in body) {
+        this._setCourseCollaborators({ course_id: course.id, github_users: parseCollaborators(body.collaborators) });
+      }
+      await this._syncCanvas(course.id, course.canvas_course_id);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ course: this._getCourse(course.id) }));
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'course not found' }));
+      }
+      throw err;
+    }
+  }
+
+  async _refreshPeopleHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    if (!course.canvas_course_id) {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course has no canvas_course_id' }));
+    }
+    if (!this._canvasClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'canvas not configured' }));
+    }
+    let people;
+    try {
+      people = await this._canvasClient.getCourseUsers(course.canvas_course_id);
+    } catch (err) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `Canvas fetch failed: ${err.message}` }));
+    }
+    const changes = this._refreshCoursePeople({ course_id: id, people });
+    const updated = this._getCoursePeople(id);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ people: updated, changes }));
+  }
+
+  async _addPersonHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    const { name, role, github_user } = body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'name is required' }));
+    }
+    const person = this._addCoursePerson({ course_id: id, name: name.trim(), github_user: github_user?.trim() || null, role: role?.trim() || null });
+    res.writeHead(201, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ person }));
+  }
+
+  async _updatePersonHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const person_id = parseInt(segments[segments.length - 1], 10);
+    const id = parseInt(segments[segments.length - 3], 10);
+    if (!Number.isFinite(id) || !Number.isFinite(person_id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid_body' }));
+    }
+    const { github_user } = body;
+    try {
+      const person = this._updateCoursePerson({ course_id: id, person_id, github_user: github_user ?? null });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ person }));
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'person not found' }));
+      }
+      throw err;
+    }
+  }
+
+  _removePersonHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const person_id = parseInt(segments[segments.length - 1], 10);
+    const id = parseInt(segments[segments.length - 3], 10);
+    if (!Number.isFinite(id) || !Number.isFinite(person_id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    try {
+      this._removeCoursePerson({ course_id: id, person_id });
+      res.writeHead(204);
+      res.end();
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'person not found' }));
+      }
+      if (err.code === 'FORBIDDEN') {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: err.message }));
+      }
+      throw err;
+    }
+  }
+}
