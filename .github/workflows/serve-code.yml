@@ -21,6 +21,14 @@ jobs:
         working-directory: ./apps/code
         run: npm ci
 
+      - name: Install Playwright browsers
+        working-directory: ./apps/code
+        run: npx playwright install chromium
+
+      - name: Run e2e tests
+        working-directory: ./apps/code
+        run: npm run test:ui
+
       - name: Ensure data directory exists
         run: mkdir -p "$HOME/Documents/code-data"
 
@@ -34,4 +42,11 @@ jobs:
           APP_URL: https://code.visheshk.org
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           PORT: 3005
-          
+
+      - name: Run post-deploy e2e tests
+        working-directory: ./apps/code
+        run: npm run test:ui
+        env:
+          BASE_URL: http://localhost:3005
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+

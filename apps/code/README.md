@@ -18,18 +18,18 @@ npm run dev
 
 ## Environment variables
 
-| Variable | Required | Default | Description |
-| -------- | -------- | ------- | ----------- |
-| `APP_URL` | yes | - | Public URL of this app |
-| `JWT_SECRET` | yes | - | Shared JWT signing secret |
-| `PORT` | no | `3005` | Port to listen on |
-| `AUTH_URL` | no | `https://auth.visheshk.org` | Public URL of the auth service |
-| `AUTH_INTERNAL_URL` | no | `http://localhost:3003` | Internal URL of the auth service |
-| `ADMIN_USERNAMES` | no | - | Comma-separated admin GitHub usernames |
-| `CORS_ORIGIN` | no | - | Allowed CORS origins (comma-separated) |
-| `USAGE_LOG` | no | `~/Documents/code-data/usage.log` | NDJSON usage log path |
-| `USAGE_LOG_MAX_AGE_DAYS` | no | `90` | Prune entries older than N days |
-| `ACCESS_LOG` | no | `~/Documents/code-data/access.log` | Access log path |
+| Variable                  | Required | Default                             | Description                              |
+| ------------------------- | -------- | ----------------------------------- | ---------------------------------------- |
+| `APP_URL`                 | yes      | -                                   | Public URL of this app                   |
+| `JWT_SECRET`              | yes      | -                                   | Shared JWT signing secret                |
+| `PORT`                    | no       | `3005`                              | Port to listen on                        |
+| `AUTH_URL`                | no       | `https://auth.visheshk.org`         | Public URL of the auth service           |
+| `AUTH_INTERNAL_URL`       | no       | `http://localhost:3003`             | Internal URL of the auth service         |
+| `ADMIN_USERNAMES`         | no       | `vishesh-khemani`                   | Comma-separated admin GitHub usernames   |
+| `CORS_ORIGIN`             | no       | `https://vishesh-khemani.github.io` | Allowed CORS origins (comma-separated)   |
+| `USAGE_LOG`               | no       | `~/Documents/code-data/usage.log`   | NDJSON usage log path                    |
+| `USAGE_LOG_MAX_AGE_DAYS`  | no       | `90`                                | Prune entries older than N days          |
+| `ACCESS_LOG`              | no       | `~/Documents/code-data/access.log`  | Access log path                          |
 
 ## Key routes
 
@@ -42,6 +42,38 @@ npm run dev
 
 ## Tests
 
+Unit tests (picked up by the pre-commit hook):
+
 ```sh
 node --test
 ```
+
+Browser (Playwright) tests - first-time setup:
+
+```sh
+npm install
+npm run install:browsers   # installs Chromium
+```
+
+Then run:
+
+```sh
+npm run test:ui
+```
+
+Playwright starts the server on port 14005 with a test JWT secret. Each test injects its own signed cookie - admin tests use `vishesh-khemani` (the default `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No running auth service or `.env` file is needed.
+
+To run against the deployed server instead, set `BASE_URL`, `JWT_SECRET`, `TEST_ADMIN_USERNAME`, and `TEST_ADMIN_NAME` - no local server will be started:
+
+```sh
+BASE_URL=http://localhost:3005 \
+JWT_SECRET=<real-secret> \
+npm run test:ui
+```
+
+Use `localhost:3005` rather than the public Cloudflare URL. Going through Cloudflare can cause failures for several reasons:
+- Cloudflare may add bot-protection challenges or redirects that the headless browser doesn't handle.
+- Additional round-trip latency can cause async page state to not be ready when assertions run.
+- Cookie domain matching is stricter over HTTPS and can silently drop injected cookies.
+
+The deploy workflow (`serve-code.yml`) runs this automatically after starting the server, using GitHub secrets.

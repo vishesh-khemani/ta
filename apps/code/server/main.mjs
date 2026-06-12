@@ -21,7 +21,7 @@ const {
   AUTH_INTERNAL_URL = 'http://localhost:3003',
   APP_URL,
   JWT_SECRET,
-  ADMIN_USERNAMES = '',
+  ADMIN_USERNAMES = 'vishesh-khemani',
   USAGE_LOG,
   USAGE_LOG_MAX_AGE_DAYS = '90',
   ACCESS_LOG,
