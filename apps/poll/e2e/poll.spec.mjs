@@ -1,0 +1,187 @@
+import { test, expect } from '@playwright/test';
+import { createHmac } from 'node:crypto';
+
+const JWT_SECRET = 'test-secret-playwright';
+
+function makeJWT(payload) {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+  const sig = createHmac('sha256', JWT_SECRET).update(`${header}.${body}`).digest('base64url');
+  return `${header}.${body}.${sig}`;
+}
+
+const ADMIN = { github_username: 'test-admin', github_name: 'Test Admin', github_avatar_url: '' };
+
+const adminBearer = () => ({ Authorization: `Bearer ${makeJWT(ADMIN)}` });
+
+test.beforeEach(async ({ context, request }) => {
+  await context.addCookies([{
+    name: 'poll_token',
+    value: makeJWT(ADMIN),
+    domain: 'localhost',
+    path: '/',
+  }]);
+  // Silently end any session left over from a previous test.
+  await request.post('/api/poll/session', { data: { action: 'end' }, headers: adminBearer() });
+});
+
+test('home page shows user profile', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#real-name')).toContainText('Test Admin');
+  await expect(page.locator('#github-username')).toHaveText('@test-admin');
+  await expect(page.locator('#admin-badge')).toBeVisible();
+  await expect(page.locator('#go-btn')).toBeVisible();
+});
+
+test('admin dashboard shows no active session', async ({ page }) => {
+  await page.goto('/poll/');
+  await expect(page.locator('#no-session-state')).toBeVisible();
+  await expect(page.locator('#start-session-btn')).toBeVisible();
+});
+
+test('admin can start a session', async ({ page }) => {
+  await page.goto('/poll/');
+  await page.locator('#start-session-btn').click();
+  await expect(page.locator('#active-session-state')).toBeVisible();
+  await expect(page.locator('#session-code')).not.toBeEmpty();
+  await expect(page.locator('#no-session-state')).toBeHidden();
+});
+
+test('admin can end a session', async ({ page, request }) => {
+  await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
+  await page.goto('/poll/');
+  await expect(page.locator('#active-session-state')).toBeVisible();
+
+  await page.locator('#end-session-btn').click();
+  await expect(page.locator('#no-session-state')).toBeVisible();
+  await expect(page.locator('#active-session-state')).toBeHidden();
+});
+
+test('student live page shows no-session when no session active', async ({ page }) => {
+  await page.goto('/poll/live/');
+  await expect(page.locator('#no-session-state')).toBeVisible();
+});
+
+test('student live page shows join prompt when session is active', async ({ page, request }) => {
+  await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
+  await page.goto('/poll/live/');
+  await expect(page.locator('#join-state')).toBeVisible();
+  await expect(page.locator('#join-code-input')).toBeVisible();
+});
+
+test('student can join a session and see waiting state', async ({ page, request }) => {
+  const res = await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
+  const { session } = await res.json();
+
+  await page.goto('/poll/live/');
+  await expect(page.locator('#join-state')).toBeVisible();
+  await page.locator('#join-code-input').fill(session.code);
+  await page.locator('#join-btn').click();
+  await expect(page.locator('#waiting-state')).toBeVisible();
+});
+
+// --- helpers ---
+
+async function startSession(request) {
+  const res = await request.post('/api/poll/session', { data: { action: 'start' }, headers: adminBearer() });
+  return (await res.json()).session;
+}
+
+async function setQuestion(request, question) {
+  await request.post('/api/poll/question', { data: { set_by_username: 'test-admin', ...question }, headers: adminBearer() });
+}
+
+async function joinSession(page, code) {
+  await page.goto('/poll/live/');
+  await expect(page.locator('#join-state')).toBeVisible();
+  await page.locator('#join-code-input').fill(code);
+  await page.locator('#join-btn').click();
+}
+
+// --- admin sets a question via the UI ---
+
+test('admin can set a multiple-choice question', async ({ page, request }) => {
+  await startSession(request);
+
+  await page.goto('/poll/question/');
+  await expect(page.locator('[type="submit"]')).toBeEnabled();
+
+  await page.locator('#question-text').fill('What is 2 + 2?');
+  await page.locator('#choices-list input[type="text"]').nth(0).fill('3');
+  await page.locator('#choices-list input[type="text"]').nth(1).fill('4');
+
+  await page.locator('[type="submit"]').click();
+  await expect(page.locator('#status')).toContainText('Question is now live!');
+});
+
+test('admin can set an open-ended question', async ({ page, request }) => {
+  await startSession(request);
+
+  await page.goto('/poll/question/');
+  await expect(page.locator('[type="submit"]')).toBeEnabled();
+
+  await page.locator('#question-type').selectOption('open-ended');
+  await page.locator('#question-text').fill('Explain recursion.');
+
+  await page.locator('[type="submit"]').click();
+  await expect(page.locator('#status')).toContainText('Question is now live!');
+});
+
+// --- student sees the live question ---
+
+test('student sees a multiple-choice question', async ({ page, request }) => {
+  const session = await startSession(request);
+  await setQuestion(request, {
+    type: 'multiple-choice',
+    question_text: 'What is 2 + 2?',
+    choices: ['3', '4', '5'],
+  });
+
+  await joinSession(page, session.code);
+
+  await expect(page.locator('#question-state')).toBeVisible();
+  await expect(page.locator('#question-text')).toContainText('What is 2 + 2?');
+  await expect(page.locator('.choice-btn')).toHaveCount(3);
+});
+
+test('student sees an open-ended question', async ({ page, request }) => {
+  const session = await startSession(request);
+  await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.' });
+
+  await joinSession(page, session.code);
+
+  await expect(page.locator('#question-state')).toBeVisible();
+  await expect(page.locator('#question-text')).toContainText('Explain recursion');
+  await expect(page.locator('#open-ended-form')).toBeVisible();
+});
+
+// --- student submits an answer ---
+
+test('student can submit a multiple-choice answer', async ({ page, request }) => {
+  const session = await startSession(request);
+  await setQuestion(request, {
+    type: 'multiple-choice',
+    question_text: 'What is 2 + 2?',
+    choices: ['3', '4', '5'],
+  });
+
+  await joinSession(page, session.code);
+  await expect(page.locator('#question-state')).toBeVisible();
+
+  await page.locator('.choice-btn').nth(1).click(); // "B. 4"
+  await expect(page.locator('#submitted-state')).toBeVisible();
+  await expect(page.locator('#submitted-answer')).toContainText('B. 4');
+});
+
+test('student can submit an open-ended answer', async ({ page, request }) => {
+  const session = await startSession(request);
+  await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.' });
+
+  await joinSession(page, session.code);
+  await expect(page.locator('#open-ended-form')).toBeVisible();
+
+  await page.locator('#response-text').fill('A function that calls itself.');
+  await page.locator('#submit-answer-btn').click();
+  await expect(page.locator('#submitted-state')).toBeVisible();
+  await expect(page.locator('#submitted-answer')).toContainText('A function that calls itself.');
+});

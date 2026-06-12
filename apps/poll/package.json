@@ -5,9 +5,14 @@
   "scripts": {
     "start": "node server/main.mjs",
     "dev": "node --watch server/main.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:ui": "playwright test",
+    "install:browsers": "playwright install chromium"
   },
   "dependencies": {
     "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "*"
   }
 }

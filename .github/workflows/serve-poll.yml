@@ -21,6 +21,14 @@ jobs:
         working-directory: ./apps/poll
         run: npm ci
 
+      - name: Install Playwright browsers
+        working-directory: ./apps/poll
+        run: npx playwright install chromium
+
+      - name: Run e2e tests
+        working-directory: ./apps/poll
+        run: npm run test:ui
+
       - name: Ensure data directory exists
         run: mkdir -p "$HOME/Documents/poll-data"
 

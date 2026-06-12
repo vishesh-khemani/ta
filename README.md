@@ -65,7 +65,15 @@ cd apps/grade && node --test
 cd launchd && node --test
 ```
 
-The pre-commit hook at `hooks/pre-commit` runs all suites. Install it:
+The poll app also has Playwright browser tests (not run by the hook):
+
+```sh
+cd apps/poll
+npm run install:browsers   # first time only
+npm run test:ui
+```
+
+The pre-commit hook at `hooks/pre-commit` runs all unit suites. Install it:
 
 ```sh
 cp hooks/pre-commit .git/hooks/pre-commit

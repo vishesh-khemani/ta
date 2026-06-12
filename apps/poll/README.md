@@ -45,6 +45,23 @@ npm run dev
 
 ## Tests
 
+Unit tests (picked up by the pre-commit hook):
+
 ```sh
 node --test
 ```
+
+Browser (Playwright) tests - first-time setup:
+
+```sh
+npm install
+npm run install:browsers   # installs Chromium
+```
+
+Then run:
+
+```sh
+npm run test:ui
+```
+
+Playwright starts the server on port 14004 with a test JWT secret and injects a signed cookie, so no running auth service or `.env` file is needed.
