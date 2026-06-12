@@ -12,17 +12,21 @@ class PollController {
   }
 
   async _init() {
+    console.log('[poll] _init start');
     let user;
     try {
       const res = await fetch('/api/me');
-      if (!res.ok) { location.href = '/'; return; }
+      if (!res.ok) { console.log('[poll] /api/me not ok, redirecting'); location.href = '/'; return; }
       user = await res.json();
-    } catch {
+      console.log('[poll] user fetched', user.github_username, 'isAdmin:', user.isAdmin);
+    } catch (e) {
+      console.log('[poll] /api/me error', e);
       location.href = '/';
       return;
     }
 
     if (!user.isAdmin) {
+      console.log('[poll] not admin, redirecting to /poll/live/');
       location.href = '/poll/live/';
       return;
     }
@@ -35,7 +39,9 @@ class PollController {
     let session;
     try {
       session = await this.model.fetchSession();
-    } catch {
+      console.log('[poll] session fetched', session ? `code=${session.code}` : 'none');
+    } catch (e) {
+      console.log('[poll] fetchSession error', e);
       session = null;
     }
 
@@ -45,26 +51,31 @@ class PollController {
     } else {
       this.view.showNoSession();
     }
+    console.log('[poll] _init done, listeners registered');
 
     this.view.onStartSession(async () => {
+      console.log('[poll] startSession clicked');
       try {
         const { session: s } = await this.model.startSession();
+        console.log('[poll] session started', s.code);
         this.view.showActiveSession(s.code);
         this._startSubmissionPolling();
-      } catch {
-        // start-session errors are rare; silently ignore for now
+      } catch (e) {
+        console.log('[poll] startSession error', e);
       }
     });
 
     this.view.onEndSession(async () => {
+      console.log('[poll] endSession clicked');
       try {
         await this.model.endSession();
+        console.log('[poll] session ended');
         this.view.showNoSession();
         this._stopSubmissionPolling();
         this.view.clearLiveQuestion();
         this.view.hideSubmissions();
-      } catch {
-        // end-session errors are rare; silently ignore for now
+      } catch (e) {
+        console.log('[poll] endSession error', e);
       }
     });
   }
