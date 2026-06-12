@@ -13,19 +13,19 @@ npm run dev
 
 ## Environment variables
 
-| Variable | Required | Default | Description |
-| -------- | -------- | ------- | ----------- |
-| `APP_URL` | yes | - | Public URL of this app |
-| `JWT_SECRET` | yes | - | Shared JWT signing secret |
-| `PORT` | no | `3006` | Port to listen on |
-| `ADMIN_USERNAMES` | no | `vishesh-khemani` | Comma-separated admin GitHub usernames |
-| `CANVAS_API_URL` | no | - | Canvas instance URL (e.g. `https://lwtech.instructure.com`) |
-| `CANVAS_API_TOKEN` | no | - | Canvas API token |
-| `GITHUB_TOKEN` | no | - | GitHub personal access token for repo operations |
-| `COURSES_DB` | no | `~/Documents/hw-data/courses.db` | SQLite database path |
-| `AUTH_URL` | no | `https://auth.visheshk.org` | Public URL of the auth service |
-| `AUTH_INTERNAL_URL` | no | `http://localhost:3003` | Internal URL of the auth service |
-| `ACCESS_LOG` | no | `~/Documents/hw-data/access.log` | Access log path |
+| Variable            | Required | Default                          | Description                                                       |
+| ------------------- | -------- | -------------------------------- | ----------------------------------------------------------------- |
+| `APP_URL`           | yes      | -                                | Public URL of this app                                            |
+| `JWT_SECRET`        | yes      | -                                | Shared JWT signing secret                                         |
+| `PORT`              | no       | `3006`                           | Port to listen on                                                 |
+| `ADMIN_USERNAMES`   | no       | `vishesh-khemani`                | Comma-separated admin GitHub usernames                            |
+| `CANVAS_API_URL`    | no       | -                                | Canvas instance URL (e.g. `https://lwtech.instructure.com`)       |
+| `CANVAS_API_TOKEN`  | no       | -                                | Canvas API token                                                  |
+| `GITHUB_TOKEN`      | no       | -                                | GitHub personal access token for repo operations                  |
+| `COURSES_DB`        | no       | `~/Documents/hw-data/courses.db` | SQLite database path                                              |
+| `AUTH_URL`          | no       | `https://auth.visheshk.org`      | Public URL of the auth service                                    |
+| `AUTH_INTERNAL_URL` | no       | `http://localhost:3003`          | Internal URL of the auth service                                  |
+| `ACCESS_LOG`        | no       | `~/Documents/hw-data/access.log` | Access log path                                                   |
 
 ## Key routes
 
@@ -44,6 +44,38 @@ npm run dev
 
 ## Tests
 
+Unit tests (picked up by the pre-commit hook):
+
 ```sh
 node --test
 ```
+
+Browser (Playwright) tests - first-time setup:
+
+```sh
+npm install
+npm run install:browsers   # installs Chromium
+```
+
+Then run:
+
+```sh
+npm run test:ui
+```
+
+Playwright starts the server on port 14006 with a test JWT secret. Each test injects its own signed cookie - admin tests use `vishesh-khemani` (the default `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No Canvas/GitHub credentials or `.env` file are needed.
+
+To run against the deployed server instead, set `BASE_URL` and `JWT_SECRET` - no local server will be started:
+
+```sh
+BASE_URL=http://localhost:3006 \
+JWT_SECRET=<real-secret> \
+npm run test:ui
+```
+
+Use `localhost:3006` rather than the public Cloudflare URL. Going through Cloudflare can cause failures for several reasons:
+- Cloudflare may add bot-protection challenges or redirects that the headless browser doesn't handle.
+- Additional round-trip latency can cause async page state to not be ready when assertions run.
+- Cookie domain matching is stricter over HTTPS and can silently drop injected cookies.
+
+The deploy workflow (`serve-hw.yml`) runs this automatically after starting the server, using GitHub secrets.

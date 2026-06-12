@@ -22,6 +22,14 @@ jobs:
         working-directory: ./apps/hw
         run: npm ci
 
+      - name: Install Playwright browsers
+        working-directory: ./apps/hw
+        run: npx playwright install chromium
+
+      - name: Run e2e tests
+        working-directory: ./apps/hw
+        run: npm run test:ui
+
       - name: Start server
         working-directory: ./apps/hw
         run: |
@@ -35,3 +43,10 @@ jobs:
           CANVAS_API_URL: https://lwtech.instructure.com
           CANVAS_API_TOKEN: ${{ secrets.CANVAS_API_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+
+      - name: Run post-deploy e2e tests
+        working-directory: ./apps/hw
+        run: npm run test:ui
+        env:
+          BASE_URL: http://localhost:3006
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}

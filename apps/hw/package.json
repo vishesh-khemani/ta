@@ -5,7 +5,12 @@
   "scripts": {
     "start": "node server/main.mjs",
     "dev": "node --watch server/main.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:ui": "playwright test",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0"
   },
   "dependencies": {
     "better-sqlite3": "^12.10.0",
