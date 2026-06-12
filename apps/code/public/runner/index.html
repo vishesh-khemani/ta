@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code Runner</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.css">
+</head>
+<body>
+  <div class="header">
+    <span class="app-title">Code Runner</span>
+    <div id="user-info" class="user-info hidden">
+      <img id="user-avatar" class="user-avatar" src="" alt="">
+      <span id="user-login" class="user-login"></span>
+      <span id="admin-badge" class="admin-badge hidden">admin</span>
+      <a id="usage-link" class="usage-link hidden" href="/usage/">Usage stats</a>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="field">
+      <label for="language-select">Language</label>
+      <select id="language-select"></select>
+    </div>
+
+    <div class="field">
+      <div class="field-header">
+        <label for="code-input">Code</label>
+        <span class="shortcut-hint"><kbd>Ctrl</kbd><kbd>Space</kbd> autocomplete</span>
+      </div>
+      <textarea id="code-input" rows="16" spellcheck="false"></textarea>
+    </div>
+
+    <div class="form-actions">
+      <button id="run-btn" type="button" class="btn-primary">Run</button>
+      <span class="shortcut-hint"><kbd>Shift</kbd><kbd>Enter</kbd></span>
+    </div>
+
+    <div id="output-panel" class="output-panel hidden">
+      <div class="output-header">
+        <span class="output-label">Output</span>
+        <span id="exit-badge" class="exit-badge"></span>
+      </div>
+      <pre id="output-text" class="output-text"></pre>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/mode/simple.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/javascript-hint.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/anyword-hint.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/python/python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/clike/clike.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/ruby/ruby.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/perl/perl.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/php/php.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

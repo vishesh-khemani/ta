@@ -1,0 +1,145 @@
+const CM_MODES = {
+  javascript: 'text/javascript',
+  typescript: 'text/typescript',
+  python:     'text/x-python',
+  java:       'text/x-java',
+  cpp:        'text/x-c++src',
+  rust:       'text/x-rustsrc',
+  swift:      'text/plain',
+  ruby:       'text/x-ruby',
+  perl:       'text/x-perl',
+  php:        'text/x-php',
+  lua:        'text/x-lua',
+  scheme:     'text/x-scheme',
+  toyscript:  'text/plain',
+};
+
+export class RunnerView {
+  constructor() {
+    this._languageSelect = document.getElementById('language-select');
+    this._runBtn         = document.getElementById('run-btn');
+    this._outputPanel    = document.getElementById('output-panel');
+    this._exitBadge      = document.getElementById('exit-badge');
+    this._outputText     = document.getElementById('output-text');
+    this._userInfo       = document.getElementById('user-info');
+    this._userAvatar     = document.getElementById('user-avatar');
+    this._userLogin      = document.getElementById('user-login');
+    this._adminBadge     = document.getElementById('admin-badge');
+    this._usageLink      = document.getElementById('usage-link');
+
+    this._editor = CodeMirror.fromTextArea(document.getElementById('code-input'), {
+      lineNumbers:       true,
+      mode:              CM_MODES['java'],
+      indentUnit:        2,
+      tabSize:           2,
+      indentWithTabs:    false,
+      lineWrapping:      false,
+      matchBrackets:     true,
+      autoCloseBrackets: true,
+      extraKeys:         { 'Ctrl-Space': 'autocomplete', 'Shift-Enter': () => this._runBtn.click() },
+      hintOptions: {
+        hint: (cm, options) => {
+          const fn = this._languageSelect.value === 'javascript'
+            ? CodeMirror.hint.javascript
+            : CodeMirror.hint.anyword;
+          return fn(cm, options);
+        },
+        completeSingle: false,
+      },
+    });
+
+    this._languageSelect.addEventListener('change', () => this._updateMode());
+    this._initResize();
+  }
+
+  _initResize() {
+    const wrapper = this._editor.getWrapperElement();
+    const handle = document.createElement('div');
+    handle.className = 'editor-resize-handle';
+    wrapper.appendChild(handle);
+
+    let startX, startY, startW, startH;
+    handle.addEventListener('mousedown', e => {
+      e.preventDefault();
+      startX = e.clientX;
+      startY = e.clientY;
+      startW = wrapper.offsetWidth;
+      startH = wrapper.offsetHeight;
+      const onMove = e => {
+        const w = Math.max(300, startW + e.clientX - startX);
+        const h = Math.max(100, startH + e.clientY - startY);
+        this._editor.setSize(w, h);
+      };
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  }
+
+  _updateMode() {
+    const lang = this._languageSelect.value;
+    this._editor.setOption('mode', CM_MODES[lang] ?? 'text/plain');
+  }
+
+  populateLanguages(languages) {
+    this._languageSelect.innerHTML = '';
+    for (const { value, label } of languages) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = label;
+      this._languageSelect.append(opt);
+    }
+    this._updateMode();
+  }
+
+  getLanguage() { return this._languageSelect.value; }
+  setLanguage(value) {
+    this._languageSelect.value = value;
+    this._updateMode();
+  }
+  getCode()     { return this._editor.getValue(); }
+  setCode(value) {
+    this._editor.setValue(value);
+    this._editor.refresh();
+    const contentH = this._editor.getScrollInfo().height;
+    const maxH     = Math.round(window.innerHeight * 0.6);
+    this._editor.setSize(null, Math.max(100, Math.min(contentH, maxH)));
+  }
+
+  setLoading(loading) {
+    this._runBtn.disabled = loading;
+    this._runBtn.textContent = loading ? 'Running…' : 'Run';
+  }
+
+  showOutput(output, exitCode) {
+    this._outputPanel.classList.remove('hidden');
+    this._outputText.textContent = output;
+    const success = exitCode === 0;
+    this._exitBadge.textContent = `Exit ${exitCode}`;
+    this._exitBadge.className = 'exit-badge ' + (success ? 'exit-success' : 'exit-failure');
+  }
+
+  showError(message) {
+    this._outputPanel.classList.remove('hidden');
+    this._outputText.textContent = message;
+    this._exitBadge.textContent = 'Error';
+    this._exitBadge.className = 'exit-badge exit-failure';
+  }
+
+  showUser(user) {
+    if (!user) return;
+    if (user.github_avatar_url) this._userAvatar.src = user.github_avatar_url;
+    else this._userAvatar.remove();
+    this._userLogin.textContent = user.github_username ?? user.github_name ?? '';
+    if (user.isAdmin) {
+      this._adminBadge.classList.remove('hidden');
+      this._usageLink.classList.remove('hidden');
+    }
+    this._userInfo.classList.remove('hidden');
+  }
+
+  onRun(fn) { this._runBtn.addEventListener('click', fn); }
+}

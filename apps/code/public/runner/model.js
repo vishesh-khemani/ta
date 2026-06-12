@@ -1,0 +1,48 @@
+export const LANGUAGES = [
+  { value: 'java',       label: 'Java' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'python',     label: 'Python' },
+  { value: 'cpp',        label: 'C++' },
+  { value: 'rust',       label: 'Rust' },
+  { value: 'swift',      label: 'Swift' },
+  { value: 'ruby',       label: 'Ruby' },
+  { value: 'perl',       label: 'Perl' },
+  { value: 'php',        label: 'PHP' },
+  { value: 'lua',        label: 'Lua' },
+  { value: 'scheme',     label: 'Scheme' },
+  { value: 'toyscript', label: 'ToyScript' },
+];
+
+export function applyUrlParams(params, view) {
+  const lang = params.get('lang');
+  let langApplied = false;
+  if (lang && LANGUAGES.some(l => l.value === lang)) {
+    view.setLanguage(lang);
+    langApplied = true;
+  }
+  const code = params.get('code');
+  if (code) {
+    view.setCode(code);
+  }
+  return langApplied && !!code;
+}
+
+export class RunnerModel {
+  async getMe() {
+    const res = await fetch('/api/me');
+    if (!res.ok) return null;
+    return res.json();
+  }
+
+  async run(language, code) {
+    const res = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language, code }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw { status: res.status, ...data };
+    return data;
+  }
+}
