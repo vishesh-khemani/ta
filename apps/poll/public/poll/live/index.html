@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Poll — Live</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/15.0.12/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
+</head>
+<body>
+  <div class="header">
+    <span id="username-badge" class="username-badge hidden"></span>
+    <button id="refresh-btn" class="refresh-btn" title="Refresh">&#x21BB;</button>
+  </div>
+
+  <div class="container">
+    <div id="no-session-state" class="hidden">
+      <p class="waiting-message">No active session.</p>
+      <p class="waiting-sub">Wait for the instructor to start a session.</p>
+    </div>
+
+    <div id="join-state" class="hidden">
+      <p class="waiting-message">Enter the session code to join:</p>
+      <div class="join-form">
+        <input type="text" id="join-code-input" placeholder="ABC123" maxlength="6" autocomplete="off" autocapitalize="characters">
+        <button type="button" id="join-btn" class="btn-primary">Join</button>
+      </div>
+      <p id="join-error" class="error hidden"></p>
+    </div>
+
+    <div id="waiting-state" class="hidden">
+      <p class="waiting-message">No live question right now.</p>
+      <p class="waiting-sub">Check back soon.</p>
+    </div>
+
+    <div id="question-state" class="hidden">
+      <div id="question-text"></div>
+      <ul id="choices-list" class="choices-list hidden"></ul>
+      <div id="open-ended-form" class="hidden">
+        <textarea id="response-text" rows="4" placeholder="Type your answer…"></textarea>
+        <div class="image-upload-section">
+          <label class="image-upload-label" for="image-input">Attach an image (optional)</label>
+          <input type="file" id="image-input" accept="image/*" class="image-input">
+          <div id="image-preview" class="image-preview hidden">
+            <img id="preview-img" class="preview-img" alt="">
+            <button type="button" id="remove-image-btn" class="btn-remove-image" title="Remove image">✕</button>
+          </div>
+        </div>
+        <button type="button" id="submit-answer-btn" class="btn-primary">Submit</button>
+      </div>
+      <div id="coding-form" class="hidden">
+        <div class="coding-actions">
+          <button type="button" id="run-code-btn" class="btn-run">Run</button>
+          <button type="button" id="coding-playground-link" class="coding-playground-link">Open in playground →</button>
+        </div>
+        <textarea id="coding-response-text" rows="8" placeholder="Write your code here…" spellcheck="false"></textarea>
+        <button type="button" id="submit-coding-btn" class="btn-primary">Submit</button>
+      </div>
+      <div id="submitted-state" class="hidden">
+        <p class="submitted-message">Your answer: <strong id="submitted-answer"></strong></p>
+        <button type="button" id="change-answer-btn" class="btn-secondary">Change</button>
+      </div>
+      <p id="submit-error" class="error hidden"></p>
+    </div>
+
+    <p id="error-message" class="error hidden"></p>
+  </div>
+
+  <div id="run-modal" class="run-modal hidden" role="dialog" aria-modal="true" aria-labelledby="run-modal-title">
+    <div class="run-modal-box">
+      <div class="run-modal-header">
+        <span id="run-modal-title" class="run-modal-title">Output</span>
+        <button type="button" id="run-modal-close" class="run-modal-close" aria-label="Close">✕</button>
+      </div>
+      <pre id="run-modal-output" class="run-modal-output"></pre>
+    </div>
+  </div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

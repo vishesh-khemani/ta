@@ -1,0 +1,36 @@
+name: Serve poll
+
+on:
+  workflow_dispatch:
+
+jobs:
+  serve:
+    runs-on: self-hosted
+    environment: production
+    env:
+      PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: ./apps/poll
+        run: npm ci
+
+      - name: Ensure data directory exists
+        run: mkdir -p "$HOME/Documents/poll-data"
+
+      - name: Start server
+        working-directory: ./apps/poll
+        run: |
+          pm2 delete poll 2>/dev/null || true
+          pm2 start "node server/main.mjs" --name poll
+          pm2 save
+        env:
+          APP_URL: https://poll-v2.visheshk.org
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PORT: 3004

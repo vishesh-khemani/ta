@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { makeAuthMiddleware } from '../server/authMiddleware.mjs';
+import { makeAuthMiddleware, getTokenFromCookie } from '../server/authMiddleware.mjs';
 
 const SECRET = 'test-secret';
 const CONFIG = {
@@ -185,4 +185,75 @@ test('authMiddleware: unauthenticated request redirects to login with redirect_u
   const loc = get().headers.Location;
   assert.ok(loc.startsWith('https://auth.example.com/auth/login?redirect_uri='));
   assert.ok(loc.includes(encodeURIComponent('https://app.example.com/my-page')));
+});
+
+// ── publicPathPrefixes ────────────────────────────────────────────────────────
+
+test('authMiddleware: publicPathPrefixes bypasses auth entirely', async () => {
+  const mid = makeAuthMiddleware({ ...CONFIG, publicPathPrefixes: ['/show/'] });
+  const req = makeReq({ url: '/show/foo' });
+  const { res } = makeRes();
+  const stop = await mid(req, res);
+  assert.equal(stop, false);
+  assert.equal(req.user, undefined);
+});
+
+test('authMiddleware: non-matching path is still protected', async () => {
+  const origFetch = global.fetch;
+  global.fetch = async () => ({ ok: false });
+  const mid = makeAuthMiddleware({ ...CONFIG, publicPathPrefixes: ['/show/'] });
+  const req = makeReq({ url: '/protected' });
+  const { res, get } = makeRes();
+  const stop = await mid(req, res);
+  global.fetch = origFetch;
+  assert.equal(stop, true);
+  assert.equal(get().statusCode, 302);
+});
+
+// ── OPTIONS pass-through ──────────────────────────────────────────────────────
+
+test('authMiddleware: OPTIONS request passes through without auth', async () => {
+  const req = { url: '/api/data', headers: {}, method: 'OPTIONS' };
+  const { res } = makeRes();
+  const stop = await makeAuthMiddleware(CONFIG)(req, res);
+  assert.equal(stop, false);
+});
+
+// ── API path 401 ──────────────────────────────────────────────────────────────
+
+test('authMiddleware: unauthenticated /api/ request returns 401 not redirect', async () => {
+  const origFetch = global.fetch;
+  global.fetch = async () => ({ ok: false });
+  const req = makeReq({ url: '/api/data' });
+  const { res, get } = makeRes();
+  const stop = await makeAuthMiddleware(CONFIG)(req, res);
+  global.fetch = origFetch;
+  assert.equal(stop, true);
+  assert.equal(get().statusCode, 401);
+});
+
+// ── authInternalUrl ───────────────────────────────────────────────────────────
+
+test('authMiddleware: SSO fast-path uses authInternalUrl when provided', async () => {
+  let capturedUrl;
+  const origFetch = global.fetch;
+  global.fetch = async (url) => { capturedUrl = url; return { ok: false }; };
+  const mid = makeAuthMiddleware({ ...CONFIG, authInternalUrl: 'http://internal:3003' });
+  const req = makeReq({ url: '/' });
+  const { res } = makeRes();
+  await mid(req, res);
+  global.fetch = origFetch;
+  assert.ok(capturedUrl.startsWith('http://internal:3003'));
+});
+
+// ── getTokenFromCookie ────────────────────────────────────────────────────────
+
+test('getTokenFromCookie: extracts named token from cookie header', () => {
+  const req = makeReq({ headers: { cookie: 'other=x; poll_token=mytoken; more=y' } });
+  assert.equal(getTokenFromCookie(req, 'poll_token'), 'mytoken');
+});
+
+test('getTokenFromCookie: returns null when cookie not present', () => {
+  const req = makeReq({ headers: { cookie: 'other=x' } });
+  assert.equal(getTokenFromCookie(req, 'poll_token'), null);
 });

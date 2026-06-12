@@ -18,7 +18,7 @@ function verifyJWT(token, secret) {
   }
 }
 
-function getTokenFromCookie(req, cookieName) {
+export function getTokenFromCookie(req, cookieName) {
   const pattern = new RegExp(`(?:^|;\\s*)${cookieName}=([^;]+)`);
   const match = (req.headers.cookie ?? '').match(pattern);
   return match ? match[1] : null;
@@ -34,9 +34,15 @@ function setTokenCookie(res, cookieName, token) {
   res.setHeader('Set-Cookie', `${cookieName}=${token}; HttpOnly; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax`);
 }
 
-export function makeAuthMiddleware({ authUrl, appUrl, jwtSecret, cookieName = 'app_token' }) {
+export function makeAuthMiddleware({ authUrl, authInternalUrl = authUrl, appUrl, jwtSecret, cookieName = 'app_token', publicPathPrefixes = [] }) {
   return async function authMiddleware(req, res) {
     const url = new URL(req.url, 'http://localhost');
+
+    // Public paths bypass auth entirely
+    if (publicPathPrefixes.some(p => url.pathname.startsWith(p))) return false;
+
+    // OPTIONS preflight must pass through so CORS headers can be set
+    if (req.method === 'OPTIONS') return false;
 
     // Coming back from auth service with token in URL
     const tokenParam = url.searchParams.get('token');
@@ -74,7 +80,7 @@ export function makeAuthMiddleware({ authUrl, appUrl, jwtSecret, cookieName = 'a
 
     // Try auth service SSO fast-path
     try {
-      const resp = await fetch(`${authUrl}/api/auth/session`, {
+      const resp = await fetch(`${authInternalUrl}/api/auth/session`, {
         headers: { Cookie: req.headers.cookie ?? '' },
       });
       if (resp.ok) {
@@ -88,6 +94,13 @@ export function makeAuthMiddleware({ authUrl, appUrl, jwtSecret, cookieName = 'a
       }
     } catch {
       // auth service unreachable — fail closed
+    }
+
+    // API paths return 401 rather than redirect (avoids breaking fetch calls)
+    if (url.pathname.startsWith('/api/')) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return true;
     }
 
     const redirectUri = encodeURIComponent(`${appUrl}${req.url}`);

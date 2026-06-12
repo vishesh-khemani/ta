@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Poll — Set Question</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="header">
+    <span id="username-badge" class="username-badge hidden"></span>
+    <a href="/poll/" class="back-link">← Dashboard</a>
+  </div>
+
+  <div class="container">
+    <h1 class="page-title">Set live question</h1>
+
+    <div id="no-session-state" class="notice hidden">
+      No active session. <a href="/poll/">Start one from the dashboard.</a>
+    </div>
+
+    <form id="question-form">
+      <div class="field">
+        <label for="question-type">Type</label>
+        <select id="question-type">
+          <option value="multiple-choice">Multiple choice</option>
+          <option value="open-ended">Open ended</option>
+          <option value="coding">Coding</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="question-text">Question</label>
+        <textarea id="question-text" rows="4" placeholder="Question text — markdown supported"></textarea>
+      </div>
+
+      <div id="choices-section" class="field">
+        <label>Choices</label>
+        <ul id="choices-list"></ul>
+        <button type="button" id="add-choice" class="btn-secondary">+ Add choice</button>
+      </div>
+
+      <div id="coding-section" class="hidden">
+        <div class="field">
+          <label for="coding-language">Language</label>
+          <input type="text" id="coding-language" placeholder="e.g. python">
+        </div>
+        <div class="field">
+          <label for="starter-code">Starter code (optional)</label>
+          <textarea id="starter-code" rows="6" placeholder="Optional starter code…" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn-primary" disabled>Make Live</button>
+      </div>
+    </form>
+
+    <div id="status" class="hidden"></div>
+  </div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

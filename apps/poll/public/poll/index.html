@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Poll — Admin</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="header">
+    <span id="username-badge" class="username-badge hidden"></span>
+    <span class="admin-badge">Admin</span>
+    <a href="/poll/stats/" class="back-link">Engagement Stats</a>
+  </div>
+
+  <div class="container">
+    <div id="session-panel" class="session-panel">
+      <div id="no-session-state" class="session-row">
+        <span class="session-label">No active session</span>
+        <button type="button" id="start-session-btn" class="btn-secondary">Start Session</button>
+      </div>
+      <div id="active-session-state" class="session-row hidden">
+        <span class="session-label">Session: <strong id="session-code"></strong></span>
+        <div class="session-actions">
+          <a href="/poll/question/" id="set-question-link" class="btn-primary">Set Question</a>
+          <button type="button" id="end-session-btn" class="btn-secondary btn-danger">End Session</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="live-question-panel" class="hidden">
+      <h2 class="section-title">Live question</h2>
+      <div id="live-question-body">
+        <p id="no-live-question" class="muted-note">No question set.</p>
+        <div id="live-question-content" class="hidden">
+          <p id="live-question-text" class="live-question-text"></p>
+          <ul id="live-question-choices" class="live-question-choices hidden"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="submissions-panel" class="hidden">
+      <h2 class="submissions-title" id="submissions-toggle" role="button" tabindex="0" aria-expanded="false">
+        Responses <span id="submission-count" class="submission-count"></span>
+        <span class="toggle-chevron">&#9654;</span>
+      </h2>
+      <div id="submissions-list" class="hidden"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,282 @@
+export class LiveView {
+  constructor() {
+    this._badge           = document.getElementById('username-badge');
+    this._noSessionEl     = document.getElementById('no-session-state');
+    this._joinEl          = document.getElementById('join-state');
+    this._joinInput       = document.getElementById('join-code-input');
+    this._joinBtn         = document.getElementById('join-btn');
+    this._joinError       = document.getElementById('join-error');
+    this._waitingEl       = document.getElementById('waiting-state');
+    this._questionEl      = document.getElementById('question-state');
+    this._questionText    = document.getElementById('question-text');
+    this._choicesList     = document.getElementById('choices-list');
+    this._openEndedForm   = document.getElementById('open-ended-form');
+    this._responseText    = document.getElementById('response-text');
+    this._imageInput      = document.getElementById('image-input');
+    this._imagePreview    = document.getElementById('image-preview');
+    this._previewImg      = document.getElementById('preview-img');
+    this._removeImageBtn  = document.getElementById('remove-image-btn');
+    this._submitAnswerBtn      = document.getElementById('submit-answer-btn');
+    this._codingForm           = document.getElementById('coding-form');
+    this._runCodeBtn           = document.getElementById('run-code-btn');
+    this._codingPlaygroundLink = document.getElementById('coding-playground-link');
+    this._codingResponseText   = document.getElementById('coding-response-text');
+    this._submitCodingBtn      = document.getElementById('submit-coding-btn');
+    this._playgroundLinkUpdater = null;
+    this._playgroundUrl = null;
+    this._codingPlaygroundLink.addEventListener('click', () => {
+      if (this._playgroundUrl) {
+        window.open(this._playgroundUrl, 'playground', 'width=1000,height=700,resizable=yes,scrollbars=yes');
+      }
+    });
+    this._runModal        = document.getElementById('run-modal');
+    this._runModalOutput  = document.getElementById('run-modal-output');
+    this._runModalClose   = document.getElementById('run-modal-close');
+    this._runModalClose.addEventListener('click', () => this._runModal.classList.add('hidden'));
+    this._runModal.addEventListener('click', (e) => {
+      if (e.target === this._runModal) this._runModal.classList.add('hidden');
+    });
+    this._submittedState       = document.getElementById('submitted-state');
+    this._submittedAnswer = document.getElementById('submitted-answer');
+    this._changeAnswerBtn = document.getElementById('change-answer-btn');
+    this._submitError     = document.getElementById('submit-error');
+    this._errorEl         = document.getElementById('error-message');
+    this._refreshBtn      = document.getElementById('refresh-btn');
+
+    this._currentQuestion  = null;
+    this._pendingImageData = null;
+
+    this._imageInput.addEventListener('change', () => {
+      const file = this._imageInput.files[0];
+      if (!file) { this._clearImagePreview(); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        this._pendingImageData = reader.result;
+        this._previewImg.src = reader.result;
+        this._imagePreview.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    this._removeImageBtn.addEventListener('click', () => {
+      this._imageInput.value = '';
+      this._clearImagePreview();
+    });
+  }
+
+  _clearImagePreview() {
+    this._pendingImageData = null;
+    this._previewImg.src = '';
+    this._imagePreview.classList.add('hidden');
+  }
+
+  getImageData() {
+    return this._pendingImageData;
+  }
+
+  onRefresh(fn) {
+    this._refreshBtn.addEventListener('click', fn);
+  }
+
+  setUsername(name) {
+    this._badge.textContent = name;
+    this._badge.classList.remove('hidden');
+  }
+
+  _hideAll() {
+    this._noSessionEl.classList.add('hidden');
+    this._joinEl.classList.add('hidden');
+    this._waitingEl.classList.add('hidden');
+    this._questionEl.classList.add('hidden');
+  }
+
+  showNoSession() {
+    this._hideAll();
+    this._noSessionEl.classList.remove('hidden');
+  }
+
+  showJoin() {
+    this._hideAll();
+    this._joinEl.classList.remove('hidden');
+  }
+
+  getJoinCode() {
+    return this._joinInput.value.toUpperCase().trim();
+  }
+
+  onJoin(fn) {
+    this._joinBtn.addEventListener('click', fn);
+  }
+
+  showJoinError(msg) {
+    this._joinError.textContent = msg;
+    this._joinError.classList.remove('hidden');
+  }
+
+  clearJoinError() {
+    this._joinError.classList.add('hidden');
+    this._joinError.textContent = '';
+  }
+
+  showWaiting() {
+    this._hideAll();
+    this._waitingEl.classList.remove('hidden');
+  }
+
+  showQuestion(question, { canRun = false } = {}) {
+    this._hideAll();
+    this._currentQuestion = question;
+    this._questionText.innerHTML = DOMPurify.sanitize(marked.parse(question.question_text));
+
+    this._submittedState.classList.add('hidden');
+    this._submitError.classList.add('hidden');
+
+    if (question.type === 'multiple-choice') {
+      this._openEndedForm.classList.add('hidden');
+      this._codingForm.classList.add('hidden');
+      this._choicesList.innerHTML = '';
+      question.choices.forEach((text, i) => {
+        const li  = document.createElement('li');
+        li.className = 'choice-item';
+
+        const btn = document.createElement('button');
+        btn.type      = 'button';
+        btn.className = 'choice-btn';
+
+        const marker = document.createElement('span');
+        marker.className   = 'choice-marker';
+        marker.textContent = String.fromCharCode(65 + i) + '.';
+
+        const span       = document.createElement('span');
+        span.textContent = text;
+
+        btn.append(marker, span);
+        btn.dataset.index = i;
+        btn.dataset.text  = text;
+        li.append(btn);
+        this._choicesList.append(li);
+      });
+      this._choicesList.classList.remove('hidden');
+    } else if (question.type === 'coding') {
+      this._choicesList.classList.add('hidden');
+      this._openEndedForm.classList.add('hidden');
+      if (this._playgroundLinkUpdater) {
+        this._codingResponseText.removeEventListener('input', this._playgroundLinkUpdater);
+      }
+      const updatePlaygroundLink = () => {
+        const params = new URLSearchParams({ lang: question.language });
+        if (this._codingResponseText.value) params.set('code', this._codingResponseText.value);
+        this._playgroundUrl = 'https://code.visheshk.org/runner/?' + params.toString();
+      };
+      this._playgroundLinkUpdater = updatePlaygroundLink;
+      this._codingResponseText.value = question.starter_code ?? '';
+      this._codingResponseText.addEventListener('input', updatePlaygroundLink);
+      updatePlaygroundLink();
+      if (canRun) {
+        this._runCodeBtn.classList.remove('hidden');
+      } else {
+        this._runCodeBtn.classList.add('hidden');
+      }
+      this._codingForm.classList.remove('hidden');
+    } else {
+      this._choicesList.classList.add('hidden');
+      this._codingForm.classList.add('hidden');
+      this._responseText.value = '';
+      this._imageInput.value = '';
+      this._clearImagePreview();
+      this._openEndedForm.classList.remove('hidden');
+    }
+
+    this._questionEl.classList.remove('hidden');
+  }
+
+  onChoiceClick(fn) {
+    this._choicesList.addEventListener('click', e => {
+      const btn = e.target.closest('.choice-btn');
+      if (!btn) return;
+      fn(parseInt(btn.dataset.index, 10), btn.dataset.text);
+    });
+  }
+
+  onSubmitOpenEnded(fn) {
+    this._submitAnswerBtn.addEventListener('click', fn);
+  }
+
+  getResponseText() {
+    return this._responseText.value.trim();
+  }
+
+  getCodingResponseText() {
+    return this._codingResponseText.value.trim();
+  }
+
+  onSubmitCoding(fn) {
+    this._submitCodingBtn.addEventListener('click', fn);
+  }
+
+  onRunCode(fn) {
+    this._runCodeBtn.addEventListener('click', fn);
+  }
+
+  showRunModal(output, { running = false, exitCode } = {}) {
+    this._runModalOutput.textContent = running ? '…' : (output || '(no output)');
+    this._runModal.classList.remove('hidden');
+  }
+
+  onChangeAnswer(fn) {
+    this._changeAnswerBtn.addEventListener('click', fn);
+  }
+
+  showSubmitted(label, answer) {
+    this._previousAnswer = answer ?? null;
+    this._choicesList.classList.add('hidden');
+    this._openEndedForm.classList.add('hidden');
+    this._codingForm.classList.add('hidden');
+    this._submitError.classList.add('hidden');
+    this._submittedAnswer.textContent = label;
+    this._submittedState.classList.remove('hidden');
+  }
+
+  showSubmitError(msg) {
+    this._submitError.textContent = msg;
+    this._submitError.classList.remove('hidden');
+  }
+
+  resetSubmission() {
+    this._submittedState.classList.add('hidden');
+    this._submitError.classList.add('hidden');
+    if (!this._currentQuestion) return;
+    if (this._currentQuestion.type === 'multiple-choice') {
+      const prevIndex = this._previousAnswer?.choice_index ?? -1;
+      this._choicesList.querySelectorAll('.choice-btn').forEach((btn, i) => {
+        btn.classList.toggle('selected', i === prevIndex);
+      });
+      this._choicesList.classList.remove('hidden');
+    } else if (this._currentQuestion.type === 'coding') {
+      this._codingResponseText.value = this._previousAnswer?.response_text ?? '';
+      this._codingForm.classList.remove('hidden');
+    } else {
+      this._responseText.value = this._previousAnswer?.response_text ?? '';
+      const prevImage = this._previousAnswer?.image_data ?? null;
+      this._pendingImageData = prevImage;
+      if (prevImage) {
+        this._previewImg.src = prevImage;
+        this._imagePreview.classList.remove('hidden');
+      } else {
+        this._imageInput.value = '';
+        this._imagePreview.classList.add('hidden');
+      }
+      this._openEndedForm.classList.remove('hidden');
+    }
+  }
+
+  showError(msg) {
+    this._errorEl.textContent = msg;
+    this._errorEl.classList.remove('hidden');
+  }
+
+  clearError() {
+    this._errorEl.classList.add('hidden');
+    this._errorEl.textContent = '';
+  }
+}

@@ -1,0 +1,103 @@
+const VALID_TYPES = new Set(['multiple-choice', 'open-ended', 'coding']);
+
+function validate(body) {
+  if (!VALID_TYPES.has(body.type)) {
+    return 'type must be "multiple-choice", "open-ended", or "coding"';
+  }
+  if (typeof body.question_text !== 'string' || !body.question_text.trim()) {
+    return 'question_text must be a non-empty string';
+  }
+  if (body.type === 'multiple-choice') {
+    if (!Array.isArray(body.choices) || body.choices.length < 2) {
+      return 'multiple-choice requires at least 2 choices';
+    }
+    if (body.choices.some(c => typeof c !== 'string' || !c.trim())) {
+      return 'all choices must be non-empty strings';
+    }
+  }
+  if (body.type === 'coding') {
+    if (typeof body.language !== 'string' || !body.language.trim()) {
+      return 'coding requires a non-empty language';
+    }
+    if (body.starter_code !== undefined && typeof body.starter_code !== 'string') {
+      return 'starter_code must be a string';
+    }
+  }
+  return null;
+}
+
+export class PollQuestionHandler {
+  constructor({ getLiveQuestion, setLiveQuestion, adminUsernames = new Set(), getSession = () => null, clearSubmissions = () => {} }) {
+    this._get              = getLiveQuestion;
+    this._set              = setLiveQuestion;
+    this._admins           = adminUsernames;
+    this._getSession       = getSession;
+    this._clearSubmissions = clearSubmissions;
+  }
+
+  handleGet() {
+    return (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ liveQuestion: this._get() }));
+    };
+  }
+
+  handlePost() {
+    return async (req, res) => {
+      if (this._admins.size > 0) {
+        if (!req.user || !this._admins.has(req.user.github_username)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'forbidden' }));
+        }
+      }
+
+      const session = this._getSession();
+      console.debug('[poll-question] session check', { session });
+      if (!session) {
+        console.debug('[poll-question] no active session — returning 409');
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'no_active_session' }));
+      }
+
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+
+      let body;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        console.debug('[poll-question] invalid JSON body');
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'invalid_body' }));
+      }
+      console.debug('[poll-question] body received', body);
+
+      const details = validate(body);
+      if (details) {
+        console.debug('[poll-question] validation failed', details);
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'invalid_question', details }));
+      }
+
+      const question = { type: body.type, question_text: body.question_text.trim() };
+      if (body.type === 'multiple-choice') question.choices = body.choices;
+      if (body.type === 'coding') {
+        question.language = body.language.trim();
+        if (body.starter_code) question.starter_code = body.starter_code;
+      }
+
+      const entry = {
+        question,
+        set_by:          body.set_by          ?? null,
+        set_by_username: body.set_by_username ?? null,
+        set_at:          new Date().toISOString(),
+      };
+
+      console.debug('[poll-question] setting live question', entry);
+      this._set(entry);
+      this._clearSubmissions();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ liveQuestion: entry }));
+    };
+  }
+}

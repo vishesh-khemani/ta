@@ -1,0 +1,141 @@
+export class PollView {
+  constructor() {
+    this._badge                = document.getElementById('username-badge');
+    this._noSessionState       = document.getElementById('no-session-state');
+    this._activeSessionState   = document.getElementById('active-session-state');
+    this._sessionCode          = document.getElementById('session-code');
+    this._startSessionBtn      = document.getElementById('start-session-btn');
+    this._endSessionBtn        = document.getElementById('end-session-btn');
+    this._liveQuestionPanel    = document.getElementById('live-question-panel');
+    this._noLiveQuestion       = document.getElementById('no-live-question');
+    this._liveQuestionContent  = document.getElementById('live-question-content');
+    this._liveQuestionText     = document.getElementById('live-question-text');
+    this._liveQuestionChoices  = document.getElementById('live-question-choices');
+    this._submissionsPanel     = document.getElementById('submissions-panel');
+    this._submissionsToggle    = document.getElementById('submissions-toggle');
+    this._submissionCount      = document.getElementById('submission-count');
+    this._submissionsList      = document.getElementById('submissions-list');
+    this._collapsed = sessionStorage.getItem('responses_collapsed') !== 'false';
+    this._submissionsToggle.setAttribute('aria-expanded', String(!this._collapsed));
+
+    this._submissionsToggle.addEventListener('click', () => {
+      this._collapsed = !this._collapsed;
+      sessionStorage.setItem('responses_collapsed', String(this._collapsed));
+      this._submissionsToggle.setAttribute('aria-expanded', String(!this._collapsed));
+      this._submissionsList.classList.toggle('hidden', this._collapsed);
+    });
+    this._submissionsToggle.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._submissionsToggle.click(); }
+    });
+  }
+
+  setUsername(name) {
+    this._badge.textContent = name;
+    this._badge.classList.remove('hidden');
+  }
+
+  showNoSession() {
+    this._noSessionState.classList.remove('hidden');
+    this._activeSessionState.classList.add('hidden');
+  }
+
+  showActiveSession(code) {
+    this._sessionCode.textContent = code;
+    this._activeSessionState.classList.remove('hidden');
+    this._noSessionState.classList.add('hidden');
+  }
+
+  onStartSession(fn) { this._startSessionBtn.addEventListener('click', fn); }
+  onEndSession(fn)   { this._endSessionBtn.addEventListener('click', fn); }
+
+  showLiveQuestion(liveQuestion) {
+    this._liveQuestionPanel.classList.remove('hidden');
+    if (!liveQuestion) {
+      this._noLiveQuestion.classList.remove('hidden');
+      this._liveQuestionContent.classList.add('hidden');
+      return;
+    }
+    const q = liveQuestion.question;
+    this._noLiveQuestion.classList.add('hidden');
+    this._liveQuestionText.textContent = q.question_text;
+    if (q.type === 'multiple-choice') {
+      this._liveQuestionChoices.innerHTML = '';
+      q.choices.forEach((text, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${String.fromCharCode(65 + i)}. ${text}`;
+        this._liveQuestionChoices.append(li);
+      });
+      this._liveQuestionChoices.classList.remove('hidden');
+    } else {
+      this._liveQuestionChoices.classList.add('hidden');
+    }
+    this._liveQuestionContent.classList.remove('hidden');
+  }
+
+  clearLiveQuestion() {
+    this._liveQuestionPanel.classList.add('hidden');
+    this._liveQuestionContent.classList.add('hidden');
+    this._liveQuestionChoices.classList.add('hidden');
+  }
+
+  showSubmissions(submissions, question) {
+    this._submissionsPanel.classList.remove('hidden');
+    this._submissionCount.textContent = `(${submissions.length})`;
+    this._submissionsList.classList.toggle('hidden', this._collapsed);
+    this._submissionsList.innerHTML = '';
+
+    if (submissions.length === 0) {
+      const p = document.createElement('p');
+      p.className   = 'no-submissions';
+      p.textContent = 'No responses yet.';
+      this._submissionsList.append(p);
+      return;
+    }
+
+    if (question?.question?.type === 'multiple-choice') {
+      const choices = question.question.choices ?? [];
+      const counts  = new Array(choices.length).fill(0);
+      for (const s of submissions) {
+        const idx = s.answer?.choice_index;
+        if (idx >= 0 && idx < counts.length) counts[idx]++;
+      }
+      const ul = document.createElement('ul');
+      ul.className = 'submission-choice-list';
+      choices.forEach((text, i) => {
+        const li     = document.createElement('li');
+        li.className = counts[i] > 0 ? 'submission-choice-row' : 'submission-choice-row zero';
+        li.textContent = `${String.fromCharCode(65 + i)}. ${text} — ${counts[i]}`;
+        ul.append(li);
+      });
+      this._submissionsList.append(ul);
+    } else {
+      const list = document.createElement('div');
+      list.className = 'submission-response-list';
+      for (const s of submissions) {
+        const row    = document.createElement('div');
+        row.className = 'response-row';
+        const strong = document.createElement('strong');
+        strong.textContent = s.username;
+        row.append(strong);
+        if (s.answer?.response_text) {
+          row.append(document.createTextNode(': ' + s.answer.response_text));
+        }
+        if (s.answer?.image_data) {
+          const img = document.createElement('img');
+          img.src       = s.answer.image_data;
+          img.className = 'response-img';
+          img.alt       = '';
+          row.append(img);
+        }
+        list.append(row);
+      }
+      this._submissionsList.append(list);
+    }
+  }
+
+  hideSubmissions() {
+    this._submissionsPanel.classList.add('hidden');
+    this._submissionsList.innerHTML = '';
+    this._submissionCount.textContent = '';
+  }
+}

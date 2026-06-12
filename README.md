@@ -7,8 +7,9 @@ Monorepo for personal web apps. Each app runs as an independent PM2 process behi
 | App | Port | Description |
 | --- | ---- | ----------- |
 | `auth` | 3003 | GitHub OAuth provider - issues JWTs, manages sessions |
+| `poll` | 3004 | Live polling for classroom use - sessions, questions, submissions |
 
-Coming soon: `poll`, `code`, `hw`, `grade`.
+Coming soon: `code`, `hw`, `grade`.
 
 ## Structure
 
@@ -19,6 +20,13 @@ apps/
     server/handlers/      # Route handlers
     server/state/         # SQLite DB, sessions, users
     public/               # OAuth popup, access log viewer
+    test/
+  poll/                   # Live polling app
+    server/main.mjs       # Entry point
+    server/handlers/      # Route handlers
+    server/store/         # In-memory session/question/submission, NDJSON engagement log
+    public/               # Admin dashboard, student polling UI, embeddable show view
+    slidev-addon/         # Slidev Vue component for embedding polls in presentations
     test/
 shared/
   server/
