@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignment</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
+    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; }
+    .app-name { font-size: 1.5rem; font-weight: 700; }
+    .user-badge { font-size: 0.85rem; color: #666; }
+    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
+    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 32px; }
+    .error-msg { color: #c00; font-size: 0.9rem; }
+    .empty-msg { color: #888; font-size: 0.9rem; }
+    .assignment-meta { margin-bottom: 24px; display: grid; gap: 10px; }
+    .meta-row { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; }
+    .meta-label { color: #555; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; width: 110px; flex-shrink: 0; }
+    .status { font-size: 0.8rem; font-weight: 600; padding: 2px 7px; border-radius: 3px; display: inline-block; }
+    .status-published { background: #dcfce7; color: #15803d; }
+    .status-locked { background: #fef9c3; color: #854d0e; }
+    .status-solution { background: #f3e8ff; color: #6b21a8; }
+    code { background: #f3f4f6; padding: 2px 6px; border-radius: 3px; font-size: 0.85rem; font-family: ui-monospace, monospace; }
+    a { color: #1a56db; }
+    .clone-controls { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+    .force-label { font-size: 0.85rem; color: #444; cursor: pointer; user-select: none; }
+    .cloned-count { font-size: 0.8rem; color: #888; }
+    .clone-btn { padding: 8px 18px; font-size: 0.9rem; font-weight: 500; background: #1a56db; color: #fff; border: none; border-radius: 5px; cursor: pointer; }
+    .clone-btn:hover:not(:disabled) { background: #1648c2; }
+    .clone-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .clone-summary { margin: 20px 0 8px; font-size: 0.9rem; font-weight: 500; }
+    .clone-list { margin: 0; padding: 0; list-style: none; font-size: 0.85rem; font-family: ui-monospace, monospace; }
+    .clone-item { padding: 2px 0; }
+    .clone-cloned { color: #15803d; }
+    .clone-skipped { color: #999; }
+    .clone-error { color: #c00; }
+    .student-table-wrap { margin-top: 24px; }
+    .table-toolbar { margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+    .student-filter { padding: 6px 10px; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 5px; width: 240px; outline-offset: 2px; }
+    .student-filter:focus { border-color: #1a56db; outline: 2px solid #bfdbfe; }
+    .test-filter-select { padding: 6px 8px; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 5px; outline-offset: 2px; }
+    .test-filter-select:focus { border-color: #1a56db; outline: 2px solid #bfdbfe; }
+    .selection-bar { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; font-size: 0.85rem; }
+    .sel-count { color: #374151; font-weight: 500; min-width: 6em; }
+    .sel-btn { padding: 4px 10px; font-size: 0.82rem; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #374151; cursor: pointer; }
+    .sel-btn:hover { background: #f3f4f6; }
+    .sel-btn-active { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+    .sel-btn-active:hover { background: #bfdbfe; }
+    .sel-btn-action { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    .sel-btn-action:hover:not(:disabled) { background: #dbeafe; }
+    .sel-btn-action:disabled { opacity: 0.5; cursor: not-allowed; }
+    #feedback-result { font-size: 0.85rem; margin-bottom: 8px; }
+    .feedback-unposted { color: #d97706; font-weight: 600; }
+    .feedback-result-msg { color: #15803d; }
+    .feedback-errors { margin: 4px 0 0 0; padding: 0 0 0 18px; list-style: disc; }
+    .feedback-errors li { color: #c00; font-size: 0.8rem; }
+    .col-select { width: 32px; padding: 4px 8px; text-align: center; }
+    .student-table { border-collapse: collapse; font-size: 0.875rem; width: 100%; }
+    .student-table th, .student-table td { padding: 7px 14px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    .student-table thead th { background: #f9fafb; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: #374151; }
+    .sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+    .sortable:hover { background: #f3f4f6; }
+    .sort-active { color: #1a56db; }
+    .sort-icon { font-size: 0.75rem; margin-left: 4px; opacity: 0.7; }
+    .table-empty { color: #9ca3af; font-size: 0.85rem; padding: 16px 14px; }
+    .col-student { font-family: ui-monospace, monospace; }
+    .col-cloned-at { color: #6b7280; font-size: 0.8rem; white-space: nowrap; }
+    .ts-none { color: #d1d5db; }
+    .student-row .col-name, .student-row .col-github { cursor: pointer; color: #1a56db; }
+    .student-row .col-name:hover, .student-row .col-github:hover { background: #f3f4f6; }
+    .student-row-no-repo td { color: #9ca3af; }
+    .col-github { font-size: 0.8rem; }
+    .col-accepted { color: #15803d; font-size: 0.85rem; }
+    .accepted-check { font-size: 0.9rem; }
+    .run-tests-btn { padding: 8px 18px; font-size: 0.9rem; font-weight: 500; background: #fff; color: #374151; border: 1px solid #d1d5db; border-radius: 5px; cursor: pointer; margin-left: 8px; }
+    .run-tests-btn:hover:not(:disabled) { background: #f3f4f6; }
+    .run-tests-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .test-run-status { font-size: 0.8rem; color: #6b7280; }
+    .col-tests { font-size: 0.8rem; white-space: nowrap; }
+    .col-file-pts { font-size: 0.8rem; text-align: right; white-space: nowrap; }
+    th.col-file-pts { font-size: 0.75rem; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-col-link { color: #1a56db; text-decoration: none; }
+    .file-col-link:hover { text-decoration: underline; }
+    .file-score-neg { color: #c00; }
+    .file-score-pos { color: #15803d; }
+    .col-total-score { font-size: 0.8rem; text-align: right; white-space: nowrap; font-weight: 600; border-left: 1px solid #e5e7eb; }
+    .test-passed { color: #15803d; }
+    .test-failed { color: #c00; }
+    .test-error { color: #b45309; cursor: help; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="app-name">Grade</span>
+    <span id="user-badge" class="user-badge"></span>
+    <a href="/" id="back-link" class="back-link">&#8592; Assignments</a>
+  </div>
+  <h1 id="page-title">Assignment</h1>
+  <div id="content"></div>
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

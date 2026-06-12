@@ -1,0 +1,14 @@
+{
+  "name": "grade",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server/main.mjs",
+    "dev": "node --watch server/main.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.10.0",
+    "dotenv": "^16.4.5"
+  }
+}

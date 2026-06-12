@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>File View - Grade</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 40px; color: #1a1a1a; }
+    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; }
+    .app-name { font-size: 1.5rem; font-weight: 700; }
+    .user-badge { font-size: 0.85rem; color: #666; }
+    .admin-badge { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; background: #dbeafe; color: #1e40af; vertical-align: middle; text-transform: uppercase; letter-spacing: 0.03em; }
+    .back-link { font-size: 0.85rem; color: #555; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 24px; font-family: ui-monospace, monospace; font-size: 1.1rem; font-weight: 600; color: #374151; }
+    .error-msg { color: #c00; font-size: 0.9rem; }
+    /* student sections */
+    .student-section { border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; width: var(--section-w); max-width: 100%; box-sizing: border-box; }
+    .student-section > summary { padding: 8px 14px; background: #f9fafb; cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: 10px; border-radius: 6px; }
+    .student-section > summary::-webkit-details-marker { display: none; }
+    .student-section[open] > summary { border-bottom: 1px solid #e5e7eb; border-radius: 0; }
+    .student-section > summary::before { content: '▶'; font-size: 0.6rem; color: #9ca3af; flex-shrink: 0; transition: transform 0.1s; }
+    .student-section[open] > summary::before { transform: rotate(90deg); }
+    .student-name { font-weight: 600; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+    .student-repo-label { color: #9ca3af; font-family: ui-monospace, monospace; font-size: 0.78rem; flex: 1; }
+    .student-points-badge { font-size: 0.78rem; font-weight: 700; padding: 1px 7px; border-radius: 10px; }
+    .student-points-badge:empty { display: none; }
+    .points-badge-neg { background: #fee2e2; color: #b91c1c; }
+    .points-badge-pos { background: #dcfce7; color: #15803d; }
+    .points-badge-zero { background: #f3f4f6; color: #374151; }
+    .test-badge { font-size: 0.7rem; padding: 1px 7px; border-radius: 10px; font-weight: 600; }
+    .pin-btn { font-size: 0.72rem; padding: 1px 7px; border: 1px solid #d1d5db; border-radius: 3px; background: #fff; color: #374151; cursor: pointer; flex-shrink: 0; }
+    .pin-btn:hover { background: #f3f4f6; }
+    .pin-btn.pinned { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; font-weight: 600; }
+    .student-section.pinned > summary { background: #eff6ff; }
+    .student-section.pinned[open] > summary { border-bottom-color: #bfdbfe; }
+    .tests-toggle-btn { font-size: 0.72rem; padding: 1px 7px; border: 1px solid #d1d5db; border-radius: 3px; background: #fff; color: #374151; cursor: pointer; flex-shrink: 0; }
+    .tests-toggle-btn:hover { background: #f3f4f6; }
+    .student-section-body.tests-hidden .section-divider,
+    .student-section-body.tests-hidden .student-test-panel { display: none; }
+    .test-badge-passed { background: #dcfce7; color: #15803d; }
+    .test-badge-failed { background: #fee2e2; color: #b91c1c; }
+    .test-badge-error { background: #fef3c7; color: #b45309; }
+    :root { --panel-h: 320px; --test-panel-w: 230px; --section-w: 700px; }
+    #pagination-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; font-size: 0.85rem; }
+    .page-btn { padding: 4px 12px; font-size: 0.82rem; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #374151; cursor: pointer; }
+    .page-btn:hover:not(:disabled) { background: #f3f4f6; }
+    .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .page-info { color: #6b7280; }
+    .page-size-label { color: #6b7280; display: flex; align-items: center; gap: 4px; margin-left: auto; }
+    #page-size-select { padding: 2px 4px; border: 1px solid #d1d5db; border-radius: 3px; font-size: 0.82rem; }
+    #file-view-list { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+    .student-section-body { display: flex; align-items: flex-start; position: relative; }
+    .student-file-content { flex: 1; min-width: 0; overflow-x: auto; overflow-y: auto; max-height: var(--panel-h); }
+    .section-divider { width: 4px; flex-shrink: 0; cursor: col-resize; background: #e5e7eb; align-self: stretch; }
+    .section-divider:hover { background: #93c5fd; }
+    .student-test-panel { width: var(--test-panel-w); flex-shrink: 0; padding: 10px 12px; font-size: 0.78rem; background: #fafafa; overflow-y: auto; max-height: var(--panel-h); }
+    .section-resizer { position: absolute; bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 1; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cline x1='5' y1='15' x2='15' y2='5' stroke='%23aaa' stroke-width='1.5'/%3E%3Cline x1='9' y1='15' x2='15' y2='9' stroke='%23aaa' stroke-width='1.5'/%3E%3Cline x1='13' y1='15' x2='15' y2='13' stroke='%23aaa' stroke-width='1.5'/%3E%3C/svg%3E"); opacity: 0.6; }
+    .section-resizer:hover { opacity: 1; }
+    /* test result styles */
+    .test-none { color: #9ca3af; font-size: 0.78rem; }
+    .test-summary { font-weight: 500; font-size: 0.8rem; }
+    .test-summary-passed { color: #15803d; }
+    .test-summary-failed { color: #c00; }
+    .test-summary-error { color: #b45309; }
+    .test-ran-at { font-size: 0.72rem; color: #9ca3af; display: block; margin: 2px 0 6px; }
+    .test-hierarchy { margin-top: 4px; }
+    .test-run-error-msg { margin: 6px 0 0; padding: 6px 8px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 4px; font-size: 0.72rem; font-family: ui-monospace, monospace; color: #7c2d12; white-space: pre-wrap; overflow-x: auto; max-height: 200px; overflow-y: auto; }
+    .test-pkg { margin-top: 4px; }
+    .test-pkg > summary { font-size: 0.75rem; font-weight: 600; color: #374151; cursor: pointer; user-select: none; padding: 1px 0; }
+    .test-suite { margin-left: 10px; margin-top: 1px; }
+    .test-suite > summary { font-size: 0.75rem; cursor: pointer; user-select: none; padding: 1px 0; }
+    .test-suite-passed { color: #15803d; }
+    .test-suite-failed { color: #c00; }
+    .test-case-list { list-style: none; margin: 1px 0 3px; padding: 0 0 0 16px; font-size: 0.72rem; font-family: ui-monospace, monospace; }
+    .test-case-list li { padding: 1px 0; }
+    .tc-passed { color: #15803d; }
+    .tc-failed { color: #c00; }
+    .tc-skipped { color: #9ca3af; }
+    .tc-msg { color: #7c2d12; margin-left: 4px; }
+    /* file lines + comments */
+    .file-lines { font-size: 0.8rem; font-family: ui-monospace, monospace; padding: 8px 0; }
+    .file-line { display: flex; align-items: baseline; min-height: 1.6em; }
+    .file-line:hover .line-add-btn { opacity: 1; }
+    .line-num { flex-shrink: 0; width: 3em; text-align: right; padding-right: 10px; color: #9ca3af; user-select: none; }
+    .line-add-btn { flex-shrink: 0; width: 1.4em; text-align: center; background: none; border: none; cursor: pointer; color: #9ca3af; font-size: 0.9rem; padding: 0; opacity: 0; transition: opacity 0.1s; }
+    .file-line.line-highlight { background: #fef9c3; }
+    .line-add-btn:hover { color: #1a56db; }
+    .line-text { white-space: pre; flex: 1; padding-left: 4px; }
+    .line-comment { display: flex; align-items: flex-start; gap: 8px; padding: 3px 8px 3px 5em; background: #fffbeb; border-left: 3px solid #fbbf24; font-size: 0.78rem; }
+    .comment-points { flex-shrink: 0; font-weight: 600; min-width: 2.5em; }
+    .comment-points-neg { color: #c00; }
+    .comment-points-pos { color: #15803d; }
+    .comment-body { flex: 1; color: #374151; white-space: pre-wrap; word-break: break-word; }
+    .comment-actions { flex-shrink: 0; display: flex; gap: 4px; }
+    .comment-edit-btn, .comment-delete-btn { font-size: 0.7rem; padding: 1px 6px; border: 1px solid #d1d5db; border-radius: 3px; background: #fff; color: #374151; cursor: pointer; }
+    .comment-edit-btn:hover { background: #f3f4f6; }
+    .comment-delete-btn:hover { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+    .line-comment-form { padding: 6px 8px 6px 5em; background: #f9fafb; border-left: 3px solid #93c5fd; }
+    .comment-textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 0.78rem; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 4px; resize: vertical; min-height: 48px; }
+    .comment-suggestions { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+    .comment-suggestion { font-size: 0.72rem; padding: 2px 8px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; color: #374151; cursor: pointer; white-space: nowrap; }
+    .comment-suggestion:hover { background: #dbeafe; border-color: #93c5fd; }
+    .comment-form-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+    .comment-points-input { width: 5em; padding: 3px 6px; border: 1px solid #d1d5db; border-radius: 4px; font-size: 0.78rem; }
+    .comment-save-btn { padding: 3px 10px; font-size: 0.78rem; background: #1a56db; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    .comment-save-btn:hover { background: #1648c2; }
+    .comment-cancel-btn { padding: 3px 10px; font-size: 0.78rem; background: #fff; border: 1px solid #d1d5db; border-radius: 4px; cursor: pointer; color: #374151; }
+    .comment-cancel-btn:hover { background: #f3f4f6; }
+    .file-note { padding: 10px 14px; color: #9ca3af; font-size: 0.875rem; font-style: italic; }
+    .file-error { padding: 10px 14px; color: #c00; font-size: 0.85rem; }
+    .no-repos { color: #9ca3af; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="app-name">Grade</span>
+    <span id="user-badge" class="user-badge"></span>
+    <a href="/" id="back-link" class="back-link">&#8592; Back</a>
+  </div>
+  <h1 id="file-path"></h1>
+  <div id="content"></div>
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

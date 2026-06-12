@@ -1,0 +1,638 @@
+export class StudentView {
+  constructor() {
+    this._content = document.getElementById('content');
+    this._userBadge = document.getElementById('user-badge');
+    this._pageTitle = document.getElementById('page-title');
+    this._repoSubtitle = document.getElementById('repo-subtitle');
+    this._backLink = document.getElementById('back-link');
+    this._sectionAborts = new Map();
+  }
+
+  showUser(user) {
+    let html = escapeHtml(user.github_username ?? '');
+    if (user.isAdmin) html += ' <span class="admin-badge">admin</span>';
+    this._userBadge.innerHTML = html;
+  }
+
+  setTitle(student, repo, org) {
+    this._org = org ?? null;
+    this._repo = repo;
+    document.title = `${student} - Grade`;
+    this._pageTitle.textContent = student;
+    if (org) {
+      this._repoSubtitle.innerHTML = `<a href="https://github.com/${escapeHtml(org)}/${escapeHtml(repo)}" target="_blank" rel="noreferrer" class="repo-gh-link">${escapeHtml(repo)}</a>`;
+    } else {
+      this._repoSubtitle.textContent = repo;
+    }
+  }
+
+  setBackLink(courseId, assignmentId, courseName, assignmentName) {
+    if (this._backLink) {
+      this._backLink.href = `/assignment/?courseId=${courseId}&id=${assignmentId}`;
+      this._backLink.textContent = `← ${courseName} / ${assignmentName}`;
+    }
+  }
+
+  renderLoading() {
+    this._content.innerHTML = '<p>Loading...</p>';
+  }
+
+  renderError(msg) {
+    this._content.innerHTML = `<p class="error-msg">${escapeHtml(msg)}</p>`;
+  }
+
+  renderNotCloned(onClone) {
+    this._content.innerHTML = `
+      <div class="not-cloned">
+        <p>Repo not cloned yet.</p>
+        <button id="clone-btn" class="clone-btn">Clone Repo</button>
+        <div id="clone-error"></div>
+      </div>
+    `;
+    document.getElementById('clone-btn').addEventListener('click', onClone);
+  }
+
+  renderCloning() {
+    const btn = document.getElementById('clone-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Cloning...'; }
+  }
+
+  renderCloneError(msg) {
+    const btn = document.getElementById('clone-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Clone Repo'; }
+    const el = document.getElementById('clone-error');
+    if (el) el.innerHTML = `<p class="error-msg" style="margin-top:8px">${escapeHtml(msg)}</p>`;
+  }
+
+  setClonedAt(clonedAt, onReclone) {
+    const el = document.getElementById('cloned-at');
+    if (!el) return;
+    if (!clonedAt) { el.innerHTML = ''; return; }
+    el.innerHTML = `<span class="cloned-at-ts">Cloned ${escapeHtml(formatTimestamp(clonedAt))}</span> <button id="reclone-btn" class="reclone-btn">Reclone</button> <button id="post-feedback-btn" class="post-feedback-btn">Post Feedback</button> <span id="last-feedback-ts" class="last-feedback-ts"></span>`;
+    document.getElementById('reclone-btn').addEventListener('click', onReclone);
+  }
+
+  setLastFeedbackPush(push, hasUnposted) {
+    const el = document.getElementById('last-feedback-ts');
+    if (!el) return;
+    const unposted = hasUnposted ?? push?.has_unposted ?? false;
+    if (!push && !unposted) { el.innerHTML = ''; return; }
+    let html = '';
+    if (unposted) {
+      const ts = push?.pushed_at ? `Last posted ${escapeHtml(formatTimestamp(push.pushed_at))}` : 'Never posted';
+      html += `<span class="feedback-unposted" title="Has unposted comments">&#9679; ${ts}</span>`;
+    } else {
+      html += `Last posted ${escapeHtml(formatTimestamp(push.pushed_at))}`;
+    }
+    if (push?.pr_number && this._org && this._repo) {
+      const prUrl = `https://github.com/${encodeURIComponent(this._org)}/${encodeURIComponent(this._repo)}/pull/${push.pr_number}`;
+      html += ` <a href="${escapeHtml(prUrl)}" target="_blank" rel="noreferrer" class="repo-gh-link">PR #${push.pr_number}</a>`;
+    }
+    el.innerHTML = html;
+  }
+
+  onPostFeedbackClick(handler) {
+    const btn = document.getElementById('post-feedback-btn');
+    if (btn) btn.addEventListener('click', handler);
+  }
+
+  renderPostingFeedback() {
+    const btn = document.getElementById('post-feedback-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+    const el = document.getElementById('feedback-status');
+    if (el) el.innerHTML = '';
+  }
+
+  renderFeedbackResult(result) {
+    const btn = document.getElementById('post-feedback-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Post Feedback'; }
+    const el = document.getElementById('feedback-status');
+    if (!el) return;
+    if (result.status === 'pushed') {
+      const urlHtml = result.url ? ` <a href="${escapeHtml(result.url)}" target="_blank" rel="noreferrer">View review</a>` : '';
+      el.innerHTML = `<span class="feedback-result-msg">Feedback posted.${urlHtml}</span>`;
+    } else if (result.status === 'skipped') {
+      el.innerHTML = `<span class="feedback-result-msg" style="color:#6b7280">Skipped: ${escapeHtml(result.reason ?? 'no new comments')}</span>`;
+    } else {
+      el.innerHTML = `<span class="error-msg">${escapeHtml(result.error ?? 'Push failed')}</span>`;
+    }
+  }
+
+  renderFeedbackError(msg) {
+    const btn = document.getElementById('post-feedback-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Post Feedback'; }
+    const el = document.getElementById('feedback-status');
+    if (el) el.innerHTML = `<span class="error-msg">${escapeHtml(msg)}</span>`;
+  }
+
+  renderRecloning() {
+    const btn = document.getElementById('reclone-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Cloning...'; }
+  }
+
+  renderTestResults(result, onRunTests) {
+    const el = document.getElementById('test-results');
+    if (!el) return;
+    const header = result
+      ? `<span class="${testSummaryClass(result)}">${testSummaryText(result)}</span>
+         <span class="test-ran-at">${escapeHtml(formatTimestamp(result.ran_at))}</span>`
+      : `<span class="test-none">No test results.</span>`;
+    let bodyHtml = '';
+    if (result?.run_error) {
+      bodyHtml = `<pre class="test-run-error-msg">${escapeHtml(result.run_error)}</pre>`;
+    } else if ((result?.packages ?? []).length > 0) {
+      bodyHtml = `<div class="test-hierarchy">${renderTestHierarchy(result.packages)}</div>`;
+    }
+    el.innerHTML = `<div class="test-results-header">${header}
+      <button id="run-tests-btn" class="reclone-btn">Run Tests</button>
+    </div>${bodyHtml}`;
+    document.getElementById('run-tests-btn').addEventListener('click', onRunTests);
+  }
+
+  renderTestRunning() {
+    const btn = document.getElementById('run-tests-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Running...'; }
+  }
+
+  renderTestRunError(msg) {
+    const btn = document.getElementById('run-tests-btn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Run Tests'; }
+    const el = document.getElementById('test-results');
+    if (el) {
+      const errEl = el.querySelector('.test-run-error') ?? Object.assign(document.createElement('p'), { className: 'test-run-error error-msg' });
+      errEl.textContent = msg;
+      if (!errEl.parentNode) el.appendChild(errEl);
+    }
+  }
+
+  renderScoresSummary(filePointsMap, scores, repo, onFileClick) {
+    const el = document.getElementById('scores-summary');
+    if (!el) return;
+    if (!filePointsMap || filePointsMap.size === 0) {
+      el.innerHTML = '';
+      return;
+    }
+    const deltaMap = new Map();
+    for (const s of scores) {
+      if (s.repo === repo) deltaMap.set(s.file_path, s.delta ?? 0);
+    }
+    let totalMax = 0, totalScore = 0;
+    const rows = [];
+    for (const [filePath, maxPts] of [...filePointsMap.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const delta = deltaMap.get(filePath) ?? 0;
+      const score = maxPts + delta;
+      totalMax += maxPts;
+      totalScore += score;
+      rows.push({ filePath, score, maxPts });
+    }
+    const rowsHtml = rows.map(({ filePath, score, maxPts }) => {
+      const cls = score < maxPts ? 'summary-score-low' : 'summary-score-full';
+      const fileCell = onFileClick
+        ? `<td class="summary-file summary-file-link" data-path="${escapeHtml(filePath)}" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</td>`
+        : `<td class="summary-file" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</td>`;
+      return `<tr>${fileCell}<td class="summary-score ${cls}">${score} / ${maxPts}</td></tr>`;
+    }).join('');
+    const totalCls = totalScore < totalMax ? 'summary-score-low' : 'summary-score-full';
+    el.innerHTML = `<table class="scores-table">
+      <thead><tr><th class="summary-file-hdr">File</th><th class="summary-score-hdr">Score</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+      <tfoot><tr>
+        <td class="summary-total-label">Total</td>
+        <td class="summary-score summary-total ${totalCls}">${totalScore} / ${totalMax}</td>
+      </tr></tfoot>
+    </table>`;
+    if (onFileClick) {
+      el.querySelector('tbody').addEventListener('click', e => {
+        const td = e.target.closest('[data-path]');
+        if (td) onFileClick(td.dataset.path);
+      });
+    }
+  }
+
+  renderRepoExplorer(tree, filePoints, onFileClick, onFilePointsSave) {
+    this._onFileClick = onFileClick;
+    this._onFilePointsSave = onFilePointsSave;
+    this._content.innerHTML = `
+      <div class="repo-explorer">
+        <div class="file-tree-panel" id="file-tree-panel">
+          <ul class="file-tree">${renderTree(tree, filePoints)}</ul>
+        </div>
+        <div class="file-sections-list" id="file-sections-list">
+          <div class="no-file-msg">Select a file to view its contents</div>
+        </div>
+        <div class="explorer-resizer"></div>
+      </div>
+    `;
+    this._wireExplorerResizer();
+    const treePanel = document.getElementById('file-tree-panel');
+    treePanel.addEventListener('toggle', e => {
+      if (!e.target.open) return;
+      autoExpandDir(e.target);
+    }, true);
+    treePanel.addEventListener('click', e => {
+      if (e.target.closest('.tree-pts-btn')) return;
+      const el = e.target.closest('.tree-file-name');
+      if (!el) return;
+      const path = el.dataset.path;
+      if (!path) return;
+      document.querySelectorAll('.tree-file-name.active').forEach(a => a.classList.remove('active'));
+      el.classList.add('active');
+      this._onFileClick?.(path);
+    });
+    treePanel.addEventListener('click', e => {
+      const btn = e.target.closest('.tree-pts-btn');
+      if (!btn) return;
+      const path = btn.dataset.path;
+      const currentVal = btn.dataset.points ?? '';
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.className = 'tree-pts-input';
+      input.dataset.path = path;
+      input.value = currentVal;
+      input.min = '0';
+      btn.replaceWith(input);
+      input.focus();
+      input.select();
+      const commit = () => {
+        const val = input.value.trim();
+        const pts = val === '' ? null : parseInt(val, 10);
+        this._onFilePointsSave?.(path, pts);
+        this.updateTreeFilePoints(path, pts);
+      };
+      const cancel = () => {
+        this.updateTreeFilePoints(path, currentVal === '' ? null : parseInt(currentVal, 10));
+      };
+      input.addEventListener('blur', commit, { once: true });
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+        if (e.key === 'Escape') { e.preventDefault(); input.removeEventListener('blur', commit); input.blur(); cancel(); }
+      });
+    });
+  }
+
+  updateTreeFilePoints(filePath, totalPoints) {
+    const treePanel = document.getElementById('file-tree-panel');
+    if (!treePanel) return;
+    const existing = treePanel.querySelector(`.tree-pts-btn[data-path="${CSS.escape(filePath)}"], .tree-pts-input[data-path="${CSS.escape(filePath)}"]`);
+    const btn = document.createElement('button');
+    btn.className = totalPoints == null ? 'tree-pts-btn tree-pts-empty' : 'tree-pts-btn';
+    btn.dataset.path = filePath;
+    btn.dataset.points = totalPoints ?? '';
+    btn.textContent = totalPoints ?? '+';
+    btn.title = 'Set total points';
+    if (existing) {
+      existing.replaceWith(btn);
+    }
+  }
+
+  _getOrCreateFileSection(filePath) {
+    const list = document.getElementById('file-sections-list');
+    if (!list) return null;
+    const existing = [...list.querySelectorAll('.file-section')].find(s => s.dataset.path === filePath);
+    if (existing) {
+      if (!existing.open) existing.open = true;
+      existing.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return existing;
+    }
+    list.querySelector('.no-file-msg')?.remove();
+    const section = document.createElement('details');
+    section.className = 'file-section';
+    section.dataset.path = filePath;
+    section.open = true;
+    const filename = filePath.split('/').pop();
+    section.innerHTML = `
+      <summary class="file-section-summary">
+        <span class="file-section-path" title="${escapeHtml(filePath)}">${escapeHtml(filename)}</span>
+        <button class="file-section-close" title="Close">&times;</button>
+      </summary>
+      <div class="file-section-body"></div>
+    `;
+    section.querySelector('.file-section-close').addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const abort = this._sectionAborts.get(filePath);
+      if (abort) { abort.abort(); this._sectionAborts.delete(filePath); }
+      section.remove();
+      if (!list.querySelector('.file-section')) {
+        list.innerHTML = '<div class="no-file-msg">Select a file to view its contents</div>';
+      }
+    });
+    list.appendChild(section);
+    return section;
+  }
+
+  renderFileLoading(path) {
+    const section = this._getOrCreateFileSection(path);
+    if (!section) return;
+    const body = section.querySelector('.file-section-body');
+    if (body) body.innerHTML = '<div class="file-note">Loading...</div>';
+  }
+
+  renderFileContent(path, data, comments = [], suggestions = [], { onCommentSave, onCommentDelete, viewAllHref } = {}) {
+    const section = this._getOrCreateFileSection(path);
+    if (!section) return;
+    const body = section.querySelector('.file-section-body');
+    if (!body) return;
+
+    if (data.tooBig) {
+      body.innerHTML = '<div class="file-note">File too large to display</div>';
+      return;
+    }
+    if (data.binary) {
+      body.innerHTML = '<div class="file-note">Binary file - cannot display</div>';
+      return;
+    }
+
+    const byLine = {};
+    for (const c of comments) {
+      (byLine[c.line_number] ??= []).push(c);
+    }
+
+    const lines = (data.content ?? '').split('\n');
+    if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+
+    const linesHtml = lines.map((line, i) => {
+      const lineNum = i + 1;
+      const lineComments = byLine[lineNum] ?? [];
+      return `
+        <div class="file-line" data-line="${lineNum}">
+          <span class="line-num">${lineNum}</span>
+          <button class="line-add-btn" data-line="${lineNum}" title="Add comment">+</button>
+          <span class="line-text">${escapeHtml(line)}</span>
+        </div>
+        ${lineComments.map(c => renderComment(c)).join('')}
+        <div class="line-comment-form" data-line="${lineNum}" style="display:none">
+          <textarea class="comment-textarea" placeholder="Comment..."></textarea>
+          <div class="comment-suggestions"></div>
+          <div class="comment-form-row">
+            <input type="number" class="comment-points-input" placeholder="pts" step="1">
+            <button class="comment-save-btn" data-line="${lineNum}">Save</button>
+            <button class="comment-cancel-btn" data-line="${lineNum}">Cancel</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const viewAllLink = viewAllHref
+      ? ` <a class="view-all-link" href="${viewAllHref}">View all students</a>`
+      : '';
+    const savedScroll = body.scrollTop;
+    body.innerHTML = `
+      <div class="file-content-path">${escapeHtml(path)}${viewAllLink}</div>
+      <div class="file-lines">${linesHtml}</div>
+    `;
+    body.scrollTop = savedScroll;
+
+    if (this._sectionAborts.has(path)) this._sectionAborts.get(path).abort();
+    const abort = new AbortController();
+    this._sectionAborts.set(path, abort);
+
+    body.addEventListener('click', e => {
+      const addBtn = e.target.closest('.line-add-btn');
+      if (addBtn) {
+        const lineNum = parseInt(addBtn.dataset.line, 10);
+        const form = body.querySelector(`.line-comment-form[data-line="${lineNum}"]`);
+        if (!form) return;
+        const isVisible = form.style.display !== 'none';
+        if (isVisible) {
+          hideForm(form);
+        } else {
+          showForm(form, suggestions);
+        }
+        return;
+      }
+
+      const editBtn = e.target.closest('.comment-edit-btn');
+      if (editBtn) {
+        const commentEl = editBtn.closest('.line-comment');
+        const id = parseInt(commentEl.dataset.id, 10);
+        const lineNum = parseInt(commentEl.dataset.line, 10);
+        const commentBody = commentEl.querySelector('.comment-body').dataset.body;
+        const pts = commentEl.dataset.points !== '' ? parseInt(commentEl.dataset.points, 10) : null;
+        const form = body.querySelector(`.line-comment-form[data-line="${lineNum}"]`);
+        if (!form) return;
+        showForm(form, suggestions, { id, body: commentBody, pts });
+        return;
+      }
+
+      const saveBtn = e.target.closest('.comment-save-btn');
+      if (saveBtn) {
+        const lineNum = parseInt(saveBtn.dataset.line, 10);
+        const form = body.querySelector(`.line-comment-form[data-line="${lineNum}"]`);
+        if (!form) return;
+        const text = form.querySelector('.comment-textarea').value.trim();
+        if (!text) return;
+        const ptsRaw = form.querySelector('.comment-points-input').value;
+        const pts = ptsRaw !== '' ? parseInt(ptsRaw, 10) : null;
+        const existingId = form.dataset.editId ? parseInt(form.dataset.editId, 10) : null;
+        onCommentSave?.(lineNum, text, pts, existingId);
+        return;
+      }
+
+      const cancelBtn = e.target.closest('.comment-cancel-btn');
+      if (cancelBtn) {
+        const lineNum = parseInt(cancelBtn.dataset.line, 10);
+        const form = body.querySelector(`.line-comment-form[data-line="${lineNum}"]`);
+        if (form) hideForm(form);
+        return;
+      }
+
+      const deleteBtn = e.target.closest('.comment-delete-btn');
+      if (deleteBtn) {
+        const commentEl = deleteBtn.closest('.line-comment');
+        const id = parseInt(commentEl.dataset.id, 10);
+        onCommentDelete?.(id);
+        return;
+      }
+
+      const suggestion = e.target.closest('.comment-suggestion');
+      if (suggestion) {
+        const form = suggestion.closest('.line-comment-form');
+        if (!form) return;
+        form.querySelector('.comment-textarea').value = suggestion.dataset.body;
+        form.querySelector('.comment-points-input').value = suggestion.dataset.points;
+        form.querySelector('.comment-textarea').focus();
+      }
+    }, { signal: abort.signal });
+  }
+
+  renderFileError(path, msg) {
+    const section = this._getOrCreateFileSection(path);
+    if (!section) return;
+    const body = section.querySelector('.file-section-body');
+    if (body) body.innerHTML = `<p class="error-msg" style="padding:14px;margin:0">${escapeHtml(msg)}</p>`;
+  }
+
+  showFileError(filePath, msg) {
+    const list = document.getElementById('file-sections-list');
+    if (!list) return;
+    const section = [...list.querySelectorAll('.file-section')].find(s => s.dataset.path === filePath);
+    if (!section) return;
+    const body = section.querySelector('.file-section-body');
+    if (!body) return;
+    const banner = document.createElement('p');
+    banner.className = 'error-msg file-error-banner';
+    banner.textContent = msg;
+    body.insertBefore(banner, body.firstChild);
+  }
+
+  _wireExplorerResizer() {
+    const resizer = this._content.querySelector('.explorer-resizer');
+    if (!resizer) return;
+    resizer.addEventListener('mousedown', e => {
+      e.preventDefault();
+      const root = document.documentElement;
+      const startX = e.clientX, startY = e.clientY;
+      const startH = parseFloat(getComputedStyle(root).getPropertyValue('--panel-h')) || 320;
+      const startW = parseFloat(getComputedStyle(root).getPropertyValue('--section-w')) || 500;
+      const onMove = ev => {
+        root.style.setProperty('--panel-h', `${Math.max(80, startH + (ev.clientY - startY))}px`);
+        root.style.setProperty('--section-w', `${Math.max(200, startW + (ev.clientX - startX))}px`);
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  }
+}
+
+function autoExpandDir(details) {
+  const ul = details.querySelector(':scope > ul');
+  if (!ul) return;
+  if (ul.querySelector(':scope > li > .tree-file-name')) return;
+  const firstSubDir = ul.querySelector(':scope > li > details.tree-dir');
+  if (firstSubDir) firstSubDir.open = true;
+}
+
+function sumDirPoints(node, filePoints) {
+  if (node.type === 'file') return filePoints?.get(node.path) ?? 0;
+  return (node.children ?? []).reduce((sum, child) => sum + sumDirPoints(child, filePoints), 0);
+}
+
+function hasDirPoints(node, filePoints) {
+  if (node.type === 'file') return filePoints?.has(node.path) ?? false;
+  return (node.children ?? []).some(child => hasDirPoints(child, filePoints));
+}
+
+function renderTree(nodes, filePoints) {
+  return nodes.map(node => {
+    if (node.type === 'dir') {
+      const rollup = hasDirPoints(node, filePoints) ? sumDirPoints(node, filePoints) : null;
+      const rollupHtml = rollup != null ? ` <span class="tree-dir-pts">${rollup}</span>` : '';
+      return `<li><details class="tree-dir">
+        <summary>${escapeHtml(node.name)}${rollupHtml}</summary>
+        <ul>${renderTree(node.children ?? [], filePoints)}</ul>
+      </details></li>`;
+    }
+    const pts = filePoints?.get(node.path);
+    const ptsHtml = pts != null
+      ? `<button class="tree-pts-btn" data-path="${escapeHtml(node.path)}" data-points="${pts}" title="Set total points">${pts}</button>`
+      : `<button class="tree-pts-btn tree-pts-empty" data-path="${escapeHtml(node.path)}" data-points="" title="Set total points">+</button>`;
+    return `<li class="tree-file-item"><span class="tree-file-name" data-path="${escapeHtml(node.path)}">${escapeHtml(node.name)}</span>${ptsHtml}</li>`;
+  }).join('');
+}
+
+function testSummaryClass(result) {
+  if (result.run_error) return 'test-summary test-summary-error';
+  const failed = (result.packages ?? []).flatMap(p => p.suites ?? [])
+    .some(s => (s.failures ?? 0) + (s.errors ?? 0) > 0);
+  return failed ? 'test-summary test-summary-failed' : 'test-summary test-summary-passed';
+}
+
+function testSummaryText(result) {
+  if (result.run_error) return 'Error';
+  const suites = (result.packages ?? []).flatMap(p => p.suites ?? []);
+  const totalTests = suites.reduce((n, s) => n + (s.tests ?? 0), 0);
+  const totalFail = suites.reduce((n, s) => n + (s.failures ?? 0) + (s.errors ?? 0), 0);
+  if (totalFail === 0) return `✓ All passed (${totalTests})`;
+  return `✗ ${totalFail} failed / ${totalTests}`;
+}
+
+function renderTestHierarchy(packages) {
+  return packages.map(pkg => {
+    const pkgFailed = pkg.suites.some(s => (s.failures ?? 0) + (s.errors ?? 0) > 0);
+    return `<details class="test-pkg" ${pkgFailed ? 'open' : ''}>
+      <summary class="test-pkg-name">${escapeHtml(pkg.name || '(default package)')}</summary>
+      ${pkg.suites.map(suite => renderSuite(suite)).join('')}
+    </details>`;
+  }).join('');
+}
+
+function renderSuite(suite) {
+  const failed = (suite.failures ?? 0) + (suite.errors ?? 0) > 0;
+  const icon = failed ? '✗' : '✓';
+  const cls = failed ? 'test-suite-failed' : 'test-suite-passed';
+  return `<details class="test-suite" ${failed ? 'open' : ''}>
+    <summary class="${cls}">${icon} ${escapeHtml(suite.name)} (${suite.tests - (suite.failures ?? 0) - (suite.errors ?? 0) - (suite.skipped ?? 0)}/${suite.tests})</summary>
+    <ul class="test-case-list">
+      ${(suite.cases ?? []).map(c => renderCase(c)).join('')}
+    </ul>
+  </details>`;
+}
+
+function renderCase(c) {
+  if (c.status === 'passed') {
+    return `<li class="tc-passed">✓ ${escapeHtml(c.name)}${c.time != null ? ` <span class="tc-time">${c.time.toFixed(2)}s</span>` : ''}</li>`;
+  }
+  if (c.status === 'skipped') {
+    return `<li class="tc-skipped">- ${escapeHtml(c.name)}</li>`;
+  }
+  const msg = c.message ? ` <span class="tc-msg">${escapeHtml(c.message)}</span>` : '';
+  return `<li class="tc-failed">✗ ${escapeHtml(c.name)}${msg}</li>`;
+}
+
+function formatTimestamp(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr.includes('T') ? isoStr : isoStr + 'Z');
+  if (isNaN(d)) return isoStr;
+  return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function renderComment(c) {
+  const pts = c.points != null ? c.points : '';
+  const ptsLabel = c.points != null
+    ? `<span class="comment-points ${c.points < 0 ? 'comment-points-neg' : 'comment-points-pos'}">${c.points > 0 ? '+' : ''}${c.points}</span>`
+    : '';
+  return `<div class="line-comment" data-id="${c.id}" data-line="${c.line_number}" data-points="${pts}">
+    ${ptsLabel}
+    <span class="comment-body" data-body="${escapeHtml(c.body)}">${escapeHtml(c.body)}</span>
+    <span class="comment-actions">
+      <button class="comment-edit-btn">Edit</button>
+      <button class="comment-delete-btn">Delete</button>
+    </span>
+  </div>`;
+}
+
+function showForm(form, suggestions, { id, body, pts } = {}) {
+  form.style.display = '';
+  form.querySelector('.comment-textarea').value = body ?? '';
+  form.querySelector('.comment-points-input').value = pts != null ? pts : '';
+  form.dataset.editId = id ?? '';
+  const suggestionsEl = form.querySelector('.comment-suggestions');
+  if (suggestions.length > 0) {
+    suggestionsEl.innerHTML = suggestions
+      .map(s => `<button class="comment-suggestion" data-body="${escapeHtml(s.body)}" data-points="${s.points ?? ''}">${escapeHtml(s.body.length > 40 ? s.body.slice(0, 40) + '…' : s.body)}</button>`)
+      .join('');
+  } else {
+    suggestionsEl.innerHTML = '';
+  }
+  form.querySelector('.comment-textarea').focus();
+}
+
+function hideForm(form) {
+  form.style.display = 'none';
+  form.querySelector('.comment-textarea').value = '';
+  form.querySelector('.comment-points-input').value = '';
+  delete form.dataset.editId;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
