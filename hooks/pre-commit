@@ -14,3 +14,4 @@ root=$(git rev-parse --show-toplevel)
 run_tests "$root/shared"
 run_tests "$root/apps/auth"
 run_tests "$root/apps/poll"
+run_tests "$root/launchd"
