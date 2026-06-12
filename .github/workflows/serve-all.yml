@@ -1,0 +1,29 @@
+name: Serve - All
+
+on:
+  workflow_dispatch:
+
+jobs:
+  auth:
+    uses: ./.github/workflows/serve-auth.yml
+    secrets: inherit
+
+  hw:
+    needs: [auth]
+    uses: ./.github/workflows/serve-hw.yml
+    secrets: inherit
+
+  code:
+    needs: [auth]
+    uses: ./.github/workflows/serve-code.yml
+    secrets: inherit
+
+  grade:
+    needs: [hw]
+    uses: ./.github/workflows/serve-grade.yml
+    secrets: inherit
+
+  poll:
+    needs: [code]
+    uses: ./.github/workflows/serve-poll.yml
+    secrets: inherit

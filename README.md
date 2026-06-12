@@ -34,6 +34,7 @@ launchd/                  # macOS PM2 health monitor (iMessage alerts)
 hooks/
   pre-commit              # Runs all test suites before commit
 .github/workflows/
+  serve-all.yml          # deploys all services in dependency order
   serve-auth.yml
   serve-poll.yml
   serve-code.yml
@@ -83,7 +84,7 @@ cp hooks/pre-commit .git/hooks/pre-commit
 
 ## Deployment
 
-GitHub Actions with a self-hosted runner and PM2. Each app has a manually-triggered workflow (`workflow_dispatch`).
+GitHub Actions with a self-hosted runner and PM2. Each app has a manually-triggered workflow (`workflow_dispatch`). Use `serve-all.yml` to deploy all services at once in dependency order: `auth` first, then `hw` + `code` in parallel, then `grade` + `poll`.
 
 **Shared secrets** (Settings - Secrets):
 
