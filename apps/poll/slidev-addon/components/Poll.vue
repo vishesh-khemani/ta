@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, unref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted, unref } from 'vue'
 import { useNav, useSlideContext } from '@slidev/client'
 
 const props = defineProps({
@@ -16,36 +16,6 @@ const normalizedChoices = computed(() =>
     ? props.choices
     : props.choices.split(',').map(c => c.trim()).filter(Boolean)
 )
-
-const { currentPage } = useNav()
-const { $page } = useSlideContext()
-
-const iframeError = ref(null)
-
-const iframeSrc = computed(() => {
-  if (currentPage.value !== unref($page)) return null
-  iframeError.value = null
-  const payload = { type: props.type, question_text: props.question }
-  if (props.type === 'multiple-choice') payload.choices = normalizedChoices.value
-  if (props.type === 'coding') {
-    payload.language = props.language
-    if (props.starter_code) payload.starter_code = props.starter_code
-  }
-  try {
-    const q = btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-    const url = new URL(`${props.server}/show/`)
-    url.searchParams.set('q', q)
-    const token = sessionStorage.getItem('slides_token')
-    if (token) url.searchParams.set('token', token)
-    return url.toString()
-  } catch (e) {
-    iframeError.value = `Poll encoding failed: ${e.message}. Check for non-ASCII characters in question or choices.`
-    return null
-  }
-})
-
-const pollStatus = ref(null)  // null | { success: boolean, message: string }
-let pollStatusTimer = null
 
 function onMessage(e) {
   if (e.data?.type === 'POLL_AUTH_TOKEN' && e.data.token) {
@@ -65,6 +35,42 @@ const isAdmin = computed(() => {
     return false
   }
 })
+
+const { currentPage } = useNav()
+const { $page } = useSlideContext()
+
+const isLive = ref(false)
+
+watch(currentPage, async (page) => {
+  if (page === unref($page) && isLive.value && !await isQuestionLive()) {
+    isLive.value = false
+  }
+})
+
+async function isQuestionLive() {
+  const token = sessionStorage.getItem('slides_token')
+  try {
+    const res = await fetch(`${props.server}/api/poll/question`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) return false
+    const { liveQuestion } = await res.json()
+    const q = liveQuestion?.question
+    return !!q && q.question_text === props.question && q.type === props.type
+  } catch {
+    return false
+  }
+}
+
+const adminDashboardSrc = computed(() => {
+  const token = sessionStorage.getItem('slides_token')
+  const url = new URL(`${props.server}/poll/`)
+  if (token) url.searchParams.set('token', token)
+  return url.toString()
+})
+
+const pollStatus = ref(null)
+let pollStatusTimer = null
 
 async function makeLive() {
   clearTimeout(pollStatusTimer)
@@ -88,39 +94,66 @@ async function makeLive() {
       method: 'POST', headers, body: JSON.stringify(question),
     })
     if (res.ok) {
-      pollStatus.value = { success: true, message: 'Live!' }
+      if (await isQuestionLive()) isLive.value = true
     } else {
       const data = await res.json().catch(() => ({}))
       pollStatus.value = { success: false, message: data.error === 'forbidden' ? 'Not authorized' : 'Failed to go live' }
+      pollStatusTimer = setTimeout(() => pollStatus.value = null, 3000)
     }
   } catch {
     pollStatus.value = { success: false, message: 'Network error' }
+    pollStatusTimer = setTimeout(() => pollStatus.value = null, 3000)
   }
-
-  pollStatusTimer = setTimeout(() => pollStatus.value = null, 3000)
 }
 </script>
 
 <template>
   <div style="position: relative; width: 100%; height: 85%;">
-    <div
-      v-if="iframeError"
-      style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #fef2f2; color: #b91c1c; font-family: monospace; font-size: 0.85rem; padding: 1rem; box-sizing: border-box; border-radius: 4px;"
-    >
-      ⚠ {{ iframeError }}
-    </div>
+
+    <!-- Admin: show dashboard iframe after making poll live -->
     <iframe
-      v-else-if="iframeSrc"
-      :src="iframeSrc"
+      v-if="isAdmin && isLive"
+      :src="adminDashboardSrc"
       style="width: 100%; height: 100%; border: none; pointer-events: auto;"
     />
+
+    <!-- Question display for all users (and admin before going live) -->
+    <div
+      v-else
+      style="width: 100%; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 24px 32px; font-family: inherit;"
+    >
+      <div style="font-size: 1.25rem; line-height: 1.5; margin-bottom: 20px; white-space: pre-wrap;">{{ question }}</div>
+
+      <!-- Multiple choice -->
+      <ul
+        v-if="type === 'multiple-choice'"
+        style="list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px;"
+      >
+        <li
+          v-for="(choice, i) in normalizedChoices"
+          :key="i"
+          style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 2px solid #e2e8f0; border-radius: 8px; font-size: 0.95rem; background: #fff;"
+        >
+          <span style="font-weight: 700; color: #94a3b8; min-width: 24px; font-size: 0.9rem; flex-shrink: 0;">{{ String.fromCharCode(65 + i) }}.</span>
+          <span>{{ choice }}</span>
+        </li>
+      </ul>
+
+      <!-- Coding starter code -->
+      <pre
+        v-if="type === 'coding' && starter_code"
+        style="background: #1e1e2e; color: #cdd6f4; border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: 'Menlo', 'Consolas', 'Monaco', monospace; font-size: 0.875rem; line-height: 1.5; white-space: pre; margin-top: 8px;"
+      ><code>{{ starter_code }}</code></pre>
+    </div>
+
+    <!-- Admin controls -->
     <div style="position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end;">
       <button
-        v-if="isAdmin"
+        v-if="isAdmin && !isLive"
         @click="makeLive"
         style="background: #3b82f6; color: white; font-size: 0.75rem; font-weight: 600; padding: 2px 10px; border-radius: 4px; border: none; cursor: pointer;"
       >
-        Poll
+        Start
       </button>
       <span
         v-if="pollStatus"
@@ -129,5 +162,6 @@ async function makeLive() {
         {{ pollStatus.message }}
       </span>
     </div>
+
   </div>
 </template>
