@@ -1,0 +1,37 @@
+name: Serve dash
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  serve:
+    runs-on: self-hosted
+    environment: production
+    env:
+      PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: ./apps/dash
+        run: npm ci
+
+      - name: Ensure data directory exists
+        run: mkdir -p "$HOME/Documents/dash-data"
+
+      - name: Start server
+        working-directory: ./apps/dash
+        run: |
+          pm2 delete dash 2>/dev/null || true
+          pm2 start "node server/main.mjs" --name dash
+          pm2 save
+        env:
+          APP_URL: https://dash.visheshk.org
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PORT: 3008

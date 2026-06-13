@@ -27,3 +27,8 @@ jobs:
     needs: [code]
     uses: ./.github/workflows/serve-poll.yml
     secrets: inherit
+
+  dash:
+    needs: [auth]
+    uses: ./.github/workflows/serve-dash.yml
+    secrets: inherit

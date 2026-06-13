@@ -16,6 +16,10 @@ function rotate(logPath, maxRotations) {
 }
 
 
+export async function readLogs(logPath, maxRotations = 5) {
+  return readEntries(logPath, maxRotations);
+}
+
 async function readEntries(logPath, maxRotations) {
   const files = [];
   for (let i = maxRotations; i >= 1; i--) files.push(`${logPath}.${i}`);
