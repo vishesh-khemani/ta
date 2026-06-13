@@ -73,7 +73,7 @@ class QuestionController {
           set_by:          this._sub,
           set_by_username: this._username,
         });
-        this.view.showSuccess('Question is now live!');
+        location.href = '/poll/';
       } catch (err) {
         const msg = err.error === 'forbidden'
           ? 'Only admins can set the live question.'

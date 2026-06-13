@@ -116,7 +116,7 @@ router.addGlobal(makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_I
 router.addGlobal(accessLog.middleware);
 router.addGlobal((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -141,6 +141,7 @@ router.addRoute('GET', url => url === '/api/poll/session', pollSessionHandler.ha
 router.addRoute('POST', url => url === '/api/poll/session', pollSessionHandler.handlePost());
 router.addRoute('GET', url => url === '/api/poll/question', pollQuestionHandler.handleGet());
 router.addRoute('POST', url => url === '/api/poll/question', pollQuestionHandler.handlePost());
+router.addRoute('DELETE', url => url === '/api/poll/question', pollQuestionHandler.handleDelete());
 router.addRoute('GET', url => url === '/api/poll/submission', submissionHandler.handleGet());
 router.addRoute('POST', url => url === '/api/poll/submission', submissionHandler.handlePost());
 router.addRoute('GET', url => url === '/api/poll/stats', engagementHandler.handle());

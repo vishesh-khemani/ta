@@ -52,6 +52,9 @@ class LiveController {
     this.view.onRunCode(() => this._runCode());
     this.view.onChangeAnswer(() => this.view.resetSubmission());
 
+    const codeParam = new URLSearchParams(location.search).get('code');
+    if (codeParam) sessionStorage.setItem(SESSION_KEY, codeParam);
+
     this._poll();
   }
 

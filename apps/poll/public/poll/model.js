@@ -43,6 +43,11 @@ export class PollModel {
     return data;
   }
 
+  async clearQuestion() {
+    const res = await fetch('/api/poll/question', { method: 'DELETE' });
+    if (!res.ok) throw await res.json().catch(() => ({}));
+  }
+
   async fetchSubmissions() {
     const res = await fetch('/api/poll/submission');
     if (!res.ok) throw new Error('fetch_failed');

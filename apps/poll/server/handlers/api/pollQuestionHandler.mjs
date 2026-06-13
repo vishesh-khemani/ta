@@ -43,6 +43,20 @@ export class PollQuestionHandler {
     };
   }
 
+  handleDelete() {
+    return (req, res) => {
+      if (this._admins.size > 0) {
+        if (!req.user || !this._admins.has(req.user.github_username)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'forbidden' }));
+        }
+      }
+      this._set(null);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ liveQuestion: null }));
+    };
+  }
+
   handlePost() {
     return async (req, res) => {
       if (this._admins.size > 0) {

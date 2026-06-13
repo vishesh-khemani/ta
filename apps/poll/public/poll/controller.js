@@ -62,6 +62,16 @@ class PollController {
       }
     });
 
+    this.view.onClearQuestion(async () => {
+      try {
+        await this.model.clearQuestion();
+        this.view.showLiveQuestion(null);
+        this.view.hideSubmissions();
+      } catch (e) {
+        console.log('[poll] clearQuestion error', e);
+      }
+    });
+
     this.view.onEndSession(async () => {
       console.log('[poll] endSession clicked');
       try {

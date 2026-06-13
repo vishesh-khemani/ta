@@ -16,6 +16,14 @@ body {
   min-height: 48px;
 }
 
+.back-link {
+  font-size: 0.875rem;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.back-link:hover { text-decoration: underline; }
+
 .refresh-btn {
   margin-left: auto;
   background: none;

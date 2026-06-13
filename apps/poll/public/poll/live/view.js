@@ -3,6 +3,7 @@ import { renderUserBadge } from '/user.js';
 export class LiveView {
   constructor() {
     this._badge           = document.getElementById('user-badge');
+    this._adminLink       = document.getElementById('admin-link');
     this._noSessionEl     = document.getElementById('no-session-state');
     this._joinEl          = document.getElementById('join-state');
     this._joinInput       = document.getElementById('join-code-input');
@@ -83,6 +84,7 @@ export class LiveView {
   setUser(user) {
     renderUserBadge(this._badge, user);
     this._badge.classList.remove('hidden');
+    if (user.isAdmin) this._adminLink.classList.remove('hidden');
   }
 
   _hideAll() {

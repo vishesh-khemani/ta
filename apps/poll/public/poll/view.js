@@ -9,6 +9,11 @@ export class PollView {
     this._startSessionBtn      = document.getElementById('start-session-btn');
     this._endSessionBtn        = document.getElementById('end-session-btn');
     this._liveQuestionPanel    = document.getElementById('live-question-panel');
+    this._liveQuestionActions  = document.getElementById('live-question-actions');
+    this._setQuestionLink      = document.getElementById('set-question-link');
+    this._livePollLink         = document.getElementById('live-poll-link');
+    this._replaceQuestionLink  = document.getElementById('replace-question-link');
+    this._clearQuestionBtn     = document.getElementById('clear-question-btn');
     this._noLiveQuestion       = document.getElementById('no-live-question');
     this._liveQuestionContent  = document.getElementById('live-question-content');
     this._liveQuestionText     = document.getElementById('live-question-text');
@@ -43,20 +48,31 @@ export class PollView {
 
   showActiveSession(code) {
     this._sessionCode.textContent = code;
+    this._livePollLink.href = `/poll/live/?code=${encodeURIComponent(code)}`;
     this._activeSessionState.classList.remove('hidden');
     this._noSessionState.classList.add('hidden');
   }
 
-  onStartSession(fn) { this._startSessionBtn.addEventListener('click', fn); }
-  onEndSession(fn)   { this._endSessionBtn.addEventListener('click', fn); }
+  onStartSession(fn)    { this._startSessionBtn.addEventListener('click', fn); }
+  onEndSession(fn)      { this._endSessionBtn.addEventListener('click', fn); }
+  onClearQuestion(fn)   { this._clearQuestionBtn.addEventListener('click', fn); }
 
   showLiveQuestion(liveQuestion) {
     this._liveQuestionPanel.classList.remove('hidden');
+    this._liveQuestionActions.classList.remove('hidden');
     if (!liveQuestion) {
       this._noLiveQuestion.classList.remove('hidden');
       this._liveQuestionContent.classList.add('hidden');
+      this._setQuestionLink.classList.remove('hidden');
+      this._livePollLink.classList.add('hidden');
+      this._replaceQuestionLink.classList.add('hidden');
+      this._clearQuestionBtn.classList.add('hidden');
       return;
     }
+    this._setQuestionLink.classList.add('hidden');
+    this._livePollLink.classList.remove('hidden');
+    this._replaceQuestionLink.classList.remove('hidden');
+    this._clearQuestionBtn.classList.remove('hidden');
     const q = liveQuestion.question;
     this._noLiveQuestion.classList.add('hidden');
     this._liveQuestionText.textContent = q.question_text;
@@ -76,6 +92,11 @@ export class PollView {
 
   clearLiveQuestion() {
     this._liveQuestionPanel.classList.add('hidden');
+    this._liveQuestionActions.classList.add('hidden');
+    this._setQuestionLink.classList.add('hidden');
+    this._livePollLink.classList.add('hidden');
+    this._replaceQuestionLink.classList.add('hidden');
+    this._clearQuestionBtn.classList.add('hidden');
     this._liveQuestionContent.classList.add('hidden');
     this._liveQuestionChoices.classList.add('hidden');
   }

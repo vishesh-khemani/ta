@@ -127,7 +127,7 @@ test('admin can set a multiple-choice question', async ({ page, request, context
   await page.locator('#choices-list input[type="text"]').nth(1).fill('4');
 
   await page.locator('[type="submit"]').click();
-  await expect(page.locator('#status')).toContainText('Question is now live!');
+  await expect(page).toHaveURL('/poll/');
 });
 
 test('admin can set an open-ended question', async ({ page, request, context }) => {
@@ -141,7 +141,7 @@ test('admin can set an open-ended question', async ({ page, request, context }) 
   await page.locator('#question-text').fill('Explain recursion.');
 
   await page.locator('[type="submit"]').click();
-  await expect(page.locator('#status')).toContainText('Question is now live!');
+  await expect(page).toHaveURL('/poll/');
 });
 
 // --- student sees the live question ---
