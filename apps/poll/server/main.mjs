@@ -112,7 +112,7 @@ const fileHandler = new FileHandler({
 
 const router = new Router();
 const cookieName = `${APP_NAME}_token`;
-router.addGlobal(makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL, appUrl: APP_URL, jwtSecret: JWT_SECRET, cookieName, publicPathPrefixes: ['/show/', '/common.css', '/user.js'] }));
+router.addGlobal(makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL, appUrl: APP_URL, jwtSecret: JWT_SECRET, cookieName, publicPathPrefixes: ['/common.css', '/user.js'] }));
 router.addGlobal(accessLog.middleware);
 router.addGlobal((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
