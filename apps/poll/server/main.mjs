@@ -114,10 +114,15 @@ const router = new Router();
 const cookieName = `${APP_NAME}_token`;
 router.addGlobal(makeAuthMiddleware({ authUrl: AUTH_URL, authInternalUrl: AUTH_INTERNAL_URL ?? AUTH_URL, appUrl: APP_URL, jwtSecret: JWT_SECRET, cookieName, publicPathPrefixes: ['/common.css', '/user.js'] }));
 router.addGlobal(accessLog.middleware);
+const SLIDES_ORIGIN = 'https://vishesh-khemani.github.io';
+
 router.addGlobal((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const pathname = req.url.split('?')[0];
+  const acao = pathname === '/api/poll/question' ? SLIDES_ORIGIN : '*';
+  res.setHeader('Access-Control-Allow-Origin', acao);
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Content-Security-Policy', `frame-ancestors ${SLIDES_ORIGIN}`);
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     res.end();
