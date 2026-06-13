@@ -8,8 +8,10 @@ const props = defineProps({
   choices:      { type: [Array, String], default: () => [] },
   language:     { type: String, default: '' },
   starter_code: { type: String, default: '' },
-  server:       { type: String, default: () => import.meta.env.VITE_POLL_SERVER ?? 'http://localhost:3004' },
+  server:       { type: String, default: () => import.meta.env?.DEV ? '/poll-api' : (import.meta.env?.VITE_POLL_SERVER ?? 'http://localhost:3004') },
 })
+
+const pollDirectUrl = import.meta.env?.VITE_POLL_SERVER ?? 'http://localhost:3004'
 
 const normalizedChoices = computed(() =>
   Array.isArray(props.choices)
@@ -62,13 +64,6 @@ async function isQuestionLive() {
   }
 }
 
-const adminDashboardSrc = computed(() => {
-  const token = sessionStorage.getItem('slides_token')
-  const url = new URL(`${props.server}/poll/`)
-  if (token) url.searchParams.set('token', token)
-  return url.toString()
-})
-
 const pollStatus = ref(null)
 let pollStatusTimer = null
 
@@ -94,7 +89,12 @@ async function makeLive() {
       method: 'POST', headers, body: JSON.stringify(question),
     })
     if (res.ok) {
-      if (await isQuestionLive()) isLive.value = true
+      if (await isQuestionLive()) {
+        isLive.value = true
+        const url = new URL(`${pollDirectUrl}/poll/`)
+        if (token) url.searchParams.set('token', token)
+        window.open(url.toString(), '_blank', 'noopener')
+      }
     } else {
       const data = await res.json().catch(() => ({}))
       pollStatus.value = { success: false, message: data.error === 'forbidden' ? 'Not authorized' : 'Failed to go live' }
@@ -110,16 +110,8 @@ async function makeLive() {
 <template>
   <div style="position: relative; width: 100%; height: 85%;">
 
-    <!-- Admin: show dashboard iframe after making poll live -->
-    <iframe
-      v-if="isAdmin && isLive"
-      :src="adminDashboardSrc"
-      style="width: 100%; height: 100%; border: none; pointer-events: auto;"
-    />
-
-    <!-- Question display for all users (and admin before going live) -->
+    <!-- Question display for all users -->
     <div
-      v-else
       style="width: 100%; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 24px 32px; font-family: inherit;"
     >
       <div style="font-size: 1.25rem; line-height: 1.5; margin-bottom: 20px; white-space: pre-wrap;">{{ question }}</div>
