@@ -86,6 +86,7 @@ const authHandler = new AuthHandler({
 const router = new Router();
 router.addGlobal(accessLog.middleware);
 router.addRoute('GET|POST',       url => url.startsWith('/auth/'),     authHandler.handle());
+router.addRoute('GET',            url => url === '/api/me',            authHandler.handle());
 router.addRoute('GET|POST|PATCH', url => url.startsWith('/api/auth/'), authHandler.handle());
 router.addRoute('GET',            url => url === '/logs/access',       accessLog.handler);
 router.addRoute('GET',            () => true,                          fileHandler.handle());

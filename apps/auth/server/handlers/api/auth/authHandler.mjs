@@ -32,6 +32,7 @@ export class AuthHandler {
     this.router = new Router();
     this.router.addRoute('GET',  url => url.startsWith('/auth/login'),    (req, res) => this._login(req, res));
     this.router.addRoute('GET',  url => url.startsWith('/auth/callback'), (req, res) => this._callback(req, res));
+    this.router.addRoute('GET',  url => url === '/api/me',               (req, res) => this._me(req, res));
     this.router.addRoute('GET',  url => url === '/api/auth/session',      (req, res) => this._session(req, res));
     this.router.addRoute('POST', url => url === '/api/auth/logout',       (req, res) => this._logout(req, res));
   }
@@ -96,6 +97,20 @@ export class AuthHandler {
       res.writeHead(500, { 'Content-Type': 'text/plain' });
       res.end('Authentication error');
     }
+  }
+
+  // GET /api/me
+  _me(req, res) {
+    const sessionId = parseSessionCookie(req);
+    if (!sessionId) return this.resCreator(401, { error: 'No session' }, res);
+
+    const github_username = this.sessionState.getUserSession(sessionId);
+    if (!github_username) return this.resCreator(401, { error: 'Invalid or expired session' }, res);
+
+    const user = this.usersState.getUser(github_username);
+    if (!user) return this.resCreator(401, { error: 'User not found' }, res);
+
+    this.resCreator(200, { ...user, isAdmin: this.adminUsernames.has(github_username) }, res);
   }
 
   // GET /api/auth/session
