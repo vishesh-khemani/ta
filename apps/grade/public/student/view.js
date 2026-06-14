@@ -240,14 +240,26 @@ export class StudentView {
     this._onFilePointsSave = onFilePointsSave;
     this._content.innerHTML = `
       <div class="repo-explorer">
-        <div class="file-tree-panel" id="file-tree-panel">
-          <ul class="file-tree">${renderTree(tree, filePoints)}</ul>
+        <div class="left-panel">
+          <button class="left-panel-toggle" title="Collapse panel">&#9664;</button>
+          <div class="left-panel-inner">
+            <div id="scores-summary"></div>
+            <div class="file-tree-panel" id="file-tree-panel">
+              <ul class="file-tree">${renderTree(tree, filePoints)}</ul>
+            </div>
+          </div>
         </div>
         <div class="file-sections-list" id="file-sections-list">
           <div class="no-file-msg">Select a file to view its contents</div>
         </div>
       </div>
     `;
+    this._content.querySelector('.left-panel-toggle').addEventListener('click', e => {
+      const panel = e.currentTarget.closest('.left-panel');
+      const collapsed = panel.classList.toggle('collapsed');
+      e.currentTarget.innerHTML = collapsed ? '&#9654;' : '&#9664;';
+      e.currentTarget.title = collapsed ? 'Expand panel' : 'Collapse panel';
+    });
     const treePanel = document.getElementById('file-tree-panel');
     treePanel.addEventListener('toggle', e => {
       if (!e.target.open) return;

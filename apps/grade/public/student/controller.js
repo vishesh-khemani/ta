@@ -73,13 +73,13 @@ class StudentController {
         this._view.setClonedAt(result.cloned_at ?? null, () => this._clone(courseId, assignmentId, repo, true));
         this._view.setLastFeedbackPush(feedbackPush);
         this._view.onPostFeedbackClick(() => this._pushFeedback(courseId, assignmentId, repo));
-        this._view.renderScoresSummary(filePointsMap, scores, repo, this._onFileClick, commentCounts);
         this._view.renderRepoExplorer(result.tree, filePointsMap,
           (filePath) => { this._loadFile(courseId, assignmentId, repo, filePath); },
           async (filePath, totalPoints) => {
             try { await this._model.setFilePoints(courseId, assignmentId, filePath, totalPoints); } catch (err) { console.error('Failed to save file points:', err.message); }
           },
         );
+        this._view.renderScoresSummary(filePointsMap, scores, repo, this._onFileClick, commentCounts);
         const testResult = await this._model.getTestResult(courseId, assignmentId, repo).catch(() => null);
         this._view.renderTestResults(testResult, () => this._runTests(courseId, assignmentId, repo));
       }
