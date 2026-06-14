@@ -63,9 +63,9 @@ export class AssignmentModel {
 
   async getScores(courseId, assignmentId) {
     const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/scores`);
-    if (!res.ok) return [];
-    const { scores = [] } = await res.json();
-    return scores;
+    if (!res.ok) return { scores: [], commentCounts: [] };
+    const { scores = [], commentCounts = [] } = await res.json();
+    return { scores, commentCounts };
   }
 
   async runTests(courseId, assignmentId) {

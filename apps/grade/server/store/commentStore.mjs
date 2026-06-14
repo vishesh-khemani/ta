@@ -189,8 +189,21 @@ export function makeCommentStore(dbPath) {
     GROUP BY sc.repo, gc.file_path
   `);
 
+  const stmtCommentFileCounts = db.prepare(`
+    SELECT sc.repo, gc.file_path, COUNT(*) as count
+    FROM student_comments sc
+    JOIN grading_comments gc ON gc.id = sc.comment_id
+    WHERE gc.course_id = ? AND gc.assignment_id = ?
+      AND gc.file_path IN (SELECT file_path FROM file_points WHERE course_id = ? AND assignment_id = ?)
+    GROUP BY sc.repo, gc.file_path
+  `);
+
   function getScores(courseId, assignmentId) {
     return stmtGetScores.all(courseId, assignmentId, courseId, assignmentId);
+  }
+
+  function getCommentFileCounts(courseId, assignmentId) {
+    return stmtCommentFileCounts.all(courseId, assignmentId, courseId, assignmentId);
   }
 
   function deleteByAssignment(courseId, assignmentId) {
@@ -262,5 +275,5 @@ export function makeCommentStore(dbPath) {
     stmtSetCanvasAssignmentId.run(courseId, assignmentId, canvasAssignmentId);
   }
 
-  return { listComments, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
+  return { listComments, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
 }

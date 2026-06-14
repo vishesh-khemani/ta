@@ -25,6 +25,7 @@ export class AssignmentView {
     this._repoPrefix = '';
     this._filePoints = [];
     this._scoresMap = new Map();
+    this._commentedFiles = new Map();
     this._courseId = null;
     this._assignmentId = null;
     this._displayedRows = [];
@@ -289,7 +290,7 @@ export class AssignmentView {
     if (btn) { btn.disabled = true; btn.textContent = 'Cloning...'; }
   }
 
-  renderStudentTable(people, repos, testResults = [], filePoints = [], scores = [], { courseId, assignmentId } = {}, feedbackPushes = []) {
+  renderStudentTable(people, repos, testResults = [], filePoints = [], scores = [], { courseId, assignmentId } = {}, feedbackPushes = [], commentCounts = []) {
     const cloneMap = new Map(repos.map(r => [r.repo, r.cloned_at]));
     const testMap = new Map(testResults.map(r => [r.repo, r]));
     const feedbackMap = new Map(feedbackPushes.map(p => [p.repo, p]));
@@ -300,6 +301,11 @@ export class AssignmentView {
     for (const { repo, file_path, delta } of scores) {
       if (!this._scoresMap.has(repo)) this._scoresMap.set(repo, new Map());
       this._scoresMap.get(repo).set(file_path, delta);
+    }
+    this._commentedFiles = new Map();
+    for (const { repo, file_path } of commentCounts) {
+      if (!this._commentedFiles.has(repo)) this._commentedFiles.set(repo, new Set());
+      this._commentedFiles.get(repo).add(file_path);
     }
     this._rows = people.map(p => {
       const repo = (this._repoPrefix && p.github_user)
@@ -724,11 +730,13 @@ export class AssignmentView {
         }
         return r.feedbackAt ? formatTimestamp(r.feedbackAt) : '<span class="ts-none">-</span>';
       })();
-      const fileScoreCells = this._filePoints.map(({ total_points }, i) => {
+      const fileScoreCells = this._filePoints.map(({ file_path, total_points }, i) => {
         const score = r[`fileScore_${i}`];
-        if (score == null) return '<td class="col-file-pts"><span class="ts-none">-</span></td>';
+        const hasComments = r.repo && this._commentedFiles.get(r.repo)?.has(file_path);
+        const dot = hasComments ? `<span class="has-comments-dot" title="Has comments">&#9679;</span>` : '';
+        if (score == null) return `<td class="col-file-pts">${dot || '<span class="ts-none">-</span>'}</td>`;
         const cls = score < total_points ? 'file-score-neg' : score > total_points ? 'file-score-pos' : '';
-        return `<td class="col-file-pts${cls ? ` ${cls}` : ''}">${score}</td>`;
+        return `<td class="col-file-pts${cls ? ` ${cls}` : ''}">${score}${dot}</td>`;
       }).join('');
       const totalScoreCell = (() => {
         if (this._filePoints.length === 0) return '';

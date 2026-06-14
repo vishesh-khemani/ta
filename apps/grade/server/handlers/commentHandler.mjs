@@ -144,8 +144,9 @@ export class CommentHandler {
       if (!m) { res.writeHead(400); res.end(); return; }
       const [, courseId, assignmentId] = m;
       const scores = this._commentStore.getScores(courseId, assignmentId);
+      const commentCounts = this._commentStore.getCommentFileCounts(courseId, assignmentId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ scores }));
+      res.end(JSON.stringify({ scores, commentCounts }));
     };
   }
 
