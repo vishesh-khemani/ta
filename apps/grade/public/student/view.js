@@ -90,11 +90,21 @@ export class StudentView {
   }
 
   setClonedAt(clonedAt, onReclone) {
-    const el = document.getElementById('cloned-at');
-    if (!el) return;
-    if (!clonedAt) { el.innerHTML = ''; return; }
-    el.innerHTML = `<span class="cloned-at-ts">Cloned ${escapeHtml(formatTimestamp(clonedAt))}</span> <button id="reclone-btn" class="reclone-btn">Reclone</button> <button id="post-feedback-btn" class="post-feedback-btn">Post Feedback</button> <span id="last-feedback-ts" class="last-feedback-ts"></span>`;
-    document.getElementById('reclone-btn').addEventListener('click', onReclone);
+    const controls = document.getElementById('action-controls');
+    if (!clonedAt) {
+      if (controls) controls.hidden = true;
+      return;
+    }
+    if (controls) controls.hidden = false;
+    const cloneContent = document.getElementById('clone-row-content');
+    if (cloneContent) {
+      cloneContent.innerHTML = `<button id="reclone-btn" class="action-btn reclone-btn">Reclone</button><span class="cloned-at-ts">Cloned ${escapeHtml(formatTimestamp(clonedAt))}</span>`;
+      document.getElementById('reclone-btn').addEventListener('click', onReclone);
+    }
+    const feedbackContent = document.getElementById('feedback-row-content');
+    if (feedbackContent) {
+      feedbackContent.innerHTML = `<button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button><span id="last-feedback-ts" class="last-feedback-ts"></span><span id="feedback-status" class="feedback-status"></span>`;
+    }
   }
 
   setLastFeedbackPush(push, hasUnposted) {
@@ -156,22 +166,23 @@ export class StudentView {
   }
 
   renderTestResults(result, onRunTests) {
+    const testsContent = document.getElementById('tests-row-content');
+    if (testsContent) {
+      const summary = result
+        ? `<span class="${testSummaryClass(result)}">${testSummaryText(result)}</span><span class="test-ran-at">${escapeHtml(formatTimestamp(result.ran_at))}</span>`
+        : `<span class="test-none">No test results.</span>`;
+      testsContent.innerHTML = `<button id="run-tests-btn" class="action-btn run-tests-btn">Run Tests</button>${summary}`;
+      document.getElementById('run-tests-btn').addEventListener('click', onRunTests);
+    }
     const el = document.getElementById('test-results');
     if (!el) return;
-    const header = result
-      ? `<span class="${testSummaryClass(result)}">${testSummaryText(result)}</span>
-         <span class="test-ran-at">${escapeHtml(formatTimestamp(result.ran_at))}</span>`
-      : `<span class="test-none">No test results.</span>`;
-    let bodyHtml = '';
     if (result?.run_error) {
-      bodyHtml = `<pre class="test-run-error-msg">${escapeHtml(result.run_error)}</pre>`;
+      el.innerHTML = `<pre class="test-run-error-msg">${escapeHtml(result.run_error)}</pre>`;
     } else if ((result?.packages ?? []).length > 0) {
-      bodyHtml = `<div class="test-hierarchy">${renderTestHierarchy(result.packages)}</div>`;
+      el.innerHTML = `<div class="test-hierarchy">${renderTestHierarchy(result.packages)}</div>`;
+    } else {
+      el.innerHTML = '';
     }
-    el.innerHTML = `<div class="test-results-header">${header}
-      <button id="run-tests-btn" class="reclone-btn">Run Tests</button>
-    </div>${bodyHtml}`;
-    document.getElementById('run-tests-btn').addEventListener('click', onRunTests);
   }
 
   renderTestRunning() {
@@ -182,11 +193,11 @@ export class StudentView {
   renderTestRunError(msg) {
     const btn = document.getElementById('run-tests-btn');
     if (btn) { btn.disabled = false; btn.textContent = 'Run Tests'; }
-    const el = document.getElementById('test-results');
-    if (el) {
-      const errEl = el.querySelector('.test-run-error') ?? Object.assign(document.createElement('p'), { className: 'test-run-error error-msg' });
+    const testsContent = document.getElementById('tests-row-content');
+    if (testsContent) {
+      const errEl = testsContent.querySelector('.test-run-error') ?? Object.assign(document.createElement('span'), { className: 'test-run-error error-msg' });
       errEl.textContent = msg;
-      if (!errEl.parentNode) el.appendChild(errEl);
+      if (!errEl.parentNode) testsContent.appendChild(errEl);
     }
   }
 

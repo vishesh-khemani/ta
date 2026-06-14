@@ -35,19 +35,20 @@
     .all-comments-unposted { flex-shrink: 0; font-size: 0.68rem; color: #d97706; font-weight: 600; }
     .repo-gh-link { color: #1a56db; text-decoration: underline; }
     .repo-gh-link:hover { color: #1648c2; }
-    .cloned-at { font-size: 0.8rem; color: #9ca3af; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
-    .feedback-status { font-size: 0.8rem; margin-bottom: 12px; min-height: 1.2em; }
+    .action-controls { margin-bottom: 20px; }
+    .action-row { display: flex; align-items: center; gap: 14px; padding: 8px 0; }
+    .action-row--sep { border-top: 1px solid #e5e7eb; }
+    .action-label { color: #555; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; width: 60px; flex-shrink: 0; }
+    .action-row-content { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .action-btn { padding: 8px 18px; font-size: 0.9rem; font-weight: 500; background: #fff; color: #374151; border: 1px solid #d1d5db; border-radius: 5px; cursor: pointer; }
+    .action-btn:hover:not(:disabled) { background: #f3f4f6; }
+    .action-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .cloned-at-ts { font-size: 0.8rem; color: #9ca3af; }
+    .last-feedback-ts { font-size: 0.8rem; color: #9ca3af; }
+    .feedback-status { font-size: 0.8rem; color: #6b7280; }
     .feedback-result-msg { color: #15803d; }
-    .post-feedback-btn { font-size: 0.75rem; padding: 2px 8px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #374151; cursor: pointer; }
-    .post-feedback-btn:hover:not(:disabled) { background: #f3f4f6; }
-    .post-feedback-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .last-feedback-ts { font-size: 0.75rem; color: #9ca3af; }
     .feedback-unposted { color: #d97706; font-weight: 600; }
-    .reclone-btn { font-size: 0.75rem; padding: 2px 8px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #374151; cursor: pointer; }
-    .reclone-btn:hover:not(:disabled) { background: #f3f4f6; }
-    .reclone-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .test-results { margin-bottom: 20px; }
-    .test-results-header { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
     .test-summary { font-weight: 500; }
     .test-summary-passed { color: #15803d; }
     .test-summary-failed { color: #c00; }
@@ -173,8 +174,20 @@
   </div>
   <h1 id="page-title">Student</h1>
   <div id="repo-subtitle" class="repo-subtitle"></div>
-  <div id="cloned-at" class="cloned-at"></div>
-  <div id="feedback-status" class="feedback-status"></div>
+  <div id="action-controls" class="action-controls" hidden>
+    <div class="action-row" id="clone-row">
+      <span class="action-label">Clone</span>
+      <div class="action-row-content" id="clone-row-content"></div>
+    </div>
+    <div class="action-row action-row--sep" id="tests-row">
+      <span class="action-label">Tests</span>
+      <div class="action-row-content" id="tests-row-content"></div>
+    </div>
+    <div class="action-row action-row--sep" id="feedback-row">
+      <span class="action-label">Feedback</span>
+      <div class="action-row-content" id="feedback-row-content"></div>
+    </div>
+  </div>
   <div id="test-results" class="test-results"></div>
   <div id="all-comments" class="all-comments"></div>
   <div id="content"></div>

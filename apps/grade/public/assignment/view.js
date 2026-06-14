@@ -74,21 +74,32 @@ export class AssignmentView {
         <div class="meta-row"><span class="meta-label">Template</span>${templateHtml}</div>
         <div class="meta-row"><span class="meta-label">Repo prefix</span><code>${escapeHtml(assignment.repo_prefix ?? '-')}</code></div>
       </div>
-      <div class="clone-controls">
-        <button id="clone-btn" class="clone-btn">Clone Repos</button>
-        <label class="force-label"><input type="checkbox" id="force-checkbox"> Re-clone existing repos</label>
-        <span id="cloned-count" class="cloned-count"></span>
-        <button id="run-tests-btn" class="run-tests-btn">Run Tests</button>
-        <span id="test-run-status" class="test-run-status"></span>
+      <div class="action-controls">
+        <div class="action-row">
+          <span class="action-label">Clone</span>
+          <button id="clone-btn" class="action-btn clone-btn">Clone Repos</button>
+          <label class="force-label"><input type="checkbox" id="force-checkbox"> Re-clone existing repos</label>
+        </div>
+        <div id="clone-result"></div>
+        <div class="action-row action-row--sep">
+          <span class="action-label">Tests</span>
+          <button id="run-tests-btn" class="action-btn run-tests-btn">Run Tests</button>
+          <span id="test-run-status" class="test-run-status"></span>
+        </div>
+        <div class="action-row action-row--sep">
+          <span class="action-label">Feedback</span>
+          <button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button>
+          <span id="feedback-status" class="feedback-status"></span>
+        </div>
+        <div id="feedback-result"></div>
+        <div class="action-row action-row--sep">
+          <span class="action-label">Scores</span>
+          <label class="canvas-assignment-label">Canvas Assignment ID <input type="text" id="canvas-assignment-id-input" class="canvas-assignment-input" placeholder="e.g. 12345"></label>
+          <button id="post-scores-btn" class="action-btn post-scores-btn">Post Scores</button>
+          <span id="post-scores-status" class="post-scores-status"></span>
+        </div>
+        <div id="post-scores-result"></div>
       </div>
-      <div id="clone-result"></div>
-      <div class="canvas-controls">
-        <label class="canvas-assignment-label">Canvas Assignment ID <input type="text" id="canvas-assignment-id-input" class="canvas-assignment-input" placeholder="e.g. 12345"></label>
-        <button id="post-scores-btn" class="post-scores-btn">Post Scores</button>
-        <span id="post-scores-status" class="post-scores-status"></span>
-      </div>
-      <div id="post-scores-result"></div>
-      <div id="feedback-result"></div>
       <div class="student-table-wrap">
         <div class="table-toolbar">
           <input type="search" id="student-filter" class="student-filter" placeholder="Filter by name or GitHub..." />
@@ -106,7 +117,6 @@ export class AssignmentView {
           <button id="sel-only-btn" class="sel-btn">Show only</button>
           <button id="sel-hide-btn" class="sel-btn">Hide selected</button>
           <button id="sel-clear-btn" class="sel-btn">Clear</button>
-          <button id="sel-post-feedback-btn" class="sel-btn sel-btn-action">Post Feedback</button>
         </div>
         <table class="student-table">
           <thead>
@@ -140,7 +150,7 @@ export class AssignmentView {
   }
 
   onPostFeedbackClick(handler) {
-    const btn = document.getElementById('sel-post-feedback-btn');
+    const btn = document.getElementById('post-feedback-btn');
     if (btn) btn.addEventListener('click', () => {
       const repos = this._selectedRepos.size > 0
         ? [...this._selectedRepos]
@@ -201,14 +211,14 @@ export class AssignmentView {
   }
 
   renderPostingFeedback() {
-    const btn = document.getElementById('sel-post-feedback-btn');
+    const btn = document.getElementById('post-feedback-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
     const el = document.getElementById('feedback-result');
     if (el) el.innerHTML = '';
   }
 
   renderFeedbackResult(results) {
-    const btn = document.getElementById('sel-post-feedback-btn');
+    const btn = document.getElementById('post-feedback-btn');
     if (btn) { btn.disabled = false; btn.textContent = 'Post Feedback'; }
     const pushed = results.filter(r => r.status === 'pushed').length;
     const skipped = results.filter(r => r.status === 'skipped').length;
@@ -228,7 +238,7 @@ export class AssignmentView {
   }
 
   renderFeedbackError(msg) {
-    const btn = document.getElementById('sel-post-feedback-btn');
+    const btn = document.getElementById('post-feedback-btn');
     if (btn) { btn.disabled = false; btn.textContent = 'Post Feedback'; }
     const el = document.getElementById('feedback-result');
     if (el) el.innerHTML = `<span class="error-msg">${escapeHtml(msg)}</span>`;
@@ -343,7 +353,6 @@ export class AssignmentView {
     this._refreshSecondaryFilters();
     this._refreshTableBody();
     this._updateSortHeaders();
-    this._updateClonedCount();
   }
 
   renderCloneResult(result) {
@@ -386,7 +395,6 @@ export class AssignmentView {
       }
     }
     this._refreshTableBody();
-    this._updateClonedCount();
   }
 
   renderCloneError(msg) {
@@ -394,13 +402,6 @@ export class AssignmentView {
     if (btn) { btn.disabled = false; btn.textContent = 'Clone Repos'; }
     const el = document.getElementById('clone-result');
     if (el) el.innerHTML = `<p class="error-msg">${escapeHtml(msg)}</p>`;
-  }
-
-  _updateClonedCount() {
-    const cloned = this._rows.filter(r => r.clonedAt).length;
-    const total = this._rows.filter(r => r.repo).length;
-    const el = document.getElementById('cloned-count');
-    if (el) el.textContent = total === 0 ? '' : `${cloned} / ${total} cloned`;
   }
 
   _stripPrefix(repo) {

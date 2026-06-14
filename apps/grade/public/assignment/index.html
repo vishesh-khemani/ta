@@ -21,13 +21,16 @@
     .status-solution { background: #f3e8ff; color: #6b21a8; }
     code { background: #f3f4f6; padding: 2px 6px; border-radius: 3px; font-size: 0.85rem; font-family: ui-monospace, monospace; }
     a { color: #1a56db; }
-    .clone-controls { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+    .action-controls { margin-top: 8px; }
+    .action-row { display: flex; align-items: center; gap: 14px; padding: 8px 0; }
+    .action-row--sep { border-top: 1px solid #e5e7eb; }
+    .action-label { color: #555; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; width: 60px; flex-shrink: 0; }
     .force-label { font-size: 0.85rem; color: #444; cursor: pointer; user-select: none; }
-    .cloned-count { font-size: 0.8rem; color: #888; }
-    .clone-btn { padding: 8px 18px; font-size: 0.9rem; font-weight: 500; background: #1a56db; color: #fff; border: none; border-radius: 5px; cursor: pointer; }
-    .clone-btn:hover:not(:disabled) { background: #1648c2; }
-    .clone-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-    .clone-summary { margin: 20px 0 8px; font-size: 0.9rem; font-weight: 500; }
+    .action-btn { padding: 8px 18px; font-size: 0.9rem; font-weight: 500; background: #fff; color: #374151; border: 1px solid #d1d5db; border-radius: 5px; cursor: pointer; }
+    .action-btn:hover:not(:disabled) { background: #f3f4f6; }
+    .action-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    #clone-result { margin-left: 74px; }
+    .clone-summary { margin: 4px 0; font-size: 0.9rem; font-weight: 500; }
     .clone-list { margin: 0; padding: 0; list-style: none; font-size: 0.85rem; font-family: ui-monospace, monospace; }
     .clone-item { padding: 2px 0; }
     .clone-cloned { color: #15803d; }
@@ -45,10 +48,8 @@
     .sel-btn:hover { background: #f3f4f6; }
     .sel-btn-active { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
     .sel-btn-active:hover { background: #bfdbfe; }
-    .sel-btn-action { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
-    .sel-btn-action:hover:not(:disabled) { background: #dbeafe; }
-    .sel-btn-action:disabled { opacity: 0.5; cursor: not-allowed; }
-    #feedback-result { font-size: 0.85rem; margin-bottom: 8px; }
+    .feedback-status { font-size: 0.8rem; color: #6b7280; }
+    #feedback-result { font-size: 0.85rem; margin-left: 74px; }
     .feedback-unposted { color: #d97706; font-weight: 600; }
     .feedback-result-msg { color: #15803d; }
     .feedback-errors { margin: 4px 0 0 0; padding: 0 0 0 18px; list-style: disc; }
@@ -71,7 +72,14 @@
     .col-github { font-size: 0.8rem; }
     .col-accepted { color: #15803d; font-size: 0.85rem; }
     .accepted-check { font-size: 0.9rem; }
-    .run-tests-btn { padding: 8px 18px; font-size: 0.9rem; font-weight: 500; background: #fff; color: #374151; border: 1px solid #d1d5db; border-radius: 5px; cursor: pointer; margin-left: 8px; }
+    .canvas-assignment-label { font-size: 0.85rem; color: #444; display: flex; align-items: center; gap: 8px; }
+    .canvas-assignment-input { padding: 6px 10px; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 5px; width: 120px; outline-offset: 2px; }
+    .canvas-assignment-input:focus { border-color: #1a56db; outline: 2px solid #bfdbfe; }
+    .post-scores-status { font-size: 0.8rem; color: #6b7280; }
+    #post-scores-result { font-size: 0.85rem; margin-left: 74px; }
+    .post-scores-msg { color: #15803d; }
+    .post-scores-errors { margin: 4px 0 0 0; padding: 0 0 0 18px; list-style: disc; }
+    .post-scores-errors li { color: #c00; font-size: 0.8rem; }
     .run-tests-btn:hover:not(:disabled) { background: #f3f4f6; }
     .run-tests-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .test-run-status { font-size: 0.8rem; color: #6b7280; }
