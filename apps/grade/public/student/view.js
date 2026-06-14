@@ -236,6 +236,59 @@ export class StudentView {
     }
   }
 
+  renderCommentsSection(onLoad) {
+    const el = document.getElementById('all-comments');
+    if (!el) return;
+    el.innerHTML = `<details class="all-comments-details">
+      <summary>Comments</summary>
+      <div class="all-comments-body"><span class="all-comments-empty">Loading...</span></div>
+    </details>`;
+    let loaded = false;
+    el.querySelector('details').addEventListener('toggle', async e => {
+      if (!e.target.open || loaded) return;
+      loaded = true;
+      const body = el.querySelector('.all-comments-body');
+      try {
+        const comments = await onLoad();
+        this._renderCommentsBody(body, comments);
+      } catch {
+        body.innerHTML = '<span class="all-comments-empty">Failed to load comments.</span>';
+      }
+    });
+  }
+
+  _renderCommentsBody(body, comments) {
+    if (comments.length === 0) {
+      body.innerHTML = '<span class="all-comments-empty">No comments.</span>';
+      return;
+    }
+    const byFile = new Map();
+    for (const c of comments) {
+      if (!byFile.has(c.file_path)) byFile.set(c.file_path, []);
+      byFile.get(c.file_path).push(c);
+    }
+    body.innerHTML = [...byFile.entries()].map(([filePath, rows]) => {
+      const rowsHtml = rows.map(c => {
+        const ptsHtml = c.points != null
+          ? `<span class="all-comments-pts ${c.points < 0 ? 'all-comments-pts-neg' : 'all-comments-pts-pos'}">${c.points > 0 ? '+' : ''}${c.points}</span>`
+          : '';
+        const postedHtml = c.posted
+          ? `<span class="all-comments-posted" title="Posted to GitHub">&#10003;</span>`
+          : `<span class="all-comments-unposted" title="Not yet posted">&#9679;</span>`;
+        return `<div class="all-comments-row">
+          <span class="all-comments-line">L${c.line_number}</span>
+          ${postedHtml}
+          <span class="all-comments-text">${escapeHtml(c.body)}</span>
+          ${ptsHtml}
+        </div>`;
+      }).join('');
+      return `<div class="all-comments-file">
+        <div class="all-comments-file-name">${escapeHtml(filePath)}</div>
+        ${rowsHtml}
+      </div>`;
+    }).join('');
+  }
+
   renderRepoExplorer(tree, filePoints, onFileClick, onFilePointsSave) {
     this._onFileClick = onFileClick;
     this._onFilePointsSave = onFilePointsSave;

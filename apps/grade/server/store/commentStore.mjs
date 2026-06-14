@@ -95,6 +95,18 @@ export function makeCommentStore(dbPath) {
     ORDER BY sc.line_number, sc.id
   `);
 
+  const stmtListForRepo = db.prepare(`
+    SELECT sc.id, sc.comment_id, sc.repo, sc.line_number, sc.created_at,
+           gc.body, gc.points, gc.updated_at, gc.file_path,
+           CASE WHEN fp.pushed_at IS NOT NULL AND sc.created_at <= fp.pushed_at THEN 1 ELSE 0 END AS posted
+    FROM student_comments sc
+    JOIN grading_comments gc ON gc.id = sc.comment_id
+    LEFT JOIN feedback_pushes fp
+      ON fp.course_id = gc.course_id AND fp.assignment_id = gc.assignment_id AND fp.repo = sc.repo
+    WHERE gc.course_id = ? AND gc.assignment_id = ? AND sc.repo = ?
+    ORDER BY gc.file_path, sc.line_number, sc.id
+  `);
+
   const stmtGetById = db.prepare(`
     SELECT sc.id, sc.comment_id, sc.repo, sc.line_number, sc.created_at,
            gc.body, gc.points, gc.updated_at, gc.file_path
@@ -122,6 +134,10 @@ export function makeCommentStore(dbPath) {
 
   function listComments(courseId, assignmentId, repo, filePath) {
     return stmtList.all(courseId, assignmentId, repo, filePath);
+  }
+
+  function listCommentsForRepo(courseId, assignmentId, repo) {
+    return stmtListForRepo.all(courseId, assignmentId, repo);
   }
 
   function addComment(courseId, assignmentId, repo, filePath, lineNumber, body, points) {
@@ -275,5 +291,5 @@ export function makeCommentStore(dbPath) {
     stmtSetCanvasAssignmentId.run(courseId, assignmentId, canvasAssignmentId);
   }
 
-  return { listComments, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
+  return { listComments, listCommentsForRepo, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
 }

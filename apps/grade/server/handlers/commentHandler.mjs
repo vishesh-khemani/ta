@@ -14,12 +14,14 @@ export class CommentHandler {
       if (!m) { res.writeHead(400); res.end(); return; }
       const [, courseId, assignmentId, repo] = m;
       const filePath = u.searchParams.get('filePath');
+      const decodedRepo = decodeURIComponent(repo);
       if (!filePath) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'filePath query param required' }));
+        const comments = this._commentStore.listCommentsForRepo(courseId, assignmentId, decodedRepo);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ comments }));
         return;
       }
-      const comments = this._commentStore.listComments(courseId, assignmentId, decodeURIComponent(repo), filePath);
+      const comments = this._commentStore.listComments(courseId, assignmentId, decodedRepo, filePath);
       const suggestions = this._commentStore.listSuggestions(courseId, assignmentId, filePath);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ comments, suggestions }));

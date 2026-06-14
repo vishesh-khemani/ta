@@ -16,6 +16,23 @@
     h1 { margin: 0 0 4px; font-family: ui-monospace, monospace; }
     .repo-subtitle { font-size: 0.8rem; color: #9ca3af; font-family: ui-monospace, monospace; margin-bottom: 6px; }
     .student-github-user { color: #6b7280; }
+    .all-comments { margin-bottom: 20px; }
+    .all-comments-details > summary { font-size: 0.85rem; font-weight: 600; color: #374151; cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+    .all-comments-details > summary::-webkit-details-marker { display: none; }
+    .all-comments-details > summary::before { content: '▶'; font-size: 0.6rem; color: #9ca3af; flex-shrink: 0; transition: transform 0.1s; }
+    .all-comments-details[open] > summary::before { transform: rotate(90deg); }
+    .all-comments-body { margin-top: 8px; }
+    .all-comments-file { margin-bottom: 10px; }
+    .all-comments-file-name { font-size: 0.78rem; font-family: ui-monospace, monospace; color: #6b7280; margin-bottom: 3px; font-weight: 600; }
+    .all-comments-row { display: flex; align-items: flex-start; gap: 8px; font-size: 0.78rem; padding: 3px 0 3px 12px; border-left: 2px solid #e5e7eb; margin-bottom: 2px; }
+    .all-comments-line { flex-shrink: 0; color: #9ca3af; font-family: ui-monospace, monospace; min-width: 3.5em; }
+    .all-comments-text { color: #374151; flex: 1; white-space: pre-wrap; word-break: break-word; }
+    .all-comments-pts { flex-shrink: 0; font-weight: 600; font-family: ui-monospace, monospace; }
+    .all-comments-pts-neg { color: #c00; }
+    .all-comments-pts-pos { color: #15803d; }
+    .all-comments-empty { font-size: 0.8rem; color: #9ca3af; padding: 4px 0; }
+    .all-comments-posted { flex-shrink: 0; font-size: 0.68rem; color: #15803d; font-weight: 600; }
+    .all-comments-unposted { flex-shrink: 0; font-size: 0.68rem; color: #d97706; font-weight: 600; }
     .repo-gh-link { color: #1a56db; text-decoration: underline; }
     .repo-gh-link:hover { color: #1648c2; }
     .cloned-at { font-size: 0.8rem; color: #9ca3af; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
@@ -159,6 +176,7 @@
   <div id="cloned-at" class="cloned-at"></div>
   <div id="feedback-status" class="feedback-status"></div>
   <div id="test-results" class="test-results"></div>
+  <div id="all-comments" class="all-comments"></div>
   <div id="content"></div>
   <script type="module" src="./controller.js"></script>
 </body>

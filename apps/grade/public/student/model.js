@@ -77,6 +77,17 @@ export class StudentModel {
     return res.json();
   }
 
+  async getAllComments(courseId, assignmentId, repo) {
+    const url = `/api/courses/${courseId}/assignments/${assignmentId}/repos/${encodeURIComponent(repo)}/comments`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(data.error ?? 'Failed to load comments'), { status: res.status });
+    }
+    const { comments = [] } = await res.json();
+    return comments;
+  }
+
   async getComments(courseId, assignmentId, repo, filePath) {
     const url = `/api/courses/${courseId}/assignments/${assignmentId}/repos/${encodeURIComponent(repo)}/comments?filePath=${encodeURIComponent(filePath)}`;
     const res = await fetch(url);

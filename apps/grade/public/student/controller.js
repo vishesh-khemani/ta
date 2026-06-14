@@ -84,6 +84,7 @@ class StudentController {
         this._view.renderScoresSummary(filePointsMap, scores, repo, this._onFileClick, commentCounts);
         const testResult = await this._model.getTestResult(courseId, assignmentId, repo).catch(() => null);
         this._view.renderTestResults(testResult, () => this._runTests(courseId, assignmentId, repo));
+        this._view.renderCommentsSection(() => this._model.getAllComments(courseId, assignmentId, repo));
       }
     } catch (err) {
       this._view.renderError(err.message);
