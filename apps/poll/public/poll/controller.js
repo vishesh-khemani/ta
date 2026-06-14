@@ -85,6 +85,61 @@ class PollController {
         console.log('[poll] endSession error', e);
       }
     });
+
+    this._initAttribution();
+  }
+
+  async _initAttribution() {
+    let courses = [];
+    try {
+      const res = await fetch('/api/hw/courses');
+      if (res.ok) ({ courses } = await res.json());
+    } catch { /* hw service may not be running */ }
+
+    this.view.setCourses(courses);
+
+    const savedId = localStorage.getItem('poll_attr_course_id');
+    if (savedId) {
+      this.view.setCourseValue(savedId);
+      await this._loadPeople(savedId);
+    }
+
+    this.view.onCourseChange(async id => {
+      this.view.clearAttributionFeedback();
+      if (id) {
+        localStorage.setItem('poll_attr_course_id', id);
+        await this._loadPeople(id);
+      }
+    });
+
+    this.view.onAttribution(async username => {
+      try {
+        const res = await fetch('/api/poll/engagement/manual', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username }),
+        });
+        if (res.ok) {
+          this.view.showAttributionSuccess(username);
+        } else {
+          const { error } = await res.json().catch(() => ({}));
+          this.view.showAttributionError(error ?? `Request failed (${res.status})`);
+        }
+      } catch {
+        this.view.showAttributionError('Network error');
+      }
+    });
+  }
+
+  async _loadPeople(courseId) {
+    try {
+      const res = await fetch(`/api/hw/courses/${courseId}/people`);
+      if (!res.ok) { this.view.setPeople([]); return; }
+      const { people } = await res.json();
+      this.view.setPeople((people ?? []).filter(p => p.github_user));
+    } catch {
+      this.view.setPeople([]);
+    }
   }
 
   _startSubmissionPolling() {

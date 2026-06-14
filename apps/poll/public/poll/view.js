@@ -22,6 +22,12 @@ export class PollView {
     this._submissionsToggle    = document.getElementById('submissions-toggle');
     this._submissionCount      = document.getElementById('submission-count');
     this._submissionsList      = document.getElementById('submissions-list');
+    this._attrForm             = document.getElementById('attribution-form');
+    this._attrCourse           = document.getElementById('attr-course');
+    this._attrStudent          = document.getElementById('attr-student');
+    this._attrBtn              = document.getElementById('attr-btn');
+    this._attrSuccess          = document.getElementById('attr-success');
+    this._attrError            = document.getElementById('attr-error');
     this._collapsed = sessionStorage.getItem('responses_collapsed') !== 'false';
     this._submissionsToggle.setAttribute('aria-expanded', String(!this._collapsed));
 
@@ -160,5 +166,71 @@ export class PollView {
     this._submissionsPanel.classList.add('hidden');
     this._submissionsList.innerHTML = '';
     this._submissionCount.textContent = '';
+  }
+
+  setCourses(courses) {
+    this._attrCourse.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value       = '';
+    placeholder.textContent = courses.length ? 'Select a course' : 'No courses found';
+    this._attrCourse.append(placeholder);
+    for (const c of courses) {
+      const opt = document.createElement('option');
+      opt.value       = String(c.id);
+      opt.textContent = c.github_org ?? `Course ${c.id}`;
+      this._attrCourse.append(opt);
+    }
+  }
+
+  onCourseChange(fn) {
+    this._attrCourse.addEventListener('change', () => fn(this._attrCourse.value));
+  }
+
+  setPeople(people) {
+    this._attrStudent.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value       = '';
+    placeholder.textContent = people.length ? 'Select a student' : 'No students with GitHub account';
+    this._attrStudent.append(placeholder);
+    for (const p of people) {
+      const opt = document.createElement('option');
+      opt.value       = p.github_user;
+      opt.textContent = p.name ? `${p.name} (${p.github_user})` : p.github_user;
+      this._attrStudent.append(opt);
+    }
+    this._attrStudent.disabled  = false;
+    this._attrBtn.disabled      = true;
+    this._attrStudent.onchange  = () => { this._attrBtn.disabled = !this._attrStudent.value; };
+  }
+
+  setCourseValue(id) {
+    this._attrCourse.value = id;
+  }
+
+  onAttribution(fn) {
+    this._attrForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const username = this._attrStudent.value;
+      if (username) fn(username);
+    });
+  }
+
+  showAttributionSuccess(username) {
+    this._attrSuccess.textContent = `Participation added for ${username}.`;
+    this._attrSuccess.classList.remove('hidden');
+    this._attrError.classList.add('hidden');
+    this._attrStudent.value    = '';
+    this._attrBtn.disabled     = true;
+  }
+
+  showAttributionError(msg) {
+    this._attrError.textContent = msg;
+    this._attrError.classList.remove('hidden');
+    this._attrSuccess.classList.add('hidden');
+  }
+
+  clearAttributionFeedback() {
+    this._attrSuccess.classList.add('hidden');
+    this._attrError.classList.add('hidden');
   }
 }
