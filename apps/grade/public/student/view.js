@@ -8,6 +8,30 @@ export class StudentView {
     this._repoSubtitle = document.getElementById('repo-subtitle');
     this._backLink = document.getElementById('back-link');
     this._sectionAborts = new Map();
+    this._wireFileSectionResizer();
+  }
+
+  _wireFileSectionResizer() {
+    document.addEventListener('mousedown', e => {
+      if (!e.target.closest('.file-section-resizer')) return;
+      e.preventDefault();
+      const root = document.documentElement;
+      const style = getComputedStyle(root);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startH = parseFloat(style.getPropertyValue('--panel-h')) || 320;
+      const startW = parseFloat(style.getPropertyValue('--section-w')) || 500;
+      const onMove = ev => {
+        root.style.setProperty('--panel-h', `${Math.max(80, startH + (ev.clientY - startY))}px`);
+        root.style.setProperty('--section-w', `${Math.max(200, startW + (ev.clientX - startX))}px`);
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
   }
 
   showUser(user) {
@@ -220,10 +244,8 @@ export class StudentView {
         <div class="file-sections-list" id="file-sections-list">
           <div class="no-file-msg">Select a file to view its contents</div>
         </div>
-        <div class="explorer-resizer"></div>
       </div>
     `;
-    this._wireExplorerResizer();
     const treePanel = document.getElementById('file-tree-panel');
     treePanel.addEventListener('toggle', e => {
       if (!e.target.open) return;
@@ -306,6 +328,7 @@ export class StudentView {
         <button class="file-section-close" title="Close">&times;</button>
       </summary>
       <div class="file-section-body"></div>
+      <div class="file-section-resizer"></div>
     `;
     section.querySelector('.file-section-close').addEventListener('click', e => {
       e.preventDefault();
@@ -487,27 +510,6 @@ export class StudentView {
     body.insertBefore(banner, body.firstChild);
   }
 
-  _wireExplorerResizer() {
-    const resizer = this._content.querySelector('.explorer-resizer');
-    if (!resizer) return;
-    resizer.addEventListener('mousedown', e => {
-      e.preventDefault();
-      const root = document.documentElement;
-      const startX = e.clientX, startY = e.clientY;
-      const startH = parseFloat(getComputedStyle(root).getPropertyValue('--panel-h')) || 320;
-      const startW = parseFloat(getComputedStyle(root).getPropertyValue('--section-w')) || 500;
-      const onMove = ev => {
-        root.style.setProperty('--panel-h', `${Math.max(80, startH + (ev.clientY - startY))}px`);
-        root.style.setProperty('--section-w', `${Math.max(200, startW + (ev.clientX - startX))}px`);
-      };
-      const onUp = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-      };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-    });
-  }
 }
 
 function autoExpandDir(details) {
