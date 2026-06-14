@@ -127,3 +127,63 @@ main {
 canvas {
   max-height: 240px;
 }
+
+/* Home page */
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-link {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.home-link:hover {
+  color: var(--primary);
+}
+
+#home-main {
+  padding: 32px 24px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+#app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.app-card {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.app-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+}
+
+.app-card-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+  text-transform: capitalize;
+}
+
+.app-card-desc {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 10px;
+}

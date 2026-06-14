@@ -19,11 +19,15 @@ const {
   APP_URL,
   ADMIN_USERNAMES = 'vishesh-khemani',
   JWT_SECRET,
-  AUTH_LOG   = '~/Documents/auth-data/auth.access.log',
-  POLL_LOG   = '~/Documents/poll-data/access.log',
-  CODE_LOG   = '~/Documents/code-data/access.log',
-  HW_LOG     = '~/Documents/hw-data/access.log',
-  GRADE_LOG  = '~/Documents/grade-data/access.log',
+  AUTH_LOG = '~/Documents/auth-data/auth.access.log',
+  POLL_LOG = '~/Documents/poll-data/access.log',
+  CODE_LOG = '~/Documents/code-data/access.log',
+  HW_LOG = '~/Documents/hw-data/access.log',
+  GRADE_LOG = '~/Documents/grade-data/access.log',
+  POLL_URL = 'https://poll-v2.visheshk.org',
+  CODE_URL = 'https://code.visheshk.org',
+  HW_URL = 'https://hw.visheshk.org',
+  GRADE_URL = 'https://grade.visheshk.org',
 } = process.env;
 
 if (!JWT_SECRET) throw new Error('JWT_SECRET is required');
@@ -38,16 +42,16 @@ function resolvePath(raw) {
 }
 
 const logPaths = {
-  auth:  resolvePath(AUTH_LOG),
-  poll:  resolvePath(POLL_LOG),
-  code:  resolvePath(CODE_LOG),
-  hw:    resolvePath(HW_LOG),
+  auth: resolvePath(AUTH_LOG),
+  poll: resolvePath(POLL_LOG),
+  code: resolvePath(CODE_LOG),
+  hw: resolvePath(HW_LOG),
   grade: resolvePath(GRADE_LOG),
 };
 
 const metricsHandler = new MetricsHandler({ logPaths, adminUsernames });
 const fileHandler = new FileHandler({
-  publicDir:       resolve(__dirname, '../public'),
+  publicDir: resolve(__dirname, '../public'),
   sharedPublicDir: resolve(__dirname, '../../../shared/client'),
 });
 
@@ -59,6 +63,19 @@ router.addRoute('GET', url => url === '/api/me', (req, res) => {
   if (!req.user) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unauthorized' })); return; }
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.size === 0 || adminUsernames.has(req.user.github_username) }));
+});
+
+const ALL_APPS = [
+  { name: 'poll', url: POLL_URL, description: 'Live polling', adminOnly: false },
+  { name: 'code', url: CODE_URL, description: 'Code runner', adminOnly: false },
+  { name: 'hw', url: HW_URL, description: 'Homework', adminOnly: false },
+  { name: 'grade', url: GRADE_URL, description: 'Grading', adminOnly: true },
+  { name: 'metrics', url: '/dash.html', description: 'Metrics dashboard', adminOnly: true },
+];
+
+router.addRoute('GET', url => url === '/api/apps', (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(ALL_APPS));
 });
 
 router.addRoute('GET', url => url === '/api/metrics', metricsHandler.handle());

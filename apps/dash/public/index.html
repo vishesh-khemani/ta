@@ -12,49 +12,9 @@
   <h1>Dash</h1>
   <div id="user-info"></div>
 </header>
-<main>
-  <div class="controls">
-    <div class="control-row">
-      <div class="range-buttons">
-        <button class="range-btn active" data-hours="1">1h</button>
-        <button class="range-btn" data-hours="6">6h</button>
-        <button class="range-btn" data-hours="24">24h</button>
-      </div>
-      <div class="mode-buttons">
-        <button class="mode-btn" data-mode="breakdown">Breakdown</button>
-        <button class="mode-btn active" data-mode="aggregate">Aggregate</button>
-        <button class="mode-btn" data-mode="both">Both</button>
-      </div>
-      <span id="last-updated"></span>
-    </div>
-    <div class="app-filter">
-      <span class="filter-label">Apps:</span>
-      <label><input type="checkbox" class="app-cb" value="auth" checked> auth</label>
-      <label><input type="checkbox" class="app-cb" value="poll" checked> poll</label>
-      <label><input type="checkbox" class="app-cb" value="code" checked> code</label>
-      <label><input type="checkbox" class="app-cb" value="hw" checked> hw</label>
-      <label><input type="checkbox" class="app-cb" value="grade" checked> grade</label>
-    </div>
-    <div id="code-filter" class="app-filter hidden">
-      <span class="filter-label">Errors:</span>
-    </div>
-  </div>
-  <div class="charts">
-    <div class="chart-panel">
-      <h2>Request Rate <span class="unit">(req/min)</span></h2>
-      <canvas id="chart-requests"></canvas>
-    </div>
-    <div class="chart-panel">
-      <h2>Errors by Code <span class="unit">(per min)</span></h2>
-      <canvas id="chart-errors"></canvas>
-    </div>
-    <div class="chart-panel">
-      <h2>Latency <span class="unit">(ms)</span></h2>
-      <canvas id="chart-latency"></canvas>
-    </div>
-  </div>
+<main id="home-main">
+  <div id="app-grid"></div>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="/app.js"></script>
+<script src="/home.js"></script>
 </body>
 </html>
