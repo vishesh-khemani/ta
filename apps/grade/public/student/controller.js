@@ -31,11 +31,12 @@ class StudentController {
       return;
     }
 
-    let course, assignment;
+    let course, assignment, people;
     try {
-      ([{ course }, { assignment }] = await Promise.all([
+      ([{ course }, { assignment }, people] = await Promise.all([
         this._model.getCourse(courseId),
         this._model.getAssignment(courseId, assignmentId),
+        this._model.getPeople(assignmentId),
       ]));
     } catch (err) {
       this._view.renderError(err.message);
@@ -44,8 +45,9 @@ class StudentController {
 
     const courseName = course.name ?? course.github_org;
     this._view.setBackLink(courseId, assignmentId, courseName, assignment.repo_prefix ?? 'Assignment');
-    const student = stripPrefix(repo, assignment.repo_prefix ?? '');
-    this._view.setTitle(student, repo, course.github_org ?? null);
+    const githubUser = stripPrefix(repo, assignment.repo_prefix ?? '');
+    const person = people.find(p => p.github_user === githubUser);
+    this._view.setTitle(githubUser, person?.name ?? null, repo, course.github_org ?? null);
     this._view.renderLoading();
 
     await this._loadTree(courseId, assignmentId, repo);

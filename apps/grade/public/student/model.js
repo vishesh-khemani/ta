@@ -8,6 +8,13 @@ export class StudentModel {
     return res.json();
   }
 
+  async getPeople(assignmentId) {
+    const res = await fetch(`/api/assignments/${assignmentId}`);
+    if (!res.ok) return [];
+    const { people = [] } = await res.json().catch(() => ({}));
+    return people;
+  }
+
   async getCourse(courseId) {
     const res = await fetch(`/api/courses/${courseId}`);
     if (!res.ok) {
