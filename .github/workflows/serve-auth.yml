@@ -3,6 +3,10 @@ name: Serve auth
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/auth/**'
 
 jobs:
   serve:

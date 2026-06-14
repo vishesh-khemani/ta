@@ -3,6 +3,10 @@ name: Serve poll
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/poll/**'
 
 jobs:
   serve:

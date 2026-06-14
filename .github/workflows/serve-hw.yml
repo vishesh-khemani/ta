@@ -3,6 +3,10 @@ name: Serve hw
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/hw/**'
 
 jobs:
   serve:
