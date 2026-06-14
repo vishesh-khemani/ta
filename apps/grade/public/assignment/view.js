@@ -734,9 +734,13 @@ export class AssignmentView {
         const score = r[`fileScore_${i}`];
         const hasComments = r.repo && this._commentedFiles.get(r.repo)?.has(file_path);
         const dot = hasComments ? `<span class="has-comments-dot" title="Has comments">&#9679;</span>` : '';
+        const href = r.repo && this._courseId && this._assignmentId
+          ? `/student/?courseId=${encodeURIComponent(this._courseId)}&assignmentId=${encodeURIComponent(this._assignmentId)}&repo=${encodeURIComponent(r.repo)}&file=${encodeURIComponent(file_path)}`
+          : null;
         if (score == null) return `<td class="col-file-pts">${dot || '<span class="ts-none">-</span>'}</td>`;
         const cls = score < total_points ? 'file-score-neg' : score > total_points ? 'file-score-pos' : '';
-        return `<td class="col-file-pts${cls ? ` ${cls}` : ''}">${score}${dot}</td>`;
+        const scoreDisplay = href ? `<a href="${escapeHtml(href)}" class="file-score-link">${score}</a>` : score;
+        return `<td class="col-file-pts${cls ? ` ${cls}` : ''}">${scoreDisplay}${dot}</td>`;
       }).join('');
       const totalScoreCell = (() => {
         if (this._filePoints.length === 0) return '';

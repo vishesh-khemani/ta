@@ -49,6 +49,8 @@ class StudentController {
     this._view.renderLoading();
 
     await this._loadTree(courseId, assignmentId, repo);
+    const openFile = params.get('file');
+    if (openFile && this._onFileClick) this._onFileClick(openFile);
   }
 
   async _loadTree(courseId, assignmentId, repo) {
