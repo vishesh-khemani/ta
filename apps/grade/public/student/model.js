@@ -133,8 +133,8 @@ export class StudentModel {
       const data = await res.json().catch(() => ({}));
       throw Object.assign(new Error(data.error ?? 'Failed to load scores'), { status: res.status });
     }
-    const { scores = [] } = await res.json();
-    return scores;
+    const { scores = [], commentCounts = [] } = await res.json();
+    return { scores, commentCounts };
   }
 
   async setFilePoints(courseId, assignmentId, filePath, totalPoints) {

@@ -55,10 +55,10 @@ class StudentController {
 
   async _loadTree(courseId, assignmentId, repo) {
     try {
-      const [result, { filePoints }, scores, feedbackPush] = await Promise.all([
+      const [result, { filePoints }, { scores, commentCounts }, feedbackPush] = await Promise.all([
         this._model.getRepoTree(courseId, assignmentId, repo),
         this._model.getFilePoints(courseId, assignmentId).catch(() => ({ filePoints: [] })),
-        this._model.getScores(courseId, assignmentId).catch(() => []),
+        this._model.getScores(courseId, assignmentId).catch(() => ({ scores: [], commentCounts: [] })),
         this._model.getFeedbackStatus(courseId, assignmentId, repo).catch(() => null),
       ]);
       if (result === null) {
@@ -73,7 +73,7 @@ class StudentController {
         this._view.setClonedAt(result.cloned_at ?? null, () => this._clone(courseId, assignmentId, repo, true));
         this._view.setLastFeedbackPush(feedbackPush);
         this._view.onPostFeedbackClick(() => this._pushFeedback(courseId, assignmentId, repo));
-        this._view.renderScoresSummary(filePointsMap, scores, repo, this._onFileClick);
+        this._view.renderScoresSummary(filePointsMap, scores, repo, this._onFileClick, commentCounts);
         this._view.renderRepoExplorer(result.tree, filePointsMap,
           (filePath) => { this._loadFile(courseId, assignmentId, repo, filePath); },
           async (filePath, totalPoints) => {
@@ -90,8 +90,8 @@ class StudentController {
 
   async _refreshScoresSummary() {
     if (!this._courseId || !this._filePointsMap) return;
-    const scores = await this._model.getScores(this._courseId, this._assignmentId).catch(() => []);
-    this._view.renderScoresSummary(this._filePointsMap, scores, this._repo, this._onFileClick);
+    const { scores, commentCounts } = await this._model.getScores(this._courseId, this._assignmentId).catch(() => ({ scores: [], commentCounts: [] }));
+    this._view.renderScoresSummary(this._filePointsMap, scores, this._repo, this._onFileClick, commentCounts);
   }
 
   async _loadFile(courseId, assignmentId, repo, filePath, { silent = false } = {}) {

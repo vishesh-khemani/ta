@@ -189,7 +189,7 @@ export class StudentView {
     }
   }
 
-  renderScoresSummary(filePointsMap, scores, repo, onFileClick) {
+  renderScoresSummary(filePointsMap, scores, repo, onFileClick, commentCounts = []) {
     const el = document.getElementById('scores-summary');
     if (!el) return;
     if (!filePointsMap || filePointsMap.size === 0) {
@@ -200,6 +200,7 @@ export class StudentView {
     for (const s of scores) {
       if (s.repo === repo) deltaMap.set(s.file_path, s.delta ?? 0);
     }
+    const commentedFiles = new Set(commentCounts.filter(c => c.repo === repo).map(c => c.file_path));
     let totalMax = 0, totalScore = 0;
     const rows = [];
     for (const [filePath, maxPts] of [...filePointsMap.entries()].sort(([a], [b]) => a.localeCompare(b))) {
@@ -214,7 +215,8 @@ export class StudentView {
       const fileCell = onFileClick
         ? `<td class="summary-file summary-file-link" data-path="${escapeHtml(filePath)}" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</td>`
         : `<td class="summary-file" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</td>`;
-      return `<tr>${fileCell}<td class="summary-score ${cls}">${score} / ${maxPts}</td></tr>`;
+      const dot = commentedFiles.has(filePath) ? `<span class="has-comments-dot" title="Has comments">&#9679;</span>` : '';
+      return `<tr>${fileCell}<td class="summary-score ${cls}">${score} / ${maxPts}${dot}</td></tr>`;
     }).join('');
     const totalCls = totalScore < totalMax ? 'summary-score-low' : 'summary-score-full';
     el.innerHTML = `<table class="scores-table">
