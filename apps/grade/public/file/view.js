@@ -37,6 +37,7 @@ export class FileView {
   }
 
   renderFileView(filePath, repoData, prefix, callbacks, { page, pageSize, total, pinnedRepos, totalPoints, onPageChange, onPageSizeChange, onPin } = {}) {
+    this._filePath = filePath;
     this._callbacks.clear();
     this._suggestions.clear();
     this._onPin = onPin ?? null;
@@ -62,7 +63,7 @@ export class FileView {
           </summary>
           <div class="student-section-body">
             <div class="student-file-content">
-              ${renderFileLines(data, comments)}
+              ${renderFileLines(data, comments, filePath)}
             </div>
             <div class="section-divider"></div>
             <div class="student-test-panel">
@@ -98,7 +99,7 @@ export class FileView {
     const section = this._content.querySelector(`.student-section[data-repo="${CSS.escape(repo)}"]`);
     if (!section) return;
     const contentEl = section.querySelector('.student-file-content');
-    if (contentEl) contentEl.innerHTML = renderFileLines(data, comments);
+    if (contentEl) contentEl.innerHTML = renderFileLines(data, comments, this._filePath ?? '');
     const badgeEl = section.querySelector('.student-points-badge');
     if (badgeEl) updatePointsBadge(badgeEl, comments, totalPoints);
   }
@@ -387,7 +388,56 @@ function formatTimestamp(isoStr) {
   return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
 }
 
-function renderFileLines(data, comments = []) {
+function getLanguage(filePath) {
+  const ext = filePath?.split('.').pop()?.toLowerCase();
+  const map = {
+    java: 'java', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    ts: 'typescript', py: 'python', cpp: 'cpp', cc: 'cpp', cxx: 'cpp',
+    c: 'c', h: 'c', hpp: 'cpp', cs: 'csharp', html: 'html', xml: 'xml',
+    css: 'css', json: 'json', sh: 'bash', bash: 'bash', rb: 'ruby',
+    go: 'go', rs: 'rust', kt: 'kotlin', sql: 'sql', yaml: 'yaml', yml: 'yaml',
+  };
+  return map[ext] ?? null;
+}
+
+function splitHighlightedLines(html) {
+  const lines = [];
+  let current = '';
+  const openSpans = [];
+  let i = 0;
+  while (i < html.length) {
+    if (html[i] === '<') {
+      const end = html.indexOf('>', i);
+      const tag = html.slice(i, end + 1);
+      if (tag.startsWith('<span')) {
+        const m = tag.match(/class="([^"]*)"/);
+        openSpans.push(m ? m[1] : '');
+        current += tag;
+      } else if (tag === '</span>') {
+        openSpans.pop();
+        current += tag;
+      } else {
+        current += tag;
+      }
+      i = end + 1;
+    } else if (html[i] === '\n') {
+      for (let j = openSpans.length - 1; j >= 0; j--) current += '</span>';
+      lines.push(current);
+      current = openSpans.map(c => `<span class="${c}">`).join('');
+      i++;
+    } else if (html[i] === '&') {
+      const semi = html.indexOf(';', i);
+      current += html.slice(i, semi + 1);
+      i = semi + 1;
+    } else {
+      current += html[i++];
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function renderFileLines(data, comments = [], filePath = '') {
   if (data.error) {
     return `<div class="file-error">${escapeHtml(data.error)}</div>`;
   }
@@ -406,14 +456,25 @@ function renderFileLines(data, comments = []) {
   const lines = (data.content ?? '').split('\n');
   if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
 
+  const lang = filePath ? getLanguage(filePath) : null;
+  let highlightedLines = null;
+  if (lang && window.hljs) {
+    try {
+      const result = window.hljs.highlight(data.content ?? '', { language: lang });
+      highlightedLines = splitHighlightedLines(result.value);
+      if (highlightedLines.length > lines.length) highlightedLines.pop();
+    } catch { /* fall back to plain text */ }
+  }
+
   const linesHtml = lines.map((line, i) => {
     const lineNum = i + 1;
     const lineComments = byLine[lineNum] ?? [];
+    const lineContent = highlightedLines ? (highlightedLines[i] ?? escapeHtml(line)) : escapeHtml(line);
     return `
       <div class="file-line" data-line="${lineNum}">
         <span class="line-num">${lineNum}</span>
         <button class="line-add-btn" data-line="${lineNum}" title="Add comment">+</button>
-        <span class="line-text">${escapeHtml(line)}</span>
+        <span class="line-text">${lineContent}</span>
       </div>
       ${lineComments.map(c => renderComment(c)).join('')}
       <div class="line-comment-form" data-line="${lineNum}" style="display:none">
