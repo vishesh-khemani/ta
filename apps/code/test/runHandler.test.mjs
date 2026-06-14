@@ -18,8 +18,8 @@ function makeReq(body) {
   return { [Symbol.asyncIterator]: async function* () { yield str; } };
 }
 
-function makeHandler({ logUsage } = {}) {
-  return new RunHandler({ run: async (language, code) => ({ output: `ran ${language}: ${code}`, exitCode: 0 }), logUsage });
+function makeHandler() {
+  return new RunHandler({ run: async (language, code) => ({ output: `ran ${language}: ${code}`, exitCode: 0 }) });
 }
 
 // ── success ────────────────────────────────────────────────────────────────────
@@ -97,42 +97,3 @@ test('runHandler: returns 413 for body exceeding 64KB', async () => {
   assert.equal(get().statusCode, 413);
 });
 
-// ── logUsage ───────────────────────────────────────────────────────────────────
-
-test('runHandler: calls logUsage with username, language, and ran_at on success', async () => {
-  let logged;
-  const handler = makeHandler({ logUsage: async (event) => { logged = event; } });
-  const { res } = makeRes();
-  const req = makeReq({ language: 'python', code: 'print(1)' });
-  req.user = { github_username: 'alice' };
-  await handler.handle()(req, res);
-  assert.equal(logged.username, 'alice');
-  assert.equal(logged.language, 'python');
-  assert.match(logged.ran_at, /^\d{4}-\d{2}-\d{2}T/);
-});
-
-test('runHandler: does not call logUsage on 400 missing language', async () => {
-  let called = false;
-  const handler = makeHandler({ logUsage: async () => { called = true; } });
-  const { res } = makeRes();
-  await handler.handle()(makeReq({ code: 'print(1)' }), res);
-  assert.equal(called, false);
-});
-
-test('runHandler: does not call logUsage on 429 too many concurrent', async () => {
-  let called = false;
-  const handler = makeHandler({ logUsage: async () => { called = true; } });
-  handler._inflight = 10;
-  const { res } = makeRes();
-  await handler.handle()(makeReq({ language: 'python', code: 'x' }), res);
-  assert.equal(called, false);
-});
-
-test('runHandler: does not call logUsage on 413 body too large', async () => {
-  let called = false;
-  const handler = makeHandler({ logUsage: async () => { called = true; } });
-  const bigReq = { [Symbol.asyncIterator]: async function* () { yield 'x'.repeat(65 * 1024); } };
-  const { res } = makeRes();
-  await handler.handle()(bigReq, res);
-  assert.equal(called, false);
-});

@@ -2,9 +2,8 @@ const MAX_BODY = 64 * 1024;
 const MAX_CONCURRENT = 10;
 
 export class RunHandler {
-  constructor({ run, logUsage = async () => {} }) {
+  constructor({ run }) {
     this._run = run;
-    this._logUsage = logUsage;
     this._inflight = 0;
   }
 
@@ -51,7 +50,6 @@ export class RunHandler {
       const result = await this._run(language, code.trim());
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
-      this._logUsage({ username: req.user?.github_username, language, ran_at: new Date().toISOString() }).catch(() => {});
     } catch {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ output: 'Internal error', exitCode: 1 }));

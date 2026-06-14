@@ -9,10 +9,8 @@ import { Router } from '../../../shared/server/router.mjs';
 import { HttpServer } from '../../../shared/server/httpServer.mjs';
 import { FileHandler } from '../../../shared/server/handlers/fileHandler.mjs';
 import { RunHandler } from './handlers/api/runHandler.mjs';
-import { UsageHandler } from './handlers/api/usageHandler.mjs';
 import { run } from './runner.mjs';
 import { makeAuthMiddleware } from '../../../shared/server/authMiddleware.mjs';
-import { makeUsageStore } from './store/usageStore.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 
 const {
@@ -22,8 +20,6 @@ const {
   APP_URL,
   JWT_SECRET,
   ADMIN_USERNAMES = 'vishesh-khemani',
-  USAGE_LOG,
-  USAGE_LOG_MAX_AGE_DAYS = '90',
   ACCESS_LOG,
   CORS_ORIGIN = 'https://vishesh-khemani.github.io',
 } = process.env;
@@ -40,23 +36,9 @@ const resolvedAccessLogPath = (() => {
   return p.startsWith('~/') ? resolve(process.env.HOME ?? '~', p.slice(2)) : resolve(p);
 })();
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
 const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
 
-const usageStore = makeUsageStore(USAGE_LOG);
-const maxAgeDays = parseInt(USAGE_LOG_MAX_AGE_DAYS, 10);
-
-function pruneUsage() {
-  const cutoff = new Date(Date.now() - maxAgeDays * MS_PER_DAY).toISOString();
-  usageStore.pruneOlderThan(cutoff).catch(err => console.error('usage prune failed:', err));
-}
-
-pruneUsage();
-setInterval(pruneUsage, MS_PER_DAY).unref();
-
-const runHandler = new RunHandler({ run, logUsage: usageStore.logEvent });
-const usageHandler = new UsageHandler({ queryEvents: usageStore.queryEvents, adminUsernames });
+const runHandler = new RunHandler({ run });
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),
   sharedPublicDir: resolve(__dirname, '../../../shared/client'),
@@ -84,7 +66,6 @@ if (corsOrigins.size > 0) {
 }
 router.addGlobal(authMiddleware);
 router.addRoute('POST', url => url === '/api/run', runHandler.handle());
-router.addRoute('GET', url => url === '/api/usage', usageHandler.handle());
 router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));

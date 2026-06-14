@@ -50,16 +50,6 @@ body {
   border-radius: 4px;
 }
 
-.usage-link {
-  font-size: 0.875rem;
-  color: var(--primary);
-  text-decoration: none;
-}
-
-.usage-link:hover {
-  text-decoration: underline;
-}
-
 .container {
   max-width: 800px;
   margin: 0 auto;

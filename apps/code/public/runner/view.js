@@ -25,7 +25,6 @@ export class RunnerView {
     this._userAvatar     = document.getElementById('user-avatar');
     this._userBadge      = document.getElementById('user-badge');
     this._adminBadge     = document.getElementById('admin-badge');
-    this._usageLink      = document.getElementById('usage-link');
 
     this._editor = CodeMirror.fromTextArea(document.getElementById('code-input'), {
       lineNumbers:       true,
@@ -136,7 +135,6 @@ export class RunnerView {
     this._userBadge.textContent = user.github_username ?? user.github_name ?? '';
     if (user.isAdmin) {
       this._adminBadge.classList.remove('hidden');
-      this._usageLink.classList.remove('hidden');
     }
     this._userInfo.classList.remove('hidden');
   }

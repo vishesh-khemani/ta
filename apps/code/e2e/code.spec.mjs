@@ -32,11 +32,10 @@ test('runner page shows user login', async ({ page, context }) => {
   await expect(page.locator('#user-badge')).toContainText(STUDENT.github_username);
 });
 
-test('admin sees admin badge and usage link', async ({ page, context }) => {
+test('admin sees admin badge', async ({ page, context }) => {
   await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/runner/');
   await expect(page.locator('#admin-badge')).toBeVisible();
-  await expect(page.locator('#usage-link')).toBeVisible();
 });
 
 test('non-admin does not see admin badge', async ({ page, context }) => {
@@ -44,7 +43,6 @@ test('non-admin does not see admin badge', async ({ page, context }) => {
   await page.goto('/runner/');
   await expect(page.locator('#user-info')).toBeVisible();
   await expect(page.locator('#admin-badge')).toBeHidden();
-  await expect(page.locator('#usage-link')).toBeHidden();
 });
 
 test('URL params pre-fill language and code', async ({ page, context }) => {
@@ -53,16 +51,3 @@ test('URL params pre-fill language and code', async ({ page, context }) => {
   await expect(page.locator('#language-select')).toHaveValue('python');
 });
 
-// --- usage page ---
-
-test('usage page redirects non-admin to runner', async ({ page, context }) => {
-  await context.addCookies([makeCookie(STUDENT)]);
-  await page.goto('/usage/');
-  await expect(page).toHaveURL(/\/runner\//);
-});
-
-test('usage page shows results for admin', async ({ page, context }) => {
-  await context.addCookies([makeCookie(ADMIN)]);
-  await page.goto('/usage/');
-  await expect(page.locator('#results-panel')).toBeVisible();
-});
