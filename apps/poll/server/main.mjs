@@ -101,7 +101,7 @@ const pollSessionHandler = new PollSessionHandler({
   getSession,
   startSession: startSessionAndResetTimer,
   endSession: endSessionAndClearTimer,
-  clearLiveQuestion: () => setLiveQuestion(null),
+  clearLiveQuestion: () => { setLiveQuestion(null); clearSubmissions(); },
   adminUsernames,
 });
 const pollQuestionHandler = new PollQuestionHandler({ getLiveQuestion, setLiveQuestion: setLiveQuestionAndResetTimer, adminUsernames, getSession, startSession: () => startSessionAndResetTimer({ code: generateCode(), started_at: new Date().toISOString() }), clearSubmissions });
