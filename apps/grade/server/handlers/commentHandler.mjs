@@ -100,6 +100,19 @@ export class CommentHandler {
     };
   }
 
+  listCommentsByAssignment() {
+    return (req, res) => {
+      if (!this._requireAdmin(req, res)) return;
+      const m = new URL(req.url, 'http://localhost').pathname
+        .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/comments$/);
+      if (!m) { res.writeHead(400); res.end(); return; }
+      const [, courseId, assignmentId] = m;
+      const comments = this._commentStore.getReusedCommentsWithRepos(courseId, assignmentId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ comments }));
+    };
+  }
+
   listFilePoints() {
     return (req, res) => {
       if (!this._requireAdmin(req, res)) return;

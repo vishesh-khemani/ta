@@ -154,6 +154,7 @@ router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/canvas-gr
 router.addRoute('PUT', url => /^\/api\/courses\/\d+\/assignments\/\d+\/canvas-grades$/.test(url), canvasHandler.putSettings());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/canvas-grades$/.test(url), canvasHandler.postScores());
 
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/comments$/.test(url), commentHandler.listCommentsByAssignment());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), commentHandler.list());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), commentHandler.create());
 router.addRoute('PATCH', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments\/\d+$/.test(url), commentHandler.update());

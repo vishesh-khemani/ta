@@ -138,7 +138,7 @@ export class AssignmentView {
               <th class="sortable" data-col="accepted">Accepted <span class="sort-icon">⇅</span></th>
               <th class="sortable sort-active" data-col="clonedAt">Cloned At <span class="sort-icon">↓</span></th>
               <th class="sortable" data-col="testStatus">Tests <span class="sort-icon">⇅</span></th>
-              <th class="sortable" data-col="feedbackAt">Feedback <span class="sort-icon">⇅</span></th>
+              <th class="sortable" data-col="feedbackAt"><a class="comments-link file-col-link" href="#">Feedback</a> <span class="sort-icon">⇅</span></th>
             </tr>
           </thead>
           <tbody id="student-tbody">
@@ -635,6 +635,12 @@ export class AssignmentView {
       thead.addEventListener('click', e => {
         if (e.target.closest('.file-col-link')) {
           e.preventDefault();
+          if (e.target.closest('.comments-link')) {
+            if (this._courseId && this._assignmentId) {
+              window.location.href = `/comments/?courseId=${this._courseId}&assignmentId=${this._assignmentId}`;
+            }
+            return;
+          }
           const th = e.target.closest('th[data-file-path]');
           if (!th || !this._courseId || !this._assignmentId) return;
           const filePath = th.dataset.filePath;

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comments</title>
+  <link rel="stylesheet" href="/common.css">
+  <style>
+    body { margin: 40px; }
+    .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    .app-name { font-size: 1.5rem; font-weight: 700; }
+    .back-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 24px; }
+    .comment-select { width: 100%; max-width: 780px; padding: 8px 10px; font-size: 0.9rem; border: 1px solid #d1d5db; border-radius: 5px; outline-offset: 2px; font-family: ui-monospace, monospace; }
+    .comment-select:focus { border-color: #1a56db; outline: 2px solid #bfdbfe; }
+    .detail { margin-top: 28px; max-width: 780px; }
+    .detail-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+    .detail-count { font-size: 0.85rem; font-weight: 700; color: #374151; background: #f3f4f6; border-radius: 4px; padding: 2px 8px; }
+    .detail-file { font-family: ui-monospace, monospace; font-size: 0.85rem; color: #6b7280; }
+    .detail-pts { font-size: 0.85rem; color: #6b7280; }
+    .detail-body { font-size: 0.9rem; color: #111827; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 5px; padding: 12px 14px; margin-bottom: 14px; white-space: pre-wrap; word-break: break-word; }
+    .view-all-link { font-size: 0.85rem; color: #1a56db; text-decoration: none; }
+    .view-all-link:hover { text-decoration: underline; }
+    .repo-list { margin: 10px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+    .repo-item { font-size: 0.875rem; font-family: ui-monospace, monospace; }
+    .repo-link { color: #1a56db; text-decoration: none; }
+    .repo-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="app-name">Grade</span>
+    <span id="user-badge" class="user-badge"></span>
+    <a href="/" id="back-link" class="back-link">&#8592; Assignment</a>
+  </div>
+  <h1 id="page-title">Comments</h1>
+  <div id="content"></div>
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>
