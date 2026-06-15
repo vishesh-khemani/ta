@@ -22,6 +22,8 @@ export class PollView {
     this._submissionsToggle    = document.getElementById('submissions-toggle');
     this._submissionCount      = document.getElementById('submission-count');
     this._submissionsList      = document.getElementById('submissions-list');
+    this._attrToggle           = document.getElementById('attribution-toggle');
+    this._attrBody             = document.getElementById('attribution-body');
     this._attrForm             = document.getElementById('attribution-form');
     this._attrCourse           = document.getElementById('attr-course');
     this._attrStudent          = document.getElementById('attr-student');
@@ -29,6 +31,7 @@ export class PollView {
     this._attrSuccess          = document.getElementById('attr-success');
     this._attrError            = document.getElementById('attr-error');
     this._collapsed = sessionStorage.getItem('responses_collapsed') !== 'false';
+    this._attrCollapsed = sessionStorage.getItem('attr_collapsed') !== 'false';
     this._submissionsToggle.setAttribute('aria-expanded', String(!this._collapsed));
 
     this._submissionsToggle.addEventListener('click', () => {
@@ -39,6 +42,18 @@ export class PollView {
     });
     this._submissionsToggle.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._submissionsToggle.click(); }
+    });
+
+    this._attrToggle.setAttribute('aria-expanded', String(!this._attrCollapsed));
+    this._attrBody.classList.toggle('hidden', this._attrCollapsed);
+    this._attrToggle.addEventListener('click', () => {
+      this._attrCollapsed = !this._attrCollapsed;
+      sessionStorage.setItem('attr_collapsed', String(this._attrCollapsed));
+      this._attrToggle.setAttribute('aria-expanded', String(!this._attrCollapsed));
+      this._attrBody.classList.toggle('hidden', this._attrCollapsed);
+    });
+    this._attrToggle.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._attrToggle.click(); }
     });
   }
 
