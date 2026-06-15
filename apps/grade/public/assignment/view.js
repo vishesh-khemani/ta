@@ -74,31 +74,41 @@ export class AssignmentView {
         <div class="meta-row"><span class="meta-label">Template</span>${templateHtml}</div>
         <div class="meta-row"><span class="meta-label">Repo prefix</span><code>${escapeHtml(assignment.repo_prefix ?? '-')}</code></div>
       </div>
-      <div class="action-controls">
-        <div class="action-row">
-          <span class="action-label">Clone</span>
-          <button id="clone-btn" class="action-btn clone-btn">Clone Repos</button>
-          <label class="force-label"><input type="checkbox" id="force-checkbox"> Re-clone existing repos</label>
+      <div class="controls-panel">
+        <div class="action-controls">
+          <div class="action-row">
+            <span class="action-label">Clone</span>
+            <button id="clone-btn" class="action-btn clone-btn">Clone Repos</button>
+            <label class="force-label"><input type="checkbox" id="force-checkbox"> Re-clone existing repos</label>
+          </div>
+          <div id="clone-result"></div>
+          <div class="action-row action-row--sep">
+            <span class="action-label">Tests</span>
+            <button id="run-tests-btn" class="action-btn run-tests-btn">Run Tests</button>
+            <span id="test-run-status" class="test-run-status"></span>
+          </div>
+          <div class="action-row action-row--sep">
+            <span class="action-label">Feedback</span>
+            <button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button>
+            <span id="feedback-status" class="feedback-status"></span>
+          </div>
+          <div id="feedback-result"></div>
+          <div class="action-row action-row--sep">
+            <span class="action-label">Scores</span>
+            <label class="canvas-assignment-label">Canvas Assignment ID <input type="text" id="canvas-assignment-id-input" class="canvas-assignment-input" placeholder="e.g. 12345"></label>
+            <button id="post-scores-btn" class="action-btn post-scores-btn">Post Scores</button>
+            <span id="post-scores-status" class="post-scores-status"></span>
+          </div>
+          <div id="post-scores-result"></div>
         </div>
-        <div id="clone-result"></div>
-        <div class="action-row action-row--sep">
-          <span class="action-label">Tests</span>
-          <button id="run-tests-btn" class="action-btn run-tests-btn">Run Tests</button>
-          <span id="test-run-status" class="test-run-status"></span>
+        <div id="reused-comments-wrap" hidden>
+          <div class="reused-comments-header">
+            <span class="action-label">Top</span>
+            <input type="number" id="reused-comments-n" class="reused-comments-n" value="3" min="1">
+            <span class="reused-comments-label">most-used comments</span>
+          </div>
+          <ol id="reused-comments-list" class="reused-comments-list"></ol>
         </div>
-        <div class="action-row action-row--sep">
-          <span class="action-label">Feedback</span>
-          <button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button>
-          <span id="feedback-status" class="feedback-status"></span>
-        </div>
-        <div id="feedback-result"></div>
-        <div class="action-row action-row--sep">
-          <span class="action-label">Scores</span>
-          <label class="canvas-assignment-label">Canvas Assignment ID <input type="text" id="canvas-assignment-id-input" class="canvas-assignment-input" placeholder="e.g. 12345"></label>
-          <button id="post-scores-btn" class="action-btn post-scores-btn">Post Scores</button>
-          <span id="post-scores-status" class="post-scores-status"></span>
-        </div>
-        <div id="post-scores-result"></div>
       </div>
       <div class="student-table-wrap">
         <div class="table-toolbar">
@@ -244,6 +254,24 @@ export class AssignmentView {
     if (el) el.innerHTML = `<span class="error-msg">${escapeHtml(msg)}</span>`;
   }
 
+  _renderReusedCommentsList() {
+    const list = document.getElementById('reused-comments-list');
+    const nInput = document.getElementById('reused-comments-n');
+    if (!list) return;
+    const n = Math.max(1, parseInt(nInput?.value ?? '3', 10) || 1);
+    const items = (this._reusedComments ?? []).slice(0, n);
+    list.innerHTML = items.map(({ body, points, file_path, count, posted_count }) => {
+      const pts = points != null ? ` <span class="reused-pts">(${points > 0 ? '+' : ''}${points}pts)</span>` : '';
+      const fname = escapeHtml(file_path.split('/').pop());
+      const posted = posted_count === count
+        ? ' <span class="reused-posted reused-posted--all">all posted</span>'
+        : posted_count > 0
+          ? ` <span class="reused-posted">${posted_count}/${count} posted</span>`
+          : '';
+      return `<li><span class="reused-count">${count}x</span> <span class="reused-file">${fname}</span>${pts}${posted} ${escapeHtml(body)}</li>`;
+    }).join('');
+  }
+
   mergeFeedbackPushes(results) {
     const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
     const pushed = new Set(results.filter(r => r.status === 'pushed').map(r => r.repo));
@@ -300,7 +328,7 @@ export class AssignmentView {
     if (btn) { btn.disabled = true; btn.textContent = 'Cloning...'; }
   }
 
-  renderStudentTable(people, repos, testResults = [], filePoints = [], scores = [], { courseId, assignmentId } = {}, feedbackPushes = [], commentCounts = []) {
+  renderStudentTable(people, repos, testResults = [], filePoints = [], scores = [], { courseId, assignmentId } = {}, feedbackPushes = [], commentCounts = [], reusedComments = []) {
     const cloneMap = new Map(repos.map(r => [r.repo, r.cloned_at]));
     const testMap = new Map(testResults.map(r => [r.repo, r]));
     const feedbackMap = new Map(feedbackPushes.map(p => [p.repo, p]));
@@ -316,6 +344,16 @@ export class AssignmentView {
     for (const { repo, file_path } of commentCounts) {
       if (!this._commentedFiles.has(repo)) this._commentedFiles.set(repo, new Set());
       this._commentedFiles.get(repo).add(file_path);
+    }
+    this._reusedComments = reusedComments;
+    const reusedWrap = document.getElementById('reused-comments-wrap');
+    if (reusedWrap) {
+      reusedWrap.hidden = reusedComments.length === 0;
+      this._renderReusedCommentsList();
+      const nInput = document.getElementById('reused-comments-n');
+      nInput?.removeEventListener('input', this._onReusedNInput);
+      this._onReusedNInput = () => this._renderReusedCommentsList();
+      nInput?.addEventListener('input', this._onReusedNInput);
     }
     this._rows = people.map(p => {
       const repo = (this._repoPrefix && p.github_user)

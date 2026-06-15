@@ -147,8 +147,9 @@ export class CommentHandler {
       const [, courseId, assignmentId] = m;
       const scores = this._commentStore.getScores(courseId, assignmentId);
       const commentCounts = this._commentStore.getCommentFileCounts(courseId, assignmentId);
+      const reusedComments = this._commentStore.getReusedComments(courseId, assignmentId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ scores, commentCounts }));
+      res.end(JSON.stringify({ scores, commentCounts, reusedComments }));
     };
   }
 

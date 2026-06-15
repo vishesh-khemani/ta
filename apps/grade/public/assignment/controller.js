@@ -48,7 +48,7 @@ class AssignmentController {
         const params = new URLSearchParams({ courseId, assignmentId, repo });
         window.location.href = `/student/?${params}`;
       });
-      const [people, repos, testResults, filePoints, { scores, commentCounts }, feedbackPushes, canvasSettings] = await Promise.all([
+      const [people, repos, testResults, filePoints, { scores, commentCounts, reusedComments }, feedbackPushes, canvasSettings] = await Promise.all([
         this._model.getAssignmentPeople(assignmentId),
         this._model.getClonedRepos(courseId, assignmentId),
         this._model.getTestResults(courseId, assignmentId),
@@ -57,7 +57,7 @@ class AssignmentController {
         this._model.getFeedbackPushes(courseId, assignmentId),
         this._model.getCanvasSettings(courseId, assignmentId),
       ]);
-      this._view.renderStudentTable(people, repos, testResults, filePoints, scores, { courseId, assignmentId }, feedbackPushes, commentCounts);
+      this._view.renderStudentTable(people, repos, testResults, filePoints, scores, { courseId, assignmentId }, feedbackPushes, commentCounts, reusedComments);
       this._view.setCanvasAssignmentId(canvasSettings.canvas_assignment_id);
       this._view.onCanvasAssignmentIdChange(id => this._model.setCanvasAssignmentId(courseId, assignmentId, id).catch(() => {}));
     } catch (err) {

@@ -214,12 +214,30 @@ export function makeCommentStore(dbPath) {
     GROUP BY sc.repo, gc.file_path
   `);
 
+  const stmtReusedComments = db.prepare(`
+    SELECT gc.body, gc.points, gc.file_path,
+           COUNT(DISTINCT sc.repo) as count,
+           COUNT(DISTINCT CASE WHEN fp.pushed_at IS NOT NULL AND sc.created_at <= fp.pushed_at THEN sc.repo END) as posted_count
+    FROM student_comments sc
+    JOIN grading_comments gc ON gc.id = sc.comment_id
+    LEFT JOIN feedback_pushes fp
+      ON fp.course_id = gc.course_id AND fp.assignment_id = gc.assignment_id AND fp.repo = sc.repo
+    WHERE gc.course_id = ? AND gc.assignment_id = ?
+    GROUP BY gc.id
+    HAVING count > 0
+    ORDER BY count DESC, gc.file_path ASC
+  `);
+
   function getScores(courseId, assignmentId) {
     return stmtGetScores.all(courseId, assignmentId, courseId, assignmentId);
   }
 
   function getCommentFileCounts(courseId, assignmentId) {
     return stmtCommentFileCounts.all(courseId, assignmentId, courseId, assignmentId);
+  }
+
+  function getReusedComments(courseId, assignmentId) {
+    return stmtReusedComments.all(courseId, assignmentId);
   }
 
   function deleteByAssignment(courseId, assignmentId) {
@@ -291,5 +309,5 @@ export function makeCommentStore(dbPath) {
     stmtSetCanvasAssignmentId.run(courseId, assignmentId, canvasAssignmentId);
   }
 
-  return { listComments, listCommentsForRepo, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
+  return { listComments, listCommentsForRepo, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, getReusedComments, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
 }
