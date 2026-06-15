@@ -148,6 +148,18 @@ export class FileView {
     this._listenerAbort = new AbortController();
     const sig = { signal: this._listenerAbort.signal };
     this._content.addEventListener('click', e => this._handleClick(e), sig);
+    this._content.addEventListener('change', e => {
+      const select = e.target.closest('.comment-suggestions-select');
+      if (!select) return;
+      const opt = select.options[select.selectedIndex];
+      if (!opt || opt.value === '') return;
+      const form = select.closest('.line-comment-form');
+      if (!form) return;
+      form.querySelector('.comment-textarea').value = opt.value;
+      form.querySelector('.comment-points-input').value = opt.dataset.points ?? '';
+      select.selectedIndex = 0;
+      form.querySelector('.comment-textarea').focus();
+    }, sig);
     this._content.addEventListener('click', e => {
       const summary = e.target.closest('.test-hierarchy summary');
       if (!summary) return;
@@ -265,14 +277,6 @@ export class FileView {
       return;
     }
 
-    const suggestion = e.target.closest('.comment-suggestion');
-    if (suggestion) {
-      const form = suggestion.closest('.line-comment-form');
-      if (!form) return;
-      form.querySelector('.comment-textarea').value = suggestion.dataset.body;
-      form.querySelector('.comment-points-input').value = suggestion.dataset.points;
-      form.querySelector('.comment-textarea').focus();
-    }
   }
 }
 
@@ -514,9 +518,10 @@ function showForm(form, suggestions, { id, body, pts } = {}) {
   form.dataset.editId = id ?? '';
   const suggestionsEl = form.querySelector('.comment-suggestions');
   if (suggestions.length > 0) {
-    suggestionsEl.innerHTML = suggestions
-      .map(s => `<button class="comment-suggestion" data-body="${escapeHtml(s.body)}" data-points="${s.points ?? ''}">${escapeHtml(s.body.length > 40 ? s.body.slice(0, 40) + '…' : s.body)}</button>`)
-      .join('');
+    suggestionsEl.innerHTML = `<select class="comment-suggestions-select">
+      <option value="">-- reuse comment --</option>
+      ${suggestions.map(s => `<option value="${escapeHtml(s.body)}" data-points="${s.points ?? ''}">${escapeHtml(s.body.length > 60 ? s.body.slice(0, 60) + '…' : s.body)}</option>`).join('')}
+    </select>`;
   } else {
     suggestionsEl.innerHTML = '';
   }

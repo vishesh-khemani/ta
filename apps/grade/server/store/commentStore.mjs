@@ -125,10 +125,12 @@ export function makeCommentStore(dbPath) {
   `);
 
   const stmtSuggestions = db.prepare(`
-    SELECT body, points FROM grading_comments
-    WHERE course_id = ? AND assignment_id = ? AND file_path = ?
-    GROUP BY body
-    ORDER BY MAX(updated_at) DESC
+    SELECT gc.body, gc.points, COUNT(sc.id) as count
+    FROM grading_comments gc
+    LEFT JOIN student_comments sc ON sc.comment_id = gc.id
+    WHERE gc.course_id = ? AND gc.assignment_id = ? AND gc.file_path = ?
+    GROUP BY gc.id
+    ORDER BY count DESC, gc.updated_at DESC
     LIMIT 20
   `);
 
