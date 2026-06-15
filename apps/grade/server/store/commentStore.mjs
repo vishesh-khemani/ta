@@ -70,7 +70,10 @@ export function makeCommentStore(dbPath) {
     VALUES (@course_id, @assignment_id, @file_path, @body, @points)
     ON CONFLICT (course_id, assignment_id, file_path, body) DO UPDATE SET
       points = excluded.points,
-      updated_at = datetime('now')
+      updated_at = CASE
+        WHEN excluded.points IS NOT grading_comments.points THEN datetime('now')
+        ELSE grading_comments.updated_at
+      END
     RETURNING id
   `);
 
