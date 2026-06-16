@@ -114,7 +114,7 @@ async function makeLive() {
     <div
       style="width: 100%; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 24px 32px; font-family: inherit;"
     >
-      <div style="font-size: 1.25rem; line-height: 1.5; margin-bottom: 20px; white-space: pre-wrap;">{{ question }}</div>
+      <div style="font-size: 1.25rem; line-height: 1.5; margin-bottom: 20px; white-space: pre-wrap;">🙋 {{ question }}</div>
 
       <!-- Multiple choice -->
       <ul
