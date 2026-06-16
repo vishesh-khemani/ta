@@ -24,7 +24,7 @@ const {
   CODE_LOG = '~/Documents/code-data/access.log',
   HW_LOG = '~/Documents/hw-data/access.log',
   GRADE_LOG = '~/Documents/grade-data/access.log',
-  POLL_URL = 'https://poll-v2.visheshk.org',
+  POLL_URL = 'https://poll.visheshk.org',
   CODE_URL = 'https://code.visheshk.org',
   HW_URL = 'https://hw.visheshk.org',
   GRADE_URL = 'https://grade.visheshk.org',

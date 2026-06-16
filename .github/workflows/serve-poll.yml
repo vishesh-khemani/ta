@@ -44,7 +44,7 @@ jobs:
           pm2 start "node server/main.mjs" --name poll
           pm2 save
         env:
-          APP_URL: https://poll-v2.visheshk.org
+          APP_URL: https://poll.visheshk.org
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           PORT: 3004
 
