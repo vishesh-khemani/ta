@@ -11,7 +11,7 @@ const props = defineProps({
   server:       { type: String, default: () => import.meta.env?.DEV ? '/poll-api' : (import.meta.env?.VITE_POLL_SERVER ?? 'http://localhost:3004') },
 })
 
-const pollDirectUrl = import.meta.env?.VITE_POLL_SERVER ?? 'http://localhost:3004'
+const pollDirectUrl = import.meta.env?.VITE_POLL_SERVER ?? 'https://poll.visheshk.org'
 
 const normalizedChoices = computed(() =>
   Array.isArray(props.choices)
