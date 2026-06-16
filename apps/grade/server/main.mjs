@@ -79,7 +79,7 @@ const cloneHandler = new CloneHandler({
 
 const commentHandler = new CommentHandler({ cookiePat, adminUsernames, commentStore, cloneStore });
 const feedbackHandler = new FeedbackHandler({ hwUrl: HW_INTERNAL_URL, githubToken: GITHUB_TOKEN, cookiePat, adminUsernames, commentStore });
-const canvasHandler = new CanvasHandler({ hwUrl: HW_INTERNAL_URL, canvasApiUrl: CANVAS_API_URL, canvasApiToken: CANVAS_API_TOKEN, cookiePat, adminUsernames, commentStore });
+const canvasHandler = new CanvasHandler({ hwUrl: HW_INTERNAL_URL, canvasApiUrl: CANVAS_API_URL, canvasApiToken: CANVAS_API_TOKEN, cookiePat, adminUsernames, commentStore, cloneStore });
 
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),

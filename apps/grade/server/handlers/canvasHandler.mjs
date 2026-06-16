@@ -1,11 +1,12 @@
 export class CanvasHandler {
-  constructor({ hwUrl, canvasApiUrl, canvasApiToken, cookiePat, adminUsernames, commentStore }) {
+  constructor({ hwUrl, canvasApiUrl, canvasApiToken, cookiePat, adminUsernames, commentStore, cloneStore }) {
     this._hwUrl = hwUrl;
     this._canvasApiUrl = canvasApiUrl;
     this._canvasApiToken = canvasApiToken;
     this._cookiePat = cookiePat;
     this._adminUsernames = adminUsernames;
     this._commentStore = commentStore;
+    this._cloneStore = cloneStore;
   }
 
   getSettings() {
@@ -116,18 +117,25 @@ export class CanvasHandler {
         scoresMap.get(repo).set(file_path, delta);
       }
 
+      const clonedRepos = new Set(
+        this._cloneStore ? this._cloneStore.listCloned(courseId, assignmentId).map(r => r.repo) : []
+      );
+
       const students = people.filter(p => p.github_user && p.canvas_user_id);
 
       const settled = await Promise.allSettled(
         students.map(async (person) => {
           const repo = repoPrefix ? `${repoPrefix}-${person.github_user}` : person.github_user;
           let totalScore = 0;
-          for (const { file_path, total_points } of filePoints) {
-            const delta = scoresMap.get(repo)?.get(file_path) ?? 0;
-            totalScore += total_points + delta;
+          if (clonedRepos.has(repo)) {
+            for (const { file_path, total_points } of filePoints) {
+              const delta = scoresMap.get(repo)?.get(file_path) ?? 0;
+              totalScore += total_points + delta;
+            }
           }
 
           const url = `${this._canvasApiUrl}/api/v1/courses/${canvasCourseId}/assignments/${canvasAssignmentId}/submissions/${person.canvas_user_id}`;
+          console.log(`[canvas] PUT ${url} score=${totalScore} repo=${repo}`);
           const canvasRes = await fetch(url, {
             method: 'PUT',
             headers: {
@@ -138,6 +146,7 @@ export class CanvasHandler {
           });
           if (!canvasRes.ok) {
             const errBody = await canvasRes.json().catch(() => ({}));
+            console.error(`[canvas] ${canvasRes.status} for ${url}:`, errBody);
             throw new Error(`Canvas API ${canvasRes.status}: ${errBody.message ?? canvasRes.statusText}`);
           }
           return { canvas_user_id: person.canvas_user_id, repo, score: totalScore, status: 'posted' };
