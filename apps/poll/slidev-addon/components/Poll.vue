@@ -19,6 +19,8 @@ const normalizedChoices = computed(() =>
     : props.choices.split(',').map(c => c.trim()).filter(Boolean)
 )
 
+const normalizedType = computed(() => props.type === 'code' ? 'coding' : props.type)
+
 function onMessage(e) {
   if (e.data?.type === 'POLL_AUTH_TOKEN' && e.data.token) {
     sessionStorage.setItem('slides_token', e.data.token)
@@ -58,7 +60,7 @@ async function isQuestionLive() {
     if (!res.ok) return false
     const { liveQuestion } = await res.json()
     const q = liveQuestion?.question
-    return !!q && q.question_text === props.question && q.type === props.type
+    return !!q && q.question_text === props.question && q.type === normalizedType.value
   } catch {
     return false
   }
@@ -71,9 +73,9 @@ async function makeLive() {
   clearTimeout(pollStatusTimer)
   pollStatus.value = null
 
-  const question = { type: props.type, question_text: props.question }
-  if (props.type === 'multiple-choice') question.choices = normalizedChoices.value
-  if (props.type === 'coding') {
+  const question = { type: normalizedType.value, question_text: props.question }
+  if (normalizedType.value === 'multiple-choice') question.choices = normalizedChoices.value
+  if (normalizedType.value === 'coding') {
     question.language = props.language
     if (props.starter_code) question.starter_code = props.starter_code
   }
@@ -118,7 +120,7 @@ async function makeLive() {
 
       <!-- Multiple choice -->
       <ul
-        v-if="type === 'multiple-choice'"
+        v-if="normalizedType === 'multiple-choice'"
         style="list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px;"
       >
         <li
@@ -133,7 +135,7 @@ async function makeLive() {
 
       <!-- Coding starter code -->
       <pre
-        v-if="type === 'coding' && starter_code"
+        v-if="normalizedType === 'coding' && starter_code"
         style="background: #1e1e2e; color: #cdd6f4; border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: 'Menlo', 'Consolas', 'Monaco', monospace; font-size: 0.875rem; line-height: 1.5; white-space: pre; margin-top: 8px;"
       ><code>{{ starter_code }}</code></pre>
     </div>
