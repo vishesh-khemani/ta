@@ -35,14 +35,20 @@ jobs:
         working-directory: ./apps/auth
         run: npm run setup-db
 
+      - name: Write .env
+        working-directory: ./apps/auth
+        run: |
+          printf 'GH_CLIENT_ID=%s\nGH_CLIENT_SECRET=%s\nJWT_SECRET=%s\nPORT=3003\n' \
+            "$GH_CLIENT_ID" "$GH_CLIENT_SECRET" "$JWT_SECRET" > .env
+          chmod 600 .env
+        env:
+          GH_CLIENT_ID: ${{ secrets.GH_CLIENT_ID }}
+          GH_CLIENT_SECRET: ${{ secrets.GH_CLIENT_SECRET }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+
       - name: Start server
         working-directory: ./apps/auth
         run: |
           pm2 delete auth 2>/dev/null || true
           pm2 start "npm install && node server/main.mjs" --name auth
           pm2 save
-        env:
-          GH_CLIENT_ID: ${{ secrets.GH_CLIENT_ID }}
-          GH_CLIENT_SECRET: ${{ secrets.GH_CLIENT_SECRET }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          PORT: 3003
