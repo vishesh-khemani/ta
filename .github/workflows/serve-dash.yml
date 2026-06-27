@@ -33,7 +33,7 @@ jobs:
         working-directory: ./apps/dash
         run: |
           pm2 delete dash 2>/dev/null || true
-          pm2 start "node server/main.mjs" --name dash
+          pm2 start "npm install && node server/main.mjs" --name dash
           pm2 save
         env:
           APP_URL: https://dash.visheshk.org

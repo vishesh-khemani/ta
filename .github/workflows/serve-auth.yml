@@ -39,7 +39,7 @@ jobs:
         working-directory: ./apps/auth
         run: |
           pm2 delete auth 2>/dev/null || true
-          pm2 start "node server/main.mjs" --name auth
+          pm2 start "npm install && node server/main.mjs" --name auth
           pm2 save
         env:
           GH_CLIENT_ID: ${{ secrets.GH_CLIENT_ID }}

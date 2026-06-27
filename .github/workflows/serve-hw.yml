@@ -39,7 +39,7 @@ jobs:
         working-directory: ./apps/hw
         run: |
           pm2 delete $APP_NAME 2>/dev/null || true
-          pm2 start "node server/main.mjs" --name $APP_NAME
+          pm2 start "npm install && node server/main.mjs" --name $APP_NAME
           pm2 save
         env:
           APP_URL: https://hw.visheshk.org
