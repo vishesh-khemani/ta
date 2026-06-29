@@ -79,6 +79,28 @@ function wrapJavaIfNeeded(code) {
   };
 }
 
+function wrapCppIfNeeded(code) {
+  if (/\bint\s+main\s*\(/.test(code)) return code;
+
+  const lines = code.split('\n');
+  let splitIdx = 0;
+  while (splitIdx < lines.length) {
+    const t = lines[splitIdx].trim();
+    if (t === '' || t.startsWith('//') || t.startsWith('#include') || t.startsWith('#define') || t.startsWith('#pragma') || t.startsWith('using ')) splitIdx++;
+    else break;
+  }
+  const preamble = lines.slice(0, splitIdx);
+  const body = lines.slice(splitIdx);
+
+  return [
+    ...preamble,
+    'int main() {',
+    ...body.map(l => '    ' + l),
+    '    return 0;',
+    '}',
+  ].join('\n');
+}
+
 export const RUNNERS = {
   javascript: (code, tmpDir) => ({
     file: join(tmpDir, 'code.js'),
@@ -113,7 +135,7 @@ export const RUNNERS = {
   }),
   cpp: (code, tmpDir) => ({
     file: join(tmpDir, 'code.cpp'),
-    content: code,
+    content: wrapCppIfNeeded(code),
     image: 'gcc:13',
     cmd: ['sh', '-c', 'g++ -o a.out code.cpp && ./a.out'],
     timeout: 20000,
