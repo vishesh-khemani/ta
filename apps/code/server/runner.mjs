@@ -45,9 +45,24 @@ function finish(err, stdout, stderr) {
   return { output, exitCode };
 }
 
+// Java 21+ "unnamed class" style: `void main()` / `static void main(String[] args)`
+// with no public/static modifiers. Matched only when hasMain (below) is false, since
+// "public static void main(...)" also contains "static void main(...)" as a substring.
+const bareMainRe = /\b(?:static\s+)?void\s+main\s*\(\s*(?:String\s*(?:\[\s*\]|\.\.\.)\s*\w*\s*)?\)/;
+
 function wrapJavaIfNeeded(code) {
   const classMatch = code.match(/(?:public\s+|private\s+|protected\s+|abstract\s+|final\s+)*(?:class|record|interface|enum)\s+(\w+)/);
-  if (classMatch) return { code, className: classMatch[1] };
+  const hasMain = /\bpublic\s+static\s+(?:final\s+)?void\s+main\s*\(|static\s+public\s+(?:final\s+)?void\s+main\s*\(/.test(code);
+
+  if (classMatch) {
+    if (!hasMain && bareMainRe.test(code)) {
+      return {
+        code: code.replace(bareMainRe, 'public static void main(String[] args)'),
+        className: classMatch[1],
+      };
+    }
+    return { code, className: classMatch[1] };
+  }
 
   const lines = code.split('\n');
   let splitIdx = 0;
@@ -59,7 +74,6 @@ function wrapJavaIfNeeded(code) {
   const preamble = lines.slice(0, splitIdx);
   const body = lines.slice(splitIdx);
 
-  const hasMain = /\bpublic\s+static\s+(?:final\s+)?void\s+main\s*\(|static\s+public\s+(?:final\s+)?void\s+main\s*\(/.test(code);
   if (hasMain) {
     return {
       code: [...preamble, 'public class Main {', ...body.map(l => '    ' + l), '}'].join('\n'),
@@ -67,10 +81,6 @@ function wrapJavaIfNeeded(code) {
     };
   }
 
-  // Java 21+ "unnamed class" style: `void main()` / `static void main(String[] args)`
-  // with no public/static modifiers. Normalize to the classic signature instead of
-  // trying to match javac/java --enable-preview flags exactly.
-  const bareMainRe = /\b(?:static\s+)?void\s+main\s*\(\s*(?:String\s*(?:\[\s*\]|\.\.\.)\s*\w*\s*)?\)/;
   if (bareMainRe.test(code)) {
     const bodyText = body.join('\n').replace(bareMainRe, 'public static void main(String[] args)');
     return {
