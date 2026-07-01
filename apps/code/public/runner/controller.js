@@ -20,7 +20,7 @@ class RunnerController {
     if (!this.view.getCode().trim()) return;
     this.view.setLoading(true);
     try {
-      const { output, exitCode } = await this.model.run(this.view.getLanguage(), this.view.getCode(), this.view.getArgs());
+      const { output, exitCode } = await this.model.run(this.view.getLanguage(), this.view.getCode(), this.view.getArgs(), this.view.getStdin());
       this.view.showOutput(output, exitCode);
     } catch (err) {
       const msg = err.status === 429

@@ -18,6 +18,7 @@ export class RunnerView {
   constructor() {
     this._languageSelect = document.getElementById('language-select');
     this._argsInput      = document.getElementById('args-input');
+    this._stdinInput     = document.getElementById('stdin-input');
     this._runBtn         = document.getElementById('run-btn');
     this._outputPanel    = document.getElementById('output-panel');
     this._exitBadge      = document.getElementById('exit-badge');
@@ -96,6 +97,7 @@ export class RunnerView {
   }
 
   getArgs() { return this._argsInput.value.trim().split(/\s+/).filter(Boolean); }
+  getStdin() { return this._stdinInput.value; }
 
   getLanguage() { return this._languageSelect.value; }
   setLanguage(value) {

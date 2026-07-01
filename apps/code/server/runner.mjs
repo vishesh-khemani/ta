@@ -13,6 +13,7 @@ execFile('docker', ['version'], { timeout: 5000 }, err => {
 
 const BASE_FLAGS = [
   '--rm',
+  '-i',
   '--network', 'none',
   '--cpus', '0.5',
   '--pids-limit', '64',
@@ -22,7 +23,7 @@ const BASE_FLAGS = [
   '--tmpfs', '/tmp:rw,nosuid,size=256m',
 ];
 
-function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFlags = []) {
+function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFlags = [], stdin = '') {
   return new Promise(resolve => {
     const args = [
       'run',
@@ -34,8 +35,12 @@ function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFlags = []
       image,
       ...cmd,
     ];
-    execFile('docker', args, { timeout, maxBuffer: 100 * 1024 },
+    const child = execFile('docker', args, { timeout, maxBuffer: 100 * 1024 },
       (err, stdout, stderr) => resolve(finish(err, stdout, stderr)));
+    // The program may exit without reading stdin (e.g. no Scanner calls),
+    // which closes the pipe early and would otherwise raise an EPIPE error.
+    child.stdin.on('error', () => {});
+    child.stdin.end(stdin);
   });
 }
 
@@ -236,7 +241,7 @@ export const RUNNERS = {
   }),
 };
 
-export async function run(language, code, args = []) {
+export async function run(language, code, args = [], stdin = '') {
   if (!(language in RUNNERS)) return { output: `Unsupported language: ${language}`, exitCode: 1 };
   const tag = `runner_${Date.now()}_${randomBytes(4).toString('hex')}`;
   const tmpDir = join(tmpdir(), tag);
@@ -245,7 +250,7 @@ export async function run(language, code, args = []) {
     await mkdir(tmpDir);
     const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir, args);
     await writeFile(file, content, 'utf8');
-    return await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags);
+    return await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin);
   } catch (err) {
     return { output: err.message ?? 'Internal error', exitCode: 1 };
   } finally {
