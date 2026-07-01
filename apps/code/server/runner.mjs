@@ -124,119 +124,126 @@ function wrapCppIfNeeded(code) {
   ].join('\n');
 }
 
+// For `sh -c '<script> "$@"'` invocations, args must ride in as execFile array
+// elements (not string-interpolated into the script) to avoid shell injection.
+// The '_' placeholder fills $0 so the real args start at $1, matching "$@".
+function shWithArgs(script, args) {
+  return ['sh', '-c', script, '_', ...args];
+}
+
 export const RUNNERS = {
-  javascript: (code, tmpDir) => ({
+  javascript: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.js'),
     content: code,
     image: 'node:20-alpine',
-    cmd: ['node', '--max-old-space-size=256', 'code.js'],
+    cmd: ['node', '--max-old-space-size=256', 'code.js', ...args],
     timeout: 10000,
   }),
   js: (...a) => RUNNERS.javascript(...a),
-  python: (code, tmpDir) => ({
+  python: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.py'),
     content: code,
     image: 'python:3.12-alpine',
-    cmd: ['python3', 'code.py'],
+    cmd: ['python3', 'code.py', ...args],
     timeout: 10000,
   }),
-  scheme: (code, tmpDir) => ({
+  scheme: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.scm'),
     content: code,
     image: 'schemers/guile',
-    cmd: ['guile', '--no-auto-compile', 'code.scm'],
+    cmd: ['guile', '--no-auto-compile', 'code.scm', ...args],
     timeout: 10000,
     extraFlags: ['--platform', 'linux/amd64'],
   }),
-  toyscript: (code, tmpDir) => ({
+  toyscript: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.toy'),
     content: code,
     image: 'eclipse-temurin:25-jre-alpine',
-    cmd: ['java', '-Xmx256m', '-jar', '/app/toyscript.jar', 'code.toy'],
+    cmd: ['java', '-Xmx256m', '-jar', '/app/toyscript.jar', 'code.toy', ...args],
     timeout: 10000,
     extraFlags: ['-v', `${TOYSCRIPT_JAR}:/app/toyscript.jar:ro`],
   }),
-  cpp: (code, tmpDir) => ({
+  cpp: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.cpp'),
     content: wrapCppIfNeeded(code),
     image: 'gcc:13',
-    cmd: ['sh', '-c', 'g++ -o a.out code.cpp && ./a.out'],
+    cmd: shWithArgs('g++ -o a.out code.cpp && ./a.out "$@"', args),
     timeout: 20000,
     memory: '512m',
   }),
-  typescript: (code, tmpDir) => ({
+  typescript: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.ts'),
     content: code,
     image: 'node:22-alpine',
-    cmd: ['node', '--experimental-strip-types', '--max-old-space-size=256', 'code.ts'],
+    cmd: ['node', '--experimental-strip-types', '--max-old-space-size=256', 'code.ts', ...args],
     timeout: 10000,
   }),
-  swift: (code, tmpDir) => ({
+  swift: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.swift'),
     content: code,
     image: 'swift:6.1',
-    cmd: ['sh', '-c', 'swiftc -o a.out code.swift && ./a.out'],
+    cmd: shWithArgs('swiftc -o a.out code.swift && ./a.out "$@"', args),
     timeout: 30000,
     memory: '512m',
     extraFlags: ['--tmpfs', '/root/.cache:rw,nosuid,size=256m'],
   }),
-  java: (code, tmpDir) => {
+  java: (code, tmpDir, args = []) => {
     const { code: wrapped, className } = wrapJavaIfNeeded(code);
     return {
       file: join(tmpDir, `${className}.java`),
       content: wrapped,
       image: 'eclipse-temurin:21-jdk-alpine',
-      cmd: ['sh', '-c', `javac "${className}.java" -d . && java -Xmx256m "${className}"`],
+      cmd: shWithArgs(`javac "${className}.java" -d . && java -Xmx256m "${className}" "$@"`, args),
       timeout: 20000,
       memory: '512m',
     };
   },
-  ruby: (code, tmpDir) => ({
+  ruby: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.rb'),
     content: code,
     image: 'ruby:3.3-alpine',
-    cmd: ['ruby', 'code.rb'],
+    cmd: ['ruby', 'code.rb', ...args],
     timeout: 10000,
   }),
-  perl: (code, tmpDir) => ({
+  perl: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.pl'),
     content: code,
     image: 'perl:slim',
-    cmd: ['perl', 'code.pl'],
+    cmd: ['perl', 'code.pl', ...args],
     timeout: 10000,
   }),
-  php: (code, tmpDir) => ({
+  php: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.php'),
     content: code,
     image: 'php:8.3-cli-alpine',
-    cmd: ['php', 'code.php'],
+    cmd: ['php', 'code.php', ...args],
     timeout: 10000,
   }),
-  lua: (code, tmpDir) => ({
+  lua: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.lua'),
     content: code,
     image: 'nickblah/lua:5.4-alpine',
-    cmd: ['lua', 'code.lua'],
+    cmd: ['lua', 'code.lua', ...args],
     timeout: 10000,
   }),
-  rust: (code, tmpDir) => ({
+  rust: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.rs'),
     content: code,
     image: 'rust:alpine',
-    cmd: ['sh', '-c', 'rustc -o a.out code.rs && ./a.out'],
+    cmd: shWithArgs('rustc -o a.out code.rs && ./a.out "$@"', args),
     timeout: 30000,
     memory: '512m',
   }),
 };
 
-export async function run(language, code) {
+export async function run(language, code, args = []) {
   if (!(language in RUNNERS)) return { output: `Unsupported language: ${language}`, exitCode: 1 };
   const tag = `runner_${Date.now()}_${randomBytes(4).toString('hex')}`;
   const tmpDir = join(tmpdir(), tag);
   const cleanup = () => rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   try {
     await mkdir(tmpDir);
-    const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir);
+    const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir, args);
     await writeFile(file, content, 'utf8');
     return await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags);
   } catch (err) {

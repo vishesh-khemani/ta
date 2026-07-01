@@ -35,11 +35,11 @@ export class RunnerModel {
     return res.json();
   }
 
-  async run(language, code) {
+  async run(language, code, args = []) {
     const res = await fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language, code }),
+      body: JSON.stringify({ language, code, args }),
     });
     const data = await res.json();
     if (!res.ok) throw { status: res.status, ...data };

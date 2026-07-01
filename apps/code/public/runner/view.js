@@ -17,6 +17,7 @@ const CM_MODES = {
 export class RunnerView {
   constructor() {
     this._languageSelect = document.getElementById('language-select');
+    this._argsInput      = document.getElementById('args-input');
     this._runBtn         = document.getElementById('run-btn');
     this._outputPanel    = document.getElementById('output-panel');
     this._exitBadge      = document.getElementById('exit-badge');
@@ -93,6 +94,8 @@ export class RunnerView {
     }
     this._updateMode();
   }
+
+  getArgs() { return this._argsInput.value.trim().split(/\s+/).filter(Boolean); }
 
   getLanguage() { return this._languageSelect.value; }
   setLanguage(value) {
