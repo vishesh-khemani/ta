@@ -66,6 +66,19 @@ function wrapJavaIfNeeded(code) {
       className: 'Main',
     };
   }
+
+  // Java 21+ "unnamed class" style: `void main()` / `static void main(String[] args)`
+  // with no public/static modifiers. Normalize to the classic signature instead of
+  // trying to match javac/java --enable-preview flags exactly.
+  const bareMainRe = /\b(?:static\s+)?void\s+main\s*\(\s*(?:String\s*(?:\[\s*\]|\.\.\.)\s*\w*\s*)?\)/;
+  if (bareMainRe.test(code)) {
+    const bodyText = body.join('\n').replace(bareMainRe, 'public static void main(String[] args)');
+    return {
+      code: [...preamble, 'public class Main {', ...bodyText.split('\n').map(l => '    ' + l), '}'].join('\n'),
+      className: 'Main',
+    };
+  }
+
   return {
     code: [
       ...preamble,
