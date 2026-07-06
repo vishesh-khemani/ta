@@ -23,6 +23,8 @@ export class RunnerView {
     this._outputPanel    = document.getElementById('output-panel');
     this._exitBadge      = document.getElementById('exit-badge');
     this._outputText     = document.getElementById('output-text');
+    this._stdinUsedBlock = document.getElementById('stdin-used-block');
+    this._stdinUsedText  = document.getElementById('stdin-used-text');
     this._userInfo       = document.getElementById('user-info');
     this._userAvatar     = document.getElementById('user-avatar');
     this._userBadge      = document.getElementById('user-badge');
@@ -118,19 +120,26 @@ export class RunnerView {
     this._runBtn.textContent = loading ? 'Running…' : 'Run';
   }
 
-  showOutput(output, exitCode) {
+  showOutput(output, exitCode, stdinUsed = '') {
     this._outputPanel.classList.remove('hidden');
     this._outputText.textContent = output;
     const success = exitCode === 0;
     this._exitBadge.textContent = `Exit ${exitCode}`;
     this._exitBadge.className = 'exit-badge ' + (success ? 'exit-success' : 'exit-failure');
+    this._showStdinUsed(stdinUsed);
   }
 
-  showError(message) {
+  showError(message, stdinUsed = '') {
     this._outputPanel.classList.remove('hidden');
     this._outputText.textContent = message;
     this._exitBadge.textContent = 'Error';
     this._exitBadge.className = 'exit-badge exit-failure';
+    this._showStdinUsed(stdinUsed);
+  }
+
+  _showStdinUsed(stdinUsed) {
+    this._stdinUsedBlock.classList.toggle('hidden', !stdinUsed);
+    this._stdinUsedText.textContent = stdinUsed;
   }
 
   showUser(user) {

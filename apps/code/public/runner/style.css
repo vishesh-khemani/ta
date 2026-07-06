@@ -227,3 +227,17 @@ input[type="text"]:focus {
   color: #e8e8e8;
   min-height: 80px;
 }
+
+.stdin-used-block {
+  border-top: 1px solid var(--border);
+}
+
+.stdin-used-block .output-label {
+  display: block;
+  padding: 8px 12px 0;
+}
+
+.stdin-used-block .output-text {
+  min-height: 0;
+  color: #a8a8a8;
+}
