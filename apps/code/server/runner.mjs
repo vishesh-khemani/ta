@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const TOYSCRIPT_JAR = join(fileURLToPath(new URL('.', import.meta.url)), 'toyscript.jar');
+const MIPS_JAR = join(fileURLToPath(new URL('.', import.meta.url)), 'mips.jar');
 
 execFile('docker', ['version'], { timeout: 5000 }, err => {
   if (err) console.error('Docker unavailable — execution will fail:', err.message);
@@ -238,6 +239,14 @@ export const RUNNERS = {
     cmd: shWithArgs('rustc -o a.out code.rs && ./a.out "$@"', args),
     timeout: 30000,
     memory: '512m',
+  }),
+  mips: (code, tmpDir) => ({
+    file: join(tmpDir, 'code.asm'),
+    content: code,
+    image: 'eclipse-temurin:25-jre-alpine',
+    cmd: ['java', '-jar', '/app/mips.jar', 'code.asm'],
+    timeout: 10000,
+    extraFlags: ['-v', `${MIPS_JAR}:/app/mips.jar:ro`],
   }),
 };
 

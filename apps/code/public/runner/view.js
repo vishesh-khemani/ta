@@ -12,6 +12,7 @@ const CM_MODES = {
   lua:        'text/x-lua',
   scheme:     'text/x-scheme',
   toyscript:  'text/plain',
+  mips:       'text/plain',
 };
 
 export class RunnerView {

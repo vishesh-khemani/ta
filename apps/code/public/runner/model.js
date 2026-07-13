@@ -12,6 +12,7 @@ export const LANGUAGES = [
   { value: 'lua',        label: 'Lua' },
   { value: 'scheme',     label: 'Scheme' },
   { value: 'toyscript', label: 'ToyScript' },
+  { value: 'mips',      label: 'MIPS' },
 ];
 
 export function applyUrlParams(params, view) {
