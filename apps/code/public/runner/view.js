@@ -15,10 +15,14 @@ const CM_MODES = {
   mips:       'text/plain',
 };
 
+const NO_ARGS_STDIN_LANGUAGES = new Set(['mips', 'toyscript']);
+
 export class RunnerView {
   constructor() {
     this._languageSelect = document.getElementById('language-select');
+    this._argsField      = document.getElementById('args-field');
     this._argsInput      = document.getElementById('args-input');
+    this._stdinField     = document.getElementById('stdin-field');
     this._stdinInput     = document.getElementById('stdin-input');
     this._runBtn         = document.getElementById('run-btn');
     this._outputPanel    = document.getElementById('output-panel');
@@ -86,6 +90,9 @@ export class RunnerView {
   _updateMode() {
     const lang = this._languageSelect.value;
     this._editor.setOption('mode', CM_MODES[lang] ?? 'text/plain');
+    const hideArgsStdin = NO_ARGS_STDIN_LANGUAGES.has(lang);
+    this._argsField.classList.toggle('hidden', hideArgsStdin);
+    this._stdinField.classList.toggle('hidden', hideArgsStdin);
   }
 
   populateLanguages(languages) {
@@ -99,8 +106,13 @@ export class RunnerView {
     this._updateMode();
   }
 
-  getArgs() { return this._argsInput.value.trim().split(/\s+/).filter(Boolean); }
-  getStdin() { return this._stdinInput.value; }
+  getArgs() {
+    if (this._argsField.classList.contains('hidden')) return [];
+    return this._argsInput.value.trim().split(/\s+/).filter(Boolean);
+  }
+  getStdin() {
+    return this._stdinField.classList.contains('hidden') ? '' : this._stdinInput.value;
+  }
 
   getLanguage() { return this._languageSelect.value; }
   setLanguage(value) {

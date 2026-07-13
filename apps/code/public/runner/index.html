@@ -33,12 +33,12 @@
       <textarea id="code-input" rows="16" spellcheck="false"></textarea>
     </div>
 
-    <div class="field">
+    <div id="args-field" class="field">
       <label for="args-input">Command-line args</label>
       <input id="args-input" type="text" placeholder="e.g. foo bar 42" spellcheck="false">
     </div>
 
-    <div class="field">
+    <div id="stdin-field" class="field">
       <label for="stdin-input">Standard input</label>
       <textarea id="stdin-input" rows="4" placeholder="Input fed to the program's stdin, e.g. one Scanner value per line" spellcheck="false"></textarea>
     </div>
@@ -75,6 +75,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
-  <script type="module" src="./controller.js"></script>
+  <script type="module" src="./controller.js?v=2"></script>
 </body>
 </html>
