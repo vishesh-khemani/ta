@@ -177,7 +177,6 @@ input[type="text"]:focus {
   margin-top: 28px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
 }
 
 .output-header {
@@ -187,6 +186,8 @@ input[type="text"]:focus {
   padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  border-top-left-radius: var(--radius);
+  border-top-right-radius: var(--radius);
 }
 
 .output-label {
@@ -226,6 +227,11 @@ input[type="text"]:focus {
   background: #1a1a1a;
   color: #e8e8e8;
   min-height: 80px;
+  min-width: 80px;
+  overflow: auto;
+  resize: both;
+  border-bottom-left-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
 }
 
 .stdin-used-block {
