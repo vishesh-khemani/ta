@@ -1154,6 +1154,10 @@ export class CourseHandler {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'person not found' }));
       }
+      if (err.code === 'DUPLICATE_GITHUB_USER') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'github user already in use by another person' }));
+      }
       throw err;
     }
   }

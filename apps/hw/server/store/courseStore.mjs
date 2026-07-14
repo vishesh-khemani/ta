@@ -356,7 +356,14 @@ export function makeCourseStore(dbPath) {
   }
 
   function addCoursePerson({ course_id, name, github_user, role }) {
-    const { id: person_id } = stmtInsertManualPerson.get({ name: name ?? null, sis_id: null, github_user: github_user ?? null });
+    // A person can belong to multiple courses. If github_user already identifies
+    // an existing person (e.g. added or synced in another course), reuse that
+    // person rather than inserting a second row with the same github_user, which
+    // would violate the UNIQUE constraint on people.github_user.
+    const existingPerson = github_user ? stmtGetPersonByGithubUser.get(github_user) : null;
+    const person_id = existingPerson
+      ? existingPerson.id
+      : stmtInsertManualPerson.get({ name: name ?? null, sis_id: null, github_user: github_user ?? null }).id;
     stmtInsertCoursePersonJunction.run({ course_id, person_id, role: role ?? null });
     return stmtGetPersonInCourse.get(course_id, person_id);
   }
@@ -368,7 +375,16 @@ export function makeCourseStore(dbPath) {
       e.code = 'NOT_FOUND';
       throw e;
     }
-    stmtUpdatePersonGithubUser.run({ id: person_id, github_user: github_user ?? null });
+    try {
+      stmtUpdatePersonGithubUser.run({ id: person_id, github_user: github_user ?? null });
+    } catch (err) {
+      if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        const e = new Error('github_user already in use by another person');
+        e.code = 'DUPLICATE_GITHUB_USER';
+        throw e;
+      }
+      throw err;
+    }
     return stmtGetPersonInCourse.get(course_id, person_id);
   }
 

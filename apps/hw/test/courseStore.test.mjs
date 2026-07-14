@@ -908,6 +908,23 @@ test('courseStore addCoursePerson: allows multiple manual people with null canva
   }
 });
 
+test('courseStore addCoursePerson: reuses existing person when github_user already belongs to another course', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, addCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
+    const courseA = createCourse({ github_org: 'org-a' });
+    const courseB = createCourse({ github_org: 'org-b' });
+    const inCourseA = addCoursePerson({ course_id: courseA.id, name: 'Alice', github_user: 'alice-gh' });
+    const inCourseB = addCoursePerson({ course_id: courseB.id, name: 'Alice', github_user: 'alice-gh' });
+    assert.equal(inCourseA.id, inCourseB.id);
+    assert.equal(getCoursePeople(courseA.id).length, 1);
+    assert.equal(getCoursePeople(courseB.id).length, 1);
+    assert.equal(getCoursePeople(courseB.id)[0].github_user, 'alice-gh');
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
 // updateCoursePerson
 
 test('courseStore updateCoursePerson: sets github_user on person', () => {
@@ -972,6 +989,22 @@ test('courseStore updateCoursePerson: throws NOT_FOUND for unknown person', () =
     assert.throws(
       () => updateCoursePerson({ course_id: course.id, person_id: 999, github_user: 'x' }),
       err => err.code === 'NOT_FOUND'
+    );
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore updateCoursePerson: throws DUPLICATE_GITHUB_USER when github_user belongs to another person', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, addCoursePerson, updateCoursePerson } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    addCoursePerson({ course_id: course.id, name: 'Alice', github_user: 'alice-gh' });
+    const bob = addCoursePerson({ course_id: course.id, name: 'Bob' });
+    assert.throws(
+      () => updateCoursePerson({ course_id: course.id, person_id: bob.id, github_user: 'alice-gh' }),
+      err => err.code === 'DUPLICATE_GITHUB_USER'
     );
   } finally {
     cleanup(dbPath);
