@@ -2,9 +2,16 @@ import { readdirSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { findCMakeRoots, runGTestTests } from './cppTestRunner.mjs';
 
 const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 5 * 60 * 1000;
+
+export async function runTests(repoDir) {
+  if (findPomRoots(repoDir).length > 0) return runMavenTests(repoDir);
+  if (findCMakeRoots(repoDir).length > 0) return runGTestTests(repoDir);
+  return { packages: [], run_error: 'No pom.xml or CMakeLists.txt found — cannot determine project language' };
+}
 
 export async function runMavenTests(repoDir) {
   const pomRoots = findPomRoots(repoDir);
@@ -37,7 +44,7 @@ export async function runMavenTests(repoDir) {
   return { packages: allPackages, run_error: null };
 }
 
-function findPomRoots(repoDir) {
+export function findPomRoots(repoDir) {
   const allPoms = [];
   collectPoms(repoDir, allPoms);
   if (allPoms.length === 0) return [];

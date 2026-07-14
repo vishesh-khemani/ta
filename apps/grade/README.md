@@ -11,7 +11,7 @@ cp .env.example .env
 # fill in env vars (see below)
 npm install
 npm run dev
-# hw app must be running; Docker required for test execution
+# hw app must be running; Docker required for C++ test execution
 ```
 
 ## Environment variables
@@ -30,6 +30,19 @@ npm run dev
 | `AUTH_URL` | no | `https://auth.visheshk.org` | Public URL of the auth service |
 | `AUTH_INTERNAL_URL` | no | `http://localhost:3003` | Internal URL of the auth service |
 | `ACCESS_LOG` | no | `~/Documents/grade-data/access.log` | Access log path |
+
+## Test execution
+
+`POST .../test` auto-detects the project language per repo and runs its tests:
+
+- **Java**: any `pom.xml` in the repo marks a Maven project. Tests run via `mvn test` directly on the host (no sandbox, 5-minute timeout); results come from the generated Surefire XML reports.
+- **C++**: any `CMakeLists.txt` marks a C++ project. `CMakeLists.txt` is used only as a detection marker — its contents are never executed by the grader. Instead:
+  - Test files must be named `*_test.cpp` / `*_test.cc`; all other `.cpp`/`.cc` files under the same `CMakeLists.txt` root are compiled alongside them.
+  - Test files must not define `main()` — GoogleTest's `-lgtest_main` supplies it.
+  - Compilation and execution happen inside a locked-down Docker container (`gcc:13`, no network, capped memory/cpu/pids, read-only root filesystem — the same sandbox `apps/code` uses), linked against a vendored copy of GoogleTest at `server/vendor/gtest/` (see `server/vendor/build-gtest.sh` to rebuild it, e.g. after bumping the `gcc:13` image).
+  - Results come from GoogleTest's `--gtest_output=xml` report.
+
+If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one per assignment problem), each is graded independently.
 
 ## Key routes
 

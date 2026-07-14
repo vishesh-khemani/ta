@@ -1,0 +1,53 @@
+import { execFile } from 'node:child_process';
+
+export function checkDockerAvailable() {
+  execFile('docker', ['version'], { timeout: 5000 }, err => {
+    if (err) console.error('Docker unavailable — execution will fail:', err.message);
+  });
+}
+
+export const BASE_FLAGS = [
+  '--rm',
+  '-i',
+  '--network', 'none',
+  '--cpus', '0.5',
+  '--pids-limit', '64',
+  '--cap-drop', 'ALL',
+  '--security-opt', 'no-new-privileges',
+  '--read-only',
+  '--tmpfs', '/tmp:rw,nosuid,size=256m',
+];
+
+export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFlags = [], stdin = '') {
+  return new Promise(resolve => {
+    const args = [
+      'run',
+      ...BASE_FLAGS,
+      ...extraFlags,
+      '--memory', memory,
+      '-v', `${tmpDir}:/sandbox:rw`,
+      '-w', '/sandbox',
+      image,
+      ...cmd,
+    ];
+    const child = execFile('docker', args, { timeout, maxBuffer: 100 * 1024 },
+      (err, stdout, stderr) => resolve(finish(err, stdout, stderr)));
+    // The program may exit without reading stdin (e.g. no Scanner calls),
+    // which closes the pipe early and would otherwise raise an EPIPE error.
+    child.stdin.on('error', () => {});
+    child.stdin.end(stdin);
+  });
+}
+
+export function finish(err, stdout, stderr) {
+  const output = ((stdout || '') + (stderr || '')).trim() || '(no output)';
+  const exitCode = err ? (err.killed ? 124 : (err.code || 1)) : 0;
+  return { output, exitCode };
+}
+
+// For `sh -c '<script> "$@"'` invocations, args must ride in as execFile array
+// elements (not string-interpolated into the script) to avoid shell injection.
+// The '_' placeholder fills $0 so the real args start at $1, matching "$@".
+export function shWithArgs(script, args) {
+  return ['sh', '-c', script, '_', ...args];
+}
