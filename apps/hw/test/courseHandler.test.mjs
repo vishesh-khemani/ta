@@ -4,7 +4,7 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, canvasClient, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, canvasClient, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
@@ -24,6 +24,11 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
       course.canvas_course_id = canvas_course_id;
       course.solution_github_user = solution_github_user ?? null;
       return course;
+    }),
+    deleteCourse: deleteCourse ?? ((id) => {
+      const idx = courses.findIndex(c => c.id === id);
+      if (idx === -1) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
+      courses.splice(idx, 1);
     }),
     setCourseCollaborators: setCourseCollaborators ?? (() => {}),
     syncCourseCanvas: syncCourseCanvas ?? (({ course_id, name }) => {
@@ -488,6 +493,50 @@ test('courseHandler update: does not call clearCourseCanvas when canvas_course_i
   const { res } = makeRes();
   await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '42' } }), res);
   assert.equal(called, false);
+});
+
+// deleteCourse
+
+test('courseHandler deleteCourse: returns 403 for non-admin user', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/1', username: 'other' }), res);
+  assert.equal(get().statusCode, 403);
+  assert.equal(get().body.error, 'forbidden');
+});
+
+test('courseHandler deleteCourse: returns 403 when no user', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/1', username: null }), res);
+  assert.equal(get().statusCode, 403);
+});
+
+test('courseHandler deleteCourse: returns 400 for non-integer id', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/abc' }), res);
+  assert.equal(get().statusCode, 400);
+  assert.equal(get().body.error, 'invalid id');
+});
+
+test('courseHandler deleteCourse: returns 404 when course not found', async () => {
+  const err = new Error('course not found');
+  err.code = 'NOT_FOUND';
+  const handler = makeHandler({ deleteCourse: () => { throw err; } });
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/99' }), res);
+  assert.equal(get().statusCode, 404);
+  assert.equal(get().body.error, 'course not found');
+});
+
+test('courseHandler deleteCourse: returns 204 on success', async () => {
+  let deletedId;
+  const handler = makeHandler({ deleteCourse: (id) => { deletedId = id; } });
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/1' }), res);
+  assert.equal(get().statusCode, 204);
+  assert.equal(deletedId, 1);
 });
 
 // listRepos

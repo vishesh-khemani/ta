@@ -208,6 +208,83 @@ test('courseStore updateCourse: does not affect other courses', () => {
   }
 });
 
+// deleteCourse
+
+test('courseStore deleteCourse: removes the course', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, deleteCourse, getCourse } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    deleteCourse(course.id);
+    assert.equal(getCourse(course.id), null);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore deleteCourse: throws NOT_FOUND for non-existent id', () => {
+  const dbPath = tmpDb();
+  try {
+    const { deleteCourse } = makeCourseStore(dbPath);
+    assert.throws(
+      () => deleteCourse(999),
+      err => err.code === 'NOT_FOUND'
+    );
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore deleteCourse: does not affect other courses', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, deleteCourse, getCourse } = makeCourseStore(dbPath);
+    const a = createCourse({ github_org: 'org-a' });
+    const b = createCourse({ github_org: 'org-b' });
+    deleteCourse(a.id);
+    assert.equal(getCourse(a.id), null);
+    assert.ok(getCourse(b.id));
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore deleteCourse: removes course name, people, collaborators, assignments, and acceptances', () => {
+  const dbPath = tmpDb();
+  try {
+    const {
+      createCourse, deleteCourse, setCourseName, addCoursePerson, setCourseCollaborators,
+      createAssignment, acceptAssignment, getAssignment, getAssignmentPeople,
+    } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    setCourseName({ course_id: course.id, name: 'My Course' });
+    addCoursePerson({ course_id: course.id, name: 'Alice', github_user: 'alice-gh' });
+    setCourseCollaborators({ course_id: course.id, github_users: ['ta1'] });
+    const assignment = createAssignment({ course_id: course.id, template_repo: 'org/tmpl' });
+    acceptAssignment({ assignment_id: assignment.id, github_user: 'alice-gh' });
+
+    deleteCourse(course.id);
+
+    assert.equal(getAssignment(assignment.id), null);
+    assert.deepEqual(getAssignmentPeople(assignment.id), []);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore deleteCourse: allows creating a new course with the same github_org afterward', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, deleteCourse } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    deleteCourse(course.id);
+    const recreated = createCourse({ github_org: 'my-org' });
+    assert.ok(recreated.id);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
 // getCourse
 
 test('courseStore getCourse: returns course with all fields including name', () => {

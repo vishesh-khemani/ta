@@ -87,6 +87,19 @@ export class CourseView {
     });
   }
 
+  onDelete(handler) {
+    this._coursesList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.delete-btn');
+      if (!btn) return;
+      const card = btn.closest('.course-card');
+      if (!card) return;
+      const id = parseInt(card.dataset.id, 10);
+      const name = card.dataset.githubOrg;
+      if (!window.confirm(`Delete course "${name}"? This removes all its people, assignments, and settings. This cannot be undone.`)) return;
+      handler(id);
+    });
+  }
+
   setLoading(loading) {
     this._submitBtn.disabled = loading;
     this._submitBtn.textContent = loading ? 'Creating...' : 'Create Course';
@@ -125,7 +138,7 @@ export class CourseView {
       if (c.solution_github_user) settingsParts.push(`<span class="setting-item">Solution user: ${escapeHtml(c.solution_github_user)}</span>`);
       if (collaborators.length > 0) settingsParts.push(`<span class="setting-item">Collaborators: ${escapeHtml(collaborators.join(', '))}</span>`);
       return `
-        <div class="course-card" data-id="${c.id}">
+        <div class="course-card" data-id="${c.id}" data-github-org="${escapeHtml(c.github_org)}">
           <div class="course-card-top">
             <strong>${escapeHtml(c.github_org)}</strong>
             <a href="/admin/courses/course/?id=${c.id}" class="people-link">People</a>
@@ -135,6 +148,7 @@ export class CourseView {
           <div class="settings-display">
             ${settingsParts.join(' · ')}
             <button class="edit-btn">Edit</button>
+            <button class="delete-btn">Delete</button>
           </div>
           <div class="settings-edit hidden">
             <div class="settings-field"><label class="settings-label">Canvas ID</label><input type="text" class="canvas-id-input" value="${escapeHtml(c.canvas_course_id ?? '')}" placeholder="Canvas course ID"></div>

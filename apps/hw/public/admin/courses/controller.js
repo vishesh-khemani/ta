@@ -20,6 +20,7 @@ class CourseController {
     this._view.onEditSave(({ id, canvas_course_id, solution_github_user, collaborators }) =>
       this._onEdit({ id, canvas_course_id, solution_github_user, collaborators })
     );
+    this._view.onDelete((id) => this._onDelete(id));
     await this._loadCourses();
   }
 
@@ -46,6 +47,16 @@ class CourseController {
     this._view.clearError();
     try {
       await this._model.updateCourse({ id, canvas_course_id, solution_github_user, collaborators });
+      await this._loadCourses();
+    } catch (err) {
+      this._view.showError(err.message);
+    }
+  }
+
+  async _onDelete(id) {
+    this._view.clearError();
+    try {
+      await this._model.deleteCourse(id);
       await this._loadCourses();
     } catch (err) {
       this._view.showError(err.message);

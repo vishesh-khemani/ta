@@ -138,6 +138,11 @@ export function makeCourseStore(dbPath) {
   );
   const stmtDeleteName = db.prepare('DELETE FROM course_names WHERE course_id = ?');
   const stmtDeleteCoursePersonJunctions = db.prepare('DELETE FROM course_people WHERE course_id = ?');
+  const stmtDeleteAssignmentAcceptancesByCourse = db.prepare(
+    'DELETE FROM assignment_acceptances WHERE assignment_id IN (SELECT id FROM assignments WHERE course_id = ?)'
+  );
+  const stmtDeleteAssignmentsByCourse = db.prepare('DELETE FROM assignments WHERE course_id = ?');
+  const stmtDeleteCourse = db.prepare('DELETE FROM courses WHERE id = ?');
   const stmtUpsertPerson = db.prepare(
     'INSERT INTO people (canvas_user_id, name, sis_id) VALUES (@canvas_user_id, @name, @sis_id) ON CONFLICT(canvas_user_id) DO UPDATE SET name = excluded.name, sis_id = excluded.sis_id RETURNING id'
   );
@@ -218,6 +223,19 @@ export function makeCourseStore(dbPath) {
     stmtDeleteCourseCollaborators.run(course_id);
     for (const github_user of github_users) {
       stmtInsertCourseCollaborator.run(course_id, github_user);
+    }
+  });
+  const deleteCourseTx = db.transaction((course_id) => {
+    stmtDeleteAssignmentAcceptancesByCourse.run(course_id);
+    stmtDeleteAssignmentsByCourse.run(course_id);
+    stmtDeleteCourseCollaborators.run(course_id);
+    stmtDeleteCoursePersonJunctions.run(course_id);
+    stmtDeleteName.run(course_id);
+    const result = stmtDeleteCourse.run(course_id);
+    if (result.changes === 0) {
+      const e = new Error('course not found');
+      e.code = 'NOT_FOUND';
+      throw e;
     }
   });
   const setCoursePeopleTx = db.transaction(({ course_id, people }) => {
@@ -309,6 +327,10 @@ export function makeCourseStore(dbPath) {
       throw e;
     }
     return stmtGetById.get(id);
+  }
+
+  function deleteCourse(id) {
+    deleteCourseTx(id);
   }
 
   function getCourse(id) {
@@ -581,5 +603,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, setCourseName, deleteCourseName, setCoursePeople, deleteCoursePeople, getCoursePeople, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, setCoursePeople, deleteCoursePeople, getCoursePeople, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators };
 }

@@ -12,12 +12,13 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators, canvasClient = null, githubClient = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators, canvasClient = null, githubClient = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
     this._listCourses = listCourses;
     this._updateCourse = updateCourse;
+    this._deleteCourse = deleteCourse;
     this._syncCourseCanvas = syncCourseCanvas;
     this._clearCourseCanvas = clearCourseCanvas;
     this._refreshCoursePeople = refreshCoursePeople;
@@ -81,6 +82,10 @@ export class CourseHandler {
 
   update() {
     return (req, res) => this._update(req, res);
+  }
+
+  deleteCourse() {
+    return (req, res) => this._deleteCourseHandler(req, res);
   }
 
   listPeople() {
@@ -1051,6 +1056,26 @@ export class CourseHandler {
       await this._syncCanvas(course.id, course.canvas_course_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ course: this._getCourse(course.id) }));
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'course not found' }));
+      }
+      throw err;
+    }
+  }
+
+  _deleteCourseHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    try {
+      this._deleteCourse(id);
+      res.writeHead(204);
+      res.end();
     } catch (err) {
       if (err.code === 'NOT_FOUND') {
         res.writeHead(404, { 'Content-Type': 'application/json' });
