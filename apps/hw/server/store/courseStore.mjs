@@ -191,14 +191,14 @@ export function makeCourseStore(dbPath) {
   const stmtSetClaim = db.prepare(`
     UPDATE people
     SET github_user = ?
-    WHERE canvas_user_id = ?
+    WHERE id = ?
       AND github_user IS NULL
       AND id IN (SELECT person_id FROM course_people WHERE course_id = ?)
   `);
   const stmtUnsetClaim = db.prepare(`
     UPDATE people
     SET github_user = NULL
-    WHERE canvas_user_id = ?
+    WHERE id = ?
       AND id IN (SELECT person_id FROM course_people WHERE course_id = ?)
   `);
   const stmtAllCoursePeopleCounts = db.prepare(
@@ -539,9 +539,9 @@ export function makeCourseStore(dbPath) {
     return stmtGetUnclaimedStudents.all(course_id);
   }
 
-  function setClaim({ course_id, canvas_user_id, github_username }) {
+  function setClaim({ course_id, person_id, github_username }) {
     try {
-      const result = stmtSetClaim.run(github_username, canvas_user_id, course_id);
+      const result = stmtSetClaim.run(github_username, person_id, course_id);
       if (result.changes === 0) {
         const e = new Error('slot taken or not found');
         e.code = 'SLOT_TAKEN';
@@ -586,8 +586,8 @@ export function makeCourseStore(dbPath) {
     return stmtGetPersonByGithubUser.get(github_user) ?? null;
   }
 
-  function unsetClaim({ course_id, canvas_user_id }) {
-    const result = stmtUnsetClaim.run(canvas_user_id, course_id);
+  function unsetClaim({ course_id, person_id }) {
+    const result = stmtUnsetClaim.run(person_id, course_id);
     if (result.changes === 0) {
       const e = new Error('not found');
       e.code = 'NOT_FOUND';

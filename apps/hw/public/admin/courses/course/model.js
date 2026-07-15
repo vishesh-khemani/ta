@@ -17,8 +17,8 @@ export class CourseDetailModel {
     return res.json();
   }
 
-  async unlinkClaim(courseId, canvasUserId) {
-    const res = await fetch(`/api/courses/${courseId}/claim?canvas_user_id=${encodeURIComponent(canvasUserId)}`, { method: 'DELETE' });
+  async unlinkClaim(courseId, personId) {
+    const res = await fetch(`/api/courses/${courseId}/claim?person_id=${encodeURIComponent(personId)}`, { method: 'DELETE' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw Object.assign(new Error(data.error ?? 'Failed to unlink'), { status: res.status });

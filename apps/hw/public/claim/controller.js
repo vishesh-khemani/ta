@@ -48,11 +48,11 @@ class ClaimController {
     }
   }
 
-  async _onClaim(canvasUserId) {
+  async _onClaim(personId) {
     this._view.clearError();
     this._view.setSubmitLoading(true);
     try {
-      const data = await this._model.postClaim(this._selectedCourseId, canvasUserId);
+      const data = await this._model.postClaim(this._selectedCourseId, personId);
       this._view.renderClaimed(data);
     } catch (err) {
       if (err.status === 409 && err.message === 'already_claimed') {

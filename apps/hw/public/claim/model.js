@@ -19,11 +19,11 @@ export class ClaimModel {
     return data;
   }
 
-  async postClaim(courseId, canvasUserId) {
+  async postClaim(courseId, personId) {
     const res = await fetch(`/api/courses/${courseId}/claim`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ canvas_user_id: canvasUserId }),
+      body: JSON.stringify({ person_id: personId }),
     });
     const data = await res.json();
     if (!res.ok) throw Object.assign(new Error(data.error ?? 'Failed to claim'), { status: res.status });

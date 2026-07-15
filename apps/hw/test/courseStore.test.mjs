@@ -868,7 +868,8 @@ test('courseStore refreshCoursePeople: preserves github_user claim on existing p
     const { createCourse, refreshCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
+    const alice = getCoursePeople(course.id)[0];
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
     refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
     const people = getCoursePeople(course.id);
     assert.equal(people[0].github_user, 'alice-gh');
@@ -1182,7 +1183,7 @@ test('courseStore getCoursePeople: includes github_user field', () => {
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
     const before = getCoursePeople(course.id);
     assert.equal(before[0].github_user, null);
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
+    setClaim({ course_id: course.id, person_id: before[0].id, github_username: 'alice-gh' });
     const after = getCoursePeople(course.id);
     assert.equal(after[0].github_user, 'alice-gh');
   } finally {
@@ -1203,10 +1204,11 @@ test('courseStore getClaim: returns null when no claim exists', () => {
 test('courseStore getClaim: returns claim row after setClaim', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, setClaim, getClaim } = makeCourseStore(dbPath);
+    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
+    const alice = getCoursePeople(course.id)[0];
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
     const claim = getClaim('alice-gh');
     assert.ok(claim !== null);
     assert.equal(claim.name, 'Alice');
@@ -1221,11 +1223,12 @@ test('courseStore getClaim: returns claim row after setClaim', () => {
 test('courseStore getClaim: returns null after unsetClaim', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, setClaim, getClaim, unsetClaim } = makeCourseStore(dbPath);
+    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getClaim, unsetClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
-    unsetClaim({ course_id: course.id, canvas_user_id: '1' });
+    const alice = getCoursePeople(course.id)[0];
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
+    unsetClaim({ course_id: course.id, person_id: alice.id });
     assert.equal(getClaim('alice-gh'), null);
   } finally {
     cleanup(dbPath);
@@ -1251,10 +1254,11 @@ test('courseStore getUnclaimedStudents: returns all unclaimed entries for course
 test('courseStore getUnclaimedStudents: excludes already-claimed entries', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, setClaim, getUnclaimedStudents } = makeCourseStore(dbPath);
+    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getUnclaimedStudents } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice'), makePerson(2, 'Bob')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
+    const alice = getCoursePeople(course.id).find(p => p.name === 'Alice');
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
     const students = getUnclaimedStudents(course.id);
     assert.equal(students.length, 1);
     assert.equal(students[0].name, 'Bob');
@@ -1279,6 +1283,21 @@ test('courseStore getUnclaimedStudents: returns entries of any role, not just st
   }
 });
 
+test('courseStore setClaim: claims a manually-added person with no canvas_user_id', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, addCoursePerson, setClaim, getClaim, getUnclaimedStudents } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    const person = addCoursePerson({ course_id: course.id, name: 'Manual Person', role: 'Lurker' });
+    assert.equal(person.canvas_user_id, null);
+    assert.equal(getUnclaimedStudents(course.id).length, 1);
+    setClaim({ course_id: course.id, person_id: person.id, github_username: 'manual-gh' });
+    assert.equal(getClaim('manual-gh').name, 'Manual Person');
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
 test('courseStore getUnclaimedStudents: does not return entries from other courses', () => {
   const dbPath = tmpDb();
   try {
@@ -1298,23 +1317,24 @@ test('courseStore getUnclaimedStudents: does not return entries from other cours
 test('courseStore setClaim: sets github_user on matching entry', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, setClaim, getClaim } = makeCourseStore(dbPath);
+    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
+    const alice = getCoursePeople(course.id)[0];
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
     assert.ok(getClaim('alice-gh') !== null);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore setClaim: throws SLOT_TAKEN when canvas_user_id not in course', () => {
+test('courseStore setClaim: throws SLOT_TAKEN when person not in course', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, setClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     assert.throws(
-      () => setClaim({ course_id: course.id, canvas_user_id: '999', github_username: 'alice-gh' }),
+      () => setClaim({ course_id: course.id, person_id: 999, github_username: 'alice-gh' }),
       err => err.code === 'SLOT_TAKEN'
     );
   } finally {
@@ -1325,12 +1345,13 @@ test('courseStore setClaim: throws SLOT_TAKEN when canvas_user_id not in course'
 test('courseStore setClaim: throws SLOT_TAKEN when entry already has a github_user', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, setClaim } = makeCourseStore(dbPath);
+    const { createCourse, setCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'first-gh' });
+    const alice = getCoursePeople(course.id)[0];
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'first-gh' });
     assert.throws(
-      () => setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'second-gh' }),
+      () => setClaim({ course_id: course.id, person_id: alice.id, github_username: 'second-gh' }),
       err => err.code === 'SLOT_TAKEN'
     );
   } finally {
@@ -1341,14 +1362,16 @@ test('courseStore setClaim: throws SLOT_TAKEN when entry already has a github_us
 test('courseStore setClaim: throws ALREADY_CLAIMED when github_username is already used elsewhere', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, setClaim } = makeCourseStore(dbPath);
+    const { createCourse, setCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
     const a = createCourse({ github_org: 'org-a' });
     const b = createCourse({ github_org: 'org-b' });
     setCoursePeople({ course_id: a.id, people: [makePerson(1, 'Alice')] });
     setCoursePeople({ course_id: b.id, people: [makePerson(2, 'Alice2')] });
-    setClaim({ course_id: a.id, canvas_user_id: '1', github_username: 'alice-gh' });
+    const alice = getCoursePeople(a.id)[0];
+    const alice2 = getCoursePeople(b.id)[0];
+    setClaim({ course_id: a.id, person_id: alice.id, github_username: 'alice-gh' });
     assert.throws(
-      () => setClaim({ course_id: b.id, canvas_user_id: '2', github_username: 'alice-gh' }),
+      () => setClaim({ course_id: b.id, person_id: alice2.id, github_username: 'alice-gh' }),
       err => err.code === 'ALREADY_CLAIMED'
     );
   } finally {
@@ -1362,21 +1385,22 @@ test('courseStore unsetClaim: clears github_user from entry', () => {
     const { createCourse, setCoursePeople, setClaim, unsetClaim, getCoursePeople } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    setClaim({ course_id: course.id, canvas_user_id: '1', github_username: 'alice-gh' });
-    unsetClaim({ course_id: course.id, canvas_user_id: '1' });
+    const alice = getCoursePeople(course.id)[0];
+    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
+    unsetClaim({ course_id: course.id, person_id: alice.id });
     assert.equal(getCoursePeople(course.id)[0].github_user, null);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore unsetClaim: throws NOT_FOUND when canvas_user_id not in course', () => {
+test('courseStore unsetClaim: throws NOT_FOUND when person not in course', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, unsetClaim } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     assert.throws(
-      () => unsetClaim({ course_id: course.id, canvas_user_id: '999' }),
+      () => unsetClaim({ course_id: course.id, person_id: 999 }),
       err => err.code === 'NOT_FOUND'
     );
   } finally {

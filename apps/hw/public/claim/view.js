@@ -54,12 +54,12 @@ export class ClaimView {
       nameSection = '<p class="empty">No unclaimed students in this course.</p>';
     } else {
       const studentOptions = students.map(s =>
-        `<option value="${escapeHtml(s.canvas_user_id)}">${escapeHtml(s.name ?? s.canvas_user_id)}</option>`
+        `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name ?? s.canvas_user_id)}</option>`
       ).join('');
       nameSection = `
         <div class="field">
           <label for="student-select">Your name</label>
-          <select id="student-select" name="canvas_user_id">
+          <select id="student-select" name="person_id">
             <option value="">Select your name...</option>
             ${studentOptions}
           </select>

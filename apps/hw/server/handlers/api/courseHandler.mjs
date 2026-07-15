@@ -976,13 +976,13 @@ export class CourseHandler {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid_body' }));
     }
-    const { canvas_user_id } = body;
-    if (!canvas_user_id || typeof canvas_user_id !== 'string') {
+    const personId = Number(body.person_id);
+    if (!Number.isFinite(personId)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'canvas_user_id is required' }));
+      return res.end(JSON.stringify({ error: 'person_id is required' }));
     }
     try {
-      this._setClaim({ course_id: id, canvas_user_id, github_username: req.user.github_username });
+      this._setClaim({ course_id: id, person_id: personId, github_username: req.user.github_username });
     } catch (err) {
       if (err.code === 'ALREADY_CLAIMED') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -1007,13 +1007,14 @@ export class CourseHandler {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid id' }));
     }
-    const canvas_user_id = new URL(req.url, 'http://localhost').searchParams.get('canvas_user_id');
-    if (!canvas_user_id) {
+    const personIdParam = new URL(req.url, 'http://localhost').searchParams.get('person_id');
+    const personId = Number(personIdParam);
+    if (!personIdParam || !Number.isFinite(personId)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'canvas_user_id is required' }));
+      return res.end(JSON.stringify({ error: 'person_id is required' }));
     }
     try {
-      this._unsetClaim({ course_id: id, canvas_user_id });
+      this._unsetClaim({ course_id: id, person_id: personId });
       res.writeHead(204);
       res.end();
     } catch (err) {
