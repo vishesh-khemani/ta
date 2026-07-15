@@ -47,7 +47,7 @@ export class View {
       nameSection = '<p class="empty-msg">No unclaimed names in this course.</p>';
     } else {
       const studentOptions = students.map(s =>
-        `<option value="${escapeHtml(s.canvas_user_id)}">${escapeHtml(s.name ?? s.canvas_user_id)}</option>`
+        `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name ?? s.canvas_user_id)}</option>`
       ).join('');
       nameSection = `
         <div class="field">
