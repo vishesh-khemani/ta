@@ -200,6 +200,14 @@ export const RUNNERS = {
     timeout: 10000,
     extraFlags: ['-v', `${ARCHSIM_JAR}:/app/archsim.jar:ro`],
   }),
+  arm: (code, tmpDir) => ({
+    file: join(tmpDir, 'code.asm'),
+    content: code,
+    image: 'eclipse-temurin:25-jre-alpine',
+    cmd: ['java', '-jar', '/app/archsim.jar', 'arm', 'code.asm'],
+    timeout: 10000,
+    extraFlags: ['-v', `${ARCHSIM_JAR}:/app/archsim.jar:ro`],
+  }),
 };
 
 export async function run(language, code, args = [], stdin = '') {

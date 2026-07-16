@@ -19,3 +19,21 @@ test('mips runner mounts archsim.jar read-only at /app/archsim.jar', () => {
   const mount = extraFlags[mountIdx + 1];
   assert.ok(mount.endsWith('archsim.jar:/app/archsim.jar:ro'), `unexpected mount spec: ${mount}`);
 });
+
+test('arm runner writes an .asm file', () => {
+  const { file } = RUNNERS.arm('mov r0, #1', '/tmp/some-dir');
+  assert.equal(file, '/tmp/some-dir/code.asm');
+});
+
+test('arm runner invokes the bundled jar against the written file', () => {
+  const { cmd } = RUNNERS.arm('mov r0, #1', '/tmp/some-dir');
+  assert.deepEqual(cmd, ['java', '-jar', '/app/archsim.jar', 'arm', 'code.asm']);
+});
+
+test('arm runner mounts archsim.jar read-only at /app/archsim.jar', () => {
+  const { extraFlags } = RUNNERS.arm('mov r0, #1', '/tmp/some-dir');
+  const mountIdx = extraFlags.indexOf('-v');
+  assert.ok(mountIdx !== -1, 'expected a -v mount flag');
+  const mount = extraFlags[mountIdx + 1];
+  assert.ok(mount.endsWith('archsim.jar:/app/archsim.jar:ro'), `unexpected mount spec: ${mount}`);
+});
