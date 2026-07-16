@@ -9,13 +9,13 @@ test('mips runner writes an .asm file', () => {
 
 test('mips runner invokes the bundled jar against the written file', () => {
   const { cmd } = RUNNERS.mips('addi $t0, $zero, 1', '/tmp/some-dir');
-  assert.deepEqual(cmd, ['java', '-jar', '/app/mips.jar', 'code.asm']);
+  assert.deepEqual(cmd, ['java', '-jar', '/app/archsim.jar', 'mips', 'code.asm']);
 });
 
-test('mips runner mounts mips.jar read-only at /app/mips.jar', () => {
+test('mips runner mounts archsim.jar read-only at /app/archsim.jar', () => {
   const { extraFlags } = RUNNERS.mips('addi $t0, $zero, 1', '/tmp/some-dir');
   const mountIdx = extraFlags.indexOf('-v');
   assert.ok(mountIdx !== -1, 'expected a -v mount flag');
   const mount = extraFlags[mountIdx + 1];
-  assert.ok(mount.endsWith('mips.jar:/app/mips.jar:ro'), `unexpected mount spec: ${mount}`);
+  assert.ok(mount.endsWith('archsim.jar:/app/archsim.jar:ro'), `unexpected mount spec: ${mount}`);
 });

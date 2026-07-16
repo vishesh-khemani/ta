@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { checkDockerAvailable, dockerRun, shWithArgs } from '../../../shared/server/dockerSandbox.mjs';
 
 const TOYSCRIPT_JAR = join(fileURLToPath(new URL('.', import.meta.url)), 'toyscript.jar');
-const MIPS_JAR = join(fileURLToPath(new URL('.', import.meta.url)), 'mips.jar');
+const ARCHSIM_JAR = join(fileURLToPath(new URL('.', import.meta.url)), 'archsim.jar');
 
 checkDockerAvailable();
 
@@ -196,9 +196,9 @@ export const RUNNERS = {
     file: join(tmpDir, 'code.asm'),
     content: code,
     image: 'eclipse-temurin:25-jre-alpine',
-    cmd: ['java', '-jar', '/app/mips.jar', 'code.asm'],
+    cmd: ['java', '-jar', '/app/archsim.jar', 'mips', 'code.asm'],
     timeout: 10000,
-    extraFlags: ['-v', `${MIPS_JAR}:/app/mips.jar:ro`],
+    extraFlags: ['-v', `${ARCHSIM_JAR}:/app/archsim.jar:ro`],
   }),
 };
 
