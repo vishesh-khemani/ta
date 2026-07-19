@@ -13,8 +13,9 @@ export const LANGUAGES = [
   { value: 'scheme',     label: 'Scheme' },
   { value: 'toyscript', label: 'ToyScript' },
   { value: 'mips',      label: 'MIPS' },
-  { value: 'arm',       label: 'ARM' },
   { value: 'legv8',     label: 'LEGv8' },
+  { value: 'arm32',     label: 'ARM32' },
+  { value: 'thumb2',    label: 'Thumb2' },
 ];
 
 export function applyUrlParams(params, view) {

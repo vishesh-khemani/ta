@@ -13,11 +13,12 @@ const CM_MODES = {
   scheme:     'text/x-scheme',
   toyscript:  'text/plain',
   mips:       'text/plain',
-  arm:        'text/plain',
   legv8:      'text/plain',
+  arm32:      'text/plain',
+  thumb2:     'text/plain',
 };
 
-const NO_ARGS_STDIN_LANGUAGES = new Set(['mips', 'arm', 'legv8', 'toyscript']);
+const NO_ARGS_STDIN_LANGUAGES = new Set(['mips', 'legv8', 'arm32', 'thumb2', 'toyscript']);
 
 export class RunnerView {
   constructor() {
