@@ -110,6 +110,7 @@ function wrapArmCortexMIfNeeded(code) {
     '    ldr r1, =0x20026   @ ADP_Stopped_ApplicationExit',
     '    bkpt 0xAB          @ ARM semihosting exit trap',
     '    b done             @ safety net',
+    '',
   ].join('\n');
 }
 
