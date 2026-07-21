@@ -35,7 +35,15 @@ jobs:
         run: npm run test:ui
 
       - name: Build QEMU ARM Cortex-M image
-        run: docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cortexm
+        # The self-hosted runner's `docker` is configured with a keychain-backed
+        # credential store, which fails non-interactively even for anonymous
+        # public pulls. Use a throwaway config with no credsStore so the CLI
+        # never calls the credential helper for this build.
+        run: |
+          config_dir=$(mktemp -d)
+          echo '{}' > "$config_dir/config.json"
+          docker --config "$config_dir" build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cortexm
+          rm -rf "$config_dir"
 
       - name: Ensure data directory exists
         run: mkdir -p "$HOME/Documents/code-data"
