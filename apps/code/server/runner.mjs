@@ -93,6 +93,7 @@ function wrapArmCortexMIfNeeded(code) {
   if (/\.section\s+\.vectors/.test(code)) return code;
 
   return [
+    '.syntax unified',
     '.section .vectors',
     'vector_table:',
     '    .word 0x20005000        @ initial SP (top of SRAM, cortex-m3/stm32vl)',
