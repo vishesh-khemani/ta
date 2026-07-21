@@ -257,7 +257,7 @@ export const RUNNERS = {
       'arm-none-eabi-as -mthumb -mcpu=cortex-m3 -o code.o code.S && ' +
       'arm-none-eabi-ld -T /app/map.ld code.o -o code.elf && ' +
       'qemu-system-arm -M stm32vldiscovery -cpu cortex-m3 -nographic ' +
-      '-monitor null -serial null -semihosting -kernel code.elf',
+      '-monitor null -serial null -semihosting -d cpu -kernel code.elf',
       args
     ),
     timeout: 15000,
