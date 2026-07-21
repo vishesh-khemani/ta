@@ -73,3 +73,40 @@ test('thumb2 runner mounts archsim.jar read-only at /app/archsim.jar', () => {
   const mount = extraFlags[mountIdx + 1];
   assert.ok(mount.endsWith('archsim.jar:/app/archsim.jar:ro'), `unexpected mount spec: ${mount}`);
 });
+
+test('armcortexm runner writes a .S file', () => {
+  const { file } = RUNNERS.armcortexm('mov r1, #1', '/tmp/some-dir');
+  assert.equal(file, '/tmp/some-dir/code.S');
+});
+
+test('armcortexm runner wraps bare code in a vector table and reset handler', () => {
+  const { content } = RUNNERS.armcortexm('mov r1, #1', '/tmp/some-dir');
+  assert.match(content, /\.section \.vectors/);
+  assert.match(content, /reset_handler:/);
+  assert.match(content, /^ {4}mov r1, #1$/m);
+  assert.match(content, /bkpt 0xAB/);
+});
+
+test('armcortexm runner passes through code that already defines .section .vectors', () => {
+  const raw = '.section .vectors\nvector_table:\n    .word 0x0\n';
+  const { content } = RUNNERS.armcortexm(raw, '/tmp/some-dir');
+  assert.equal(content, raw);
+});
+
+test('armcortexm runner uses the qemu-arm-cortexm image', () => {
+  const { image } = RUNNERS.armcortexm('mov r1, #1', '/tmp/some-dir');
+  assert.equal(image, 'ta-qemu-arm-cortexm:latest');
+});
+
+test('armcortexm runner assembles, links, and boots the elf under qemu-system-arm', () => {
+  const { cmd } = RUNNERS.armcortexm('mov r1, #1', '/tmp/some-dir');
+  assert.deepEqual(cmd, [
+    'sh',
+    '-c',
+    'arm-none-eabi-as -mthumb -mcpu=cortex-m3 -o code.o code.S && ' +
+      'arm-none-eabi-ld -T /app/map.ld code.o -o code.elf && ' +
+      'qemu-system-arm -M stm32vldiscovery -cpu cortex-m3 -nographic ' +
+      '-monitor null -serial null -semihosting -kernel code.elf',
+    '_',
+  ]);
+});

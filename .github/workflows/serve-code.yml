@@ -34,6 +34,9 @@ jobs:
         working-directory: ./apps/code
         run: npm run test:ui
 
+      - name: Build QEMU ARM Cortex-M image
+        run: docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cortexm
+
       - name: Ensure data directory exists
         run: mkdir -p "$HOME/Documents/code-data"
 

@@ -89,6 +89,30 @@ function wrapCppIfNeeded(code) {
   ].join('\n');
 }
 
+function wrapArmCortexMIfNeeded(code) {
+  if (/\.section\s+\.vectors/.test(code)) return code;
+
+  return [
+    '.section .vectors',
+    'vector_table:',
+    '    .word 0x20005000        @ initial SP (top of SRAM, cortex-m3/stm32vl)',
+    '    .word reset_handler + 1 @ +1 sets the Thumb bit',
+    '',
+    '.section .text',
+    '.align 1',
+    '.thumb_func',
+    '.type reset_handler, %function',
+    'reset_handler:',
+    ...code.split('\n').map(l => '    ' + l),
+    '    b done',
+    'done:',
+    '    mov r0, #0x18      @ SYS_EXIT',
+    '    ldr r1, =0x20026   @ ADP_Stopped_ApplicationExit',
+    '    bkpt 0xAB          @ ARM semihosting exit trap',
+    '    b done             @ safety net',
+  ].join('\n');
+}
+
 export const RUNNERS = {
   javascript: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.js'),
@@ -223,6 +247,20 @@ export const RUNNERS = {
     cmd: ['java', '-jar', '/app/archsim.jar', 'thumb2', 'code.asm'],
     timeout: 10000,
     extraFlags: ['-v', `${ARCHSIM_JAR}:/app/archsim.jar:ro`],
+  }),
+  armcortexm: (code, tmpDir, args = []) => ({
+    file: join(tmpDir, 'code.S'),
+    content: wrapArmCortexMIfNeeded(code),
+    image: 'ta-qemu-arm-cortexm:latest',
+    cmd: shWithArgs(
+      'arm-none-eabi-as -mthumb -mcpu=cortex-m3 -o code.o code.S && ' +
+      'arm-none-eabi-ld -T /app/map.ld code.o -o code.elf && ' +
+      'qemu-system-arm -M stm32vldiscovery -cpu cortex-m3 -nographic ' +
+      '-monitor null -serial null -semihosting -kernel code.elf',
+      args
+    ),
+    timeout: 15000,
+    memory: '256m',
   }),
 };
 

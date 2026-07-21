@@ -16,6 +16,7 @@ export const LANGUAGES = [
   { value: 'legv8',     label: 'LEGv8' },
   { value: 'arm32',     label: 'ARM32' },
   { value: 'thumb2',    label: 'Thumb2' },
+  { value: 'armcortexm', label: 'ARM Cortex-M (QEMU)' },
 ];
 
 export function applyUrlParams(params, view) {
