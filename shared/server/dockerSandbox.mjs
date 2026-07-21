@@ -33,11 +33,12 @@ export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFla
       image,
       ...cmd,
     ];
-    // Node's execFile `timeout` option only signals the `docker` CLI client
-    // process, not the container — some images (e.g. long-running emulators)
-    // don't reliably die from that alone. `docker kill` targets the container
-    // directly and is the actual enforcement; the deadline below just decides
-    // when to fire it.
+    // Node's execFile `timeout`/`maxBuffer` enforcement only kills the `docker`
+    // CLI client process, not the container — some images (e.g. long-running
+    // emulators) don't reliably die from that alone. `docker kill` targets the
+    // container directly; the deadline below just decides when to fire it for
+    // a hang, and the callback fires it again as a backstop if the client was
+    // killed for exceeding maxBuffer before the container itself stopped.
     let timedOut = false;
     const killTimer = setTimeout(() => {
       timedOut = true;
@@ -46,7 +47,12 @@ export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFla
     const child = execFile('docker', args, { maxBuffer: 100 * 1024 },
       (err, stdout, stderr) => {
         clearTimeout(killTimer);
-        resolve(finish(timedOut ? { killed: true } : err, stdout, stderr));
+        const maxBufferHit = err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+        if (timedOut || maxBufferHit) {
+          execFile('docker', ['kill', name], () => resolve(finish({ killed: true }, stdout, stderr)));
+        } else {
+          resolve(finish(err, stdout, stderr));
+        }
       });
     // The program may exit without reading stdin (e.g. no Scanner calls),
     // which closes the pipe early and would otherwise raise an EPIPE error.
