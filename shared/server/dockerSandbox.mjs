@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 
 export function checkDockerAvailable() {
   execFile('docker', ['version'], { timeout: 5000 }, err => {
@@ -20,8 +21,10 @@ export const BASE_FLAGS = [
 
 export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFlags = [], stdin = '') {
   return new Promise(resolve => {
+    const name = `sandbox_${randomBytes(8).toString('hex')}`;
     const args = [
       'run',
+      '--name', name,
       ...BASE_FLAGS,
       ...extraFlags,
       '--memory', memory,
@@ -30,8 +33,21 @@ export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFla
       image,
       ...cmd,
     ];
-    const child = execFile('docker', args, { timeout, maxBuffer: 100 * 1024 },
-      (err, stdout, stderr) => resolve(finish(err, stdout, stderr)));
+    // Node's execFile `timeout` option only signals the `docker` CLI client
+    // process, not the container — some images (e.g. long-running emulators)
+    // don't reliably die from that alone. `docker kill` targets the container
+    // directly and is the actual enforcement; the deadline below just decides
+    // when to fire it.
+    let timedOut = false;
+    const killTimer = setTimeout(() => {
+      timedOut = true;
+      execFile('docker', ['kill', name], () => {});
+    }, timeout);
+    const child = execFile('docker', args, { maxBuffer: 100 * 1024 },
+      (err, stdout, stderr) => {
+        clearTimeout(killTimer);
+        resolve(finish(timedOut ? { killed: true } : err, stdout, stderr));
+      });
     // The program may exit without reading stdin (e.g. no Scanner calls),
     // which closes the pipe early and would otherwise raise an EPIPE error.
     child.stdin.on('error', () => {});
