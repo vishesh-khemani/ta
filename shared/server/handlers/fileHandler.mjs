@@ -32,7 +32,7 @@ export class FileHandler {
         if (!this.sharedPublicDir) throw new Error('Not found');
         content = await readFile(this._getSharedFilePath(req));
       }
-      res.writeHead(200, { 'Content-Type': mime });
+      res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store' });
       res.end(content);
     } catch {
       this._notFound(res);

@@ -1,5 +1,5 @@
 import { join } from 'path';
-import { runMavenTests } from '../testRunner.mjs';
+import { runTests } from '../testRunner.mjs';
 
 export class TestHandler {
   constructor({ reposDir, cookiePat, adminUsernames, testStore, cloneStore }) {
@@ -50,7 +50,7 @@ export class TestHandler {
         return;
       }
       const repoDir = join(this._reposDir, courseId, assignmentId, repo);
-      const result = await runMavenTests(repoDir);
+      const result = await runTests(repoDir);
       this._testStore.recordResult(courseId, assignmentId, repo, result);
       const stored = this._testStore.getResult(courseId, assignmentId, repo);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -71,7 +71,7 @@ export class TestHandler {
 
       for (const { repo } of cloned) {
         const repoDir = join(this._reposDir, courseId, assignmentId, repo);
-        const result = await runMavenTests(repoDir);
+        const result = await runTests(repoDir);
         this._testStore.recordResult(courseId, assignmentId, repo, result);
         results.push(this._testStore.getResult(courseId, assignmentId, repo));
       }

@@ -35,19 +35,23 @@ jobs:
         working-directory: ./apps/hw
         run: npm run test:ui
 
+      - name: Write .env
+        working-directory: ./apps/hw
+        run: |
+          printf 'APP_URL=https://hw.visheshk.org\nJWT_SECRET=%s\nPORT=3006\nCANVAS_API_URL=https://lwtech.instructure.com\nCANVAS_API_TOKEN=%s\nGITHUB_TOKEN=%s\n' \
+            "$JWT_SECRET" "$CANVAS_API_TOKEN" "$GH_TOKEN" > .env
+          chmod 600 .env
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          CANVAS_API_TOKEN: ${{ secrets.CANVAS_API_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+
       - name: Start server
         working-directory: ./apps/hw
         run: |
           pm2 delete $APP_NAME 2>/dev/null || true
-          pm2 start "node server/main.mjs" --name $APP_NAME
+          pm2 start "npm install && node server/main.mjs" --name $APP_NAME
           pm2 save
-        env:
-          APP_URL: https://hw.visheshk.org
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          PORT: 3006
-          CANVAS_API_URL: https://lwtech.instructure.com
-          CANVAS_API_TOKEN: ${{ secrets.CANVAS_API_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
 
       - name: Run post-deploy e2e tests
         working-directory: ./apps/hw

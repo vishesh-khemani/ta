@@ -101,7 +101,8 @@ kbd {
 }
 
 select,
-textarea {
+textarea,
+input[type="text"] {
   font-family: inherit;
   font-size: 0.95rem;
   color: var(--text);
@@ -115,7 +116,8 @@ textarea {
 }
 
 select:focus,
-textarea:focus {
+textarea:focus,
+input[type="text"]:focus {
   border-color: var(--primary);
 }
 
@@ -175,7 +177,6 @@ textarea:focus {
   margin-top: 28px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
 }
 
 .output-header {
@@ -185,6 +186,8 @@ textarea:focus {
   padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  border-top-left-radius: var(--radius);
+  border-top-right-radius: var(--radius);
 }
 
 .output-label {
@@ -224,4 +227,23 @@ textarea:focus {
   background: #1a1a1a;
   color: #e8e8e8;
   min-height: 80px;
+  min-width: 80px;
+  overflow: auto;
+  resize: both;
+  border-bottom-left-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
+}
+
+.stdin-used-block {
+  border-top: 1px solid var(--border);
+}
+
+.stdin-used-block .output-label {
+  display: block;
+  padding: 8px 12px 0;
+}
+
+.stdin-used-block .output-text {
+  min-height: 0;
+  color: #a8a8a8;
 }

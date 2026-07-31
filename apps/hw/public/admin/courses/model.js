@@ -41,4 +41,12 @@ export class CourseModel {
     if (!res.ok) throw Object.assign(new Error(data.error ?? 'Failed to update course'), { status: res.status });
     return data;
   }
+
+  async deleteCourse(id) {
+    const res = await fetch(`/api/courses/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(data.error ?? 'Failed to delete course'), { status: res.status });
+    }
+  }
 }

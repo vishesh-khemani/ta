@@ -31,13 +31,13 @@ function makeReq(url) {
 }
 
 function makeRes() {
-  let statusCode, contentType, body;
+  let statusCode, contentType, cacheControl, body;
   return {
     res: {
-      writeHead: (code, headers = {}) => { statusCode = code; contentType = headers['Content-Type']; },
+      writeHead: (code, headers = {}) => { statusCode = code; contentType = headers['Content-Type']; cacheControl = headers['Cache-Control']; },
       end: (b) => { body = b; },
     },
-    get: () => ({ statusCode, contentType, body }),
+    get: () => ({ statusCode, contentType, cacheControl, body }),
   };
 }
 
@@ -97,6 +97,13 @@ test('FileHandler: serves unknown extension as application/octet-stream', async 
   await new FileHandler({ publicDir: dir }).handle()(makeReq('/file.bin'), res);
   assert.equal(get().statusCode, 200);
   assert.equal(get().contentType, 'application/octet-stream');
+});
+
+test('FileHandler: sets Cache-Control: no-store so browsers always refetch', async () => {
+  await setup;
+  const { res, get } = makeRes();
+  await new FileHandler({ publicDir: dir }).handle()(makeReq('/app.js'), res);
+  assert.equal(get().cacheControl, 'no-store');
 });
 
 test('FileHandler: trailing slash resolves to index.html', async () => {

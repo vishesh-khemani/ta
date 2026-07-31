@@ -47,9 +47,9 @@ class CourseDetailController {
 
     this._view.renderAddForm();
 
-    this._view.onUnlink(async (canvasUserId) => {
+    this._view.onUnlink(async (personId) => {
       try {
-        await this._model.unlinkClaim(this._courseId, canvasUserId);
+        await this._model.unlinkClaim(this._courseId, personId);
         const { people } = await this._model.getCoursePeople(this._courseId);
         this._view.renderPeople(people);
       } catch (err) {

@@ -4,7 +4,7 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, canvasClient, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, canvasClient, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
@@ -24,6 +24,11 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
       course.canvas_course_id = canvas_course_id;
       course.solution_github_user = solution_github_user ?? null;
       return course;
+    }),
+    deleteCourse: deleteCourse ?? ((id) => {
+      const idx = courses.findIndex(c => c.id === id);
+      if (idx === -1) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
+      courses.splice(idx, 1);
     }),
     setCourseCollaborators: setCourseCollaborators ?? (() => {}),
     syncCourseCanvas: syncCourseCanvas ?? (({ course_id, name }) => {
@@ -490,6 +495,50 @@ test('courseHandler update: does not call clearCourseCanvas when canvas_course_i
   assert.equal(called, false);
 });
 
+// deleteCourse
+
+test('courseHandler deleteCourse: returns 403 for non-admin user', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/1', username: 'other' }), res);
+  assert.equal(get().statusCode, 403);
+  assert.equal(get().body.error, 'forbidden');
+});
+
+test('courseHandler deleteCourse: returns 403 when no user', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/1', username: null }), res);
+  assert.equal(get().statusCode, 403);
+});
+
+test('courseHandler deleteCourse: returns 400 for non-integer id', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/abc' }), res);
+  assert.equal(get().statusCode, 400);
+  assert.equal(get().body.error, 'invalid id');
+});
+
+test('courseHandler deleteCourse: returns 404 when course not found', async () => {
+  const err = new Error('course not found');
+  err.code = 'NOT_FOUND';
+  const handler = makeHandler({ deleteCourse: () => { throw err; } });
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/99' }), res);
+  assert.equal(get().statusCode, 404);
+  assert.equal(get().body.error, 'course not found');
+});
+
+test('courseHandler deleteCourse: returns 204 on success', async () => {
+  let deletedId;
+  const handler = makeHandler({ deleteCourse: (id) => { deletedId = id; } });
+  const { res, get } = makeRes();
+  await handler.deleteCourse()(makeReq({ method: 'DELETE', url: '/api/courses/1' }), res);
+  assert.equal(get().statusCode, 204);
+  assert.equal(deletedId, 1);
+});
+
 // listRepos
 
 test('courseHandler listRepos: returns 403 for non-admin user', async () => {
@@ -901,18 +950,18 @@ test('courseHandler getClaim: returns 400 for non-integer id', async () => {
 test('courseHandler postClaim: returns 404 when course not found', async () => {
   const handler = makeHandler();
   const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/99/claim', body: { canvas_user_id: '1' } }), res);
+  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/99/claim', body: { person_id: 1 } }), res);
   assert.equal(get().statusCode, 404);
   assert.equal(get().body.error, 'course not found');
 });
 
-test('courseHandler postClaim: returns 400 when canvas_user_id is missing', async () => {
+test('courseHandler postClaim: returns 400 when person_id is missing', async () => {
   const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
   const handler = makeHandler({ getCourse: (id) => id === 1 ? course : null });
   const { res, get } = makeRes();
   await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: {} }), res);
   assert.equal(get().statusCode, 400);
-  assert.ok(get().body.error.includes('canvas_user_id'));
+  assert.ok(get().body.error.includes('person_id'));
 });
 
 test('courseHandler postClaim: returns 409 already_claimed when github user is already linked', async () => {
@@ -922,7 +971,7 @@ test('courseHandler postClaim: returns 409 already_claimed when github user is a
     setClaim: () => { const e = new Error('already claimed'); e.code = 'ALREADY_CLAIMED'; throw e; },
   });
   const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { canvas_user_id: '10' } }), res);
+  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { person_id: 10 } }), res);
   assert.equal(get().statusCode, 409);
   assert.equal(get().body.error, 'already_claimed');
 });
@@ -934,7 +983,7 @@ test('courseHandler postClaim: returns 409 slot_taken when entry is already clai
     setClaim: () => { const e = new Error('slot taken'); e.code = 'SLOT_TAKEN'; throw e; },
   });
   const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { canvas_user_id: '10' } }), res);
+  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { person_id: 10 } }), res);
   assert.equal(get().statusCode, 409);
   assert.equal(get().body.error, 'slot_taken');
 });
@@ -948,7 +997,7 @@ test('courseHandler postClaim: returns 200 with claim on success', async () => {
     getClaim: () => claim,
   });
   const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { canvas_user_id: '10' } }), res);
+  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { person_id: 10 } }), res);
   assert.equal(get().statusCode, 200);
   assert.equal(get().body.claimed, true);
   assert.equal(get().body.name, 'Alice');
@@ -959,18 +1008,18 @@ test('courseHandler postClaim: returns 200 with claim on success', async () => {
 test('courseHandler deleteClaim: returns 403 for non-admin user', async () => {
   const handler = makeHandler();
   const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?canvas_user_id=10', username: 'other' }), res);
+  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?person_id=10', username: 'other' }), res);
   assert.equal(get().statusCode, 403);
   assert.equal(get().body.error, 'forbidden');
 });
 
-test('courseHandler deleteClaim: returns 400 when canvas_user_id query param is missing', async () => {
+test('courseHandler deleteClaim: returns 400 when person_id query param is missing', async () => {
   const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
   const handler = makeHandler({ getCourse: (id) => id === 1 ? course : null });
   const { res, get } = makeRes();
   await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim' }), res);
   assert.equal(get().statusCode, 400);
-  assert.ok(get().body.error.includes('canvas_user_id'));
+  assert.ok(get().body.error.includes('person_id'));
 });
 
 test('courseHandler deleteClaim: returns 404 when entry not found', async () => {
@@ -980,7 +1029,7 @@ test('courseHandler deleteClaim: returns 404 when entry not found', async () => 
     unsetClaim: () => { const e = new Error('not found'); e.code = 'NOT_FOUND'; throw e; },
   });
   const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?canvas_user_id=99' }), res);
+  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?person_id=99' }), res);
   assert.equal(get().statusCode, 404);
 });
 
@@ -992,10 +1041,10 @@ test('courseHandler deleteClaim: returns 204 on success', async () => {
     unsetClaim: (args) => { unsetArgs = args; },
   });
   const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?canvas_user_id=10' }), res);
+  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?person_id=10' }), res);
   assert.equal(get().statusCode, 204);
   assert.equal(unsetArgs.course_id, 1);
-  assert.equal(unsetArgs.canvas_user_id, '10');
+  assert.equal(unsetArgs.person_id, 10);
 });
 
 // acceptAssignment

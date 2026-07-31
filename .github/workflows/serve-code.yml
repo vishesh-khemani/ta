@@ -34,8 +34,28 @@ jobs:
         working-directory: ./apps/code
         run: npm run test:ui
 
+      - name: Build QEMU ARM Cortex-M image
+        # The self-hosted runner's `docker` is configured with a keychain-backed
+        # credential store, which fails non-interactively even for anonymous
+        # public pulls. Use a throwaway config with no credsStore so the CLI
+        # never calls the credential helper for this build.
+        run: |
+          config_dir=$(mktemp -d)
+          echo '{}' > "$config_dir/config.json"
+          docker --config "$config_dir" build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cortexm
+          rm -rf "$config_dir"
+
       - name: Ensure data directory exists
         run: mkdir -p "$HOME/Documents/code-data"
+
+      - name: Write .env
+        working-directory: ./apps/code
+        run: |
+          printf 'APP_URL=https://code.visheshk.org\nJWT_SECRET=%s\nPORT=3005\n' \
+            "$JWT_SECRET" > .env
+          chmod 600 .env
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
 
       - name: Start server
         working-directory: ./apps/code
@@ -43,10 +63,6 @@ jobs:
           pm2 delete code 2>/dev/null || true
           pm2 start "node server/main.mjs" --name code
           pm2 save
-        env:
-          APP_URL: https://code.visheshk.org
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          PORT: 3005
 
       - name: Run post-deploy e2e tests
         working-directory: ./apps/code

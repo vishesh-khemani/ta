@@ -4,8 +4,8 @@ import { fileURLToPath } from 'url';
 
 const NOTIFY_PHONE = '2064592658';
 const PM2_HOME = '/Users/visheshkhemani/.pm2';
-const STATE_FILE = '/tmp/pm2-health.json';
-export const MONITORED = new Set(['auth', 'code', 'grade', 'hw', 'poll']);
+const STATE_FILE = '/Users/visheshkhemani/.pm2/health-state.json';
+export const MONITORED = new Set(['auth', 'code', 'dash', 'grade', 'hw', 'poll']);
 
 function notify(msg) {
   try {

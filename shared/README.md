@@ -16,6 +16,9 @@ JWT auth middleware for client apps (not the auth service itself). Checks for a 
 ### `server/handlers/fileHandler.mjs`
 Serves static files. Requires `publicDir` in the constructor. Maps file extensions to MIME types; falls back to `application/octet-stream`. Returns 404 for missing files and blocks path traversal.
 
+### `server/dockerSandbox.mjs`
+Locked-down Docker execution for untrusted code: `--network none`, capped cpu/pids, `--cap-drop ALL`, `--security-opt no-new-privileges`, read-only root filesystem with a writable `/tmp` tmpfs. `checkDockerAvailable()` logs a startup warning if the `docker` CLI isn't reachable. `dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin)` bind-mounts `tmpDir` at `/sandbox` and returns `{ output, exitCode }` (exit code `124` on timeout). `shWithArgs(script, args)` builds a `sh -c` invocation that passes `args` as real argv entries (not string-interpolated) to avoid shell injection. Used by `apps/code`'s playground runner and `apps/grade`'s C++ test runner.
+
 ### `server/accessLog.mjs`
 Middleware factory. `makeAccessLog({ logPath, getUser, adminUsernames, maxSizeBytes, maxRotations })` returns `{ middleware, handler }`.
 
@@ -38,5 +41,5 @@ Adjust the number of `../` to match the depth of the importing file.
 ## Tests
 
 ```sh
-cd shared && node --test   # 39 tests
+cd shared && node --test   # 87 tests
 ```

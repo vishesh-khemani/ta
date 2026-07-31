@@ -205,9 +205,11 @@ export class AssignmentView {
     if (failed.length) parts.push(`${failed.length} failed`);
     let html = `<span class="post-scores-msg">${escapeHtml(parts.join(', ') || 'Done')}</span>`;
     if (failed.length) {
-      html += '<ul class="post-scores-errors">' + failed.map(r =>
-        `<li><code>${escapeHtml(r.repo ?? r.canvas_user_id ?? '?')}</code>: ${escapeHtml(r.error ?? 'unknown error')}</li>`
-      ).join('') + '</ul>';
+      html += '<ul class="post-scores-errors">' + failed.map(r => {
+        const label = r.repo ?? r.canvas_user_id ?? '?';
+        const suffix = r.repo && r.canvas_user_id ? ` (canvas_user_id: ${escapeHtml(r.canvas_user_id)})` : '';
+        return `<li><code>${escapeHtml(label)}</code>${suffix}: ${escapeHtml(r.error ?? 'unknown error')}</li>`;
+      }).join('') + '</ul>';
     }
     const el = document.getElementById('post-scores-result');
     if (el) el.innerHTML = html;
@@ -362,11 +364,11 @@ export class AssignmentView {
       const fileScores = {};
       let totalScore = null;
       if (repo) {
+        const cloned = cloneMap.has(repo);
         let sum = 0;
         for (let i = 0; i < filePoints.length; i++) {
           const { file_path, total_points } = filePoints[i];
-          const delta = this._scoresMap.get(repo)?.get(file_path) ?? 0;
-          const score = total_points + delta;
+          const score = cloned ? (total_points + (this._scoresMap.get(repo)?.get(file_path) ?? 0)) : 0;
           fileScores[`fileScore_${i}`] = score;
           sum += score;
         }

@@ -12,15 +12,26 @@ const CM_MODES = {
   lua:        'text/x-lua',
   scheme:     'text/x-scheme',
   toyscript:  'text/plain',
+  mips:       'text/plain',
+  legv8:      'text/plain',
+  armcortexm: 'text/plain',
 };
+
+const NO_ARGS_STDIN_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript']);
 
 export class RunnerView {
   constructor() {
     this._languageSelect = document.getElementById('language-select');
+    this._argsField      = document.getElementById('args-field');
+    this._argsInput      = document.getElementById('args-input');
+    this._stdinField     = document.getElementById('stdin-field');
+    this._stdinInput     = document.getElementById('stdin-input');
     this._runBtn         = document.getElementById('run-btn');
     this._outputPanel    = document.getElementById('output-panel');
     this._exitBadge      = document.getElementById('exit-badge');
     this._outputText     = document.getElementById('output-text');
+    this._stdinUsedBlock = document.getElementById('stdin-used-block');
+    this._stdinUsedText  = document.getElementById('stdin-used-text');
     this._userInfo       = document.getElementById('user-info');
     this._userAvatar     = document.getElementById('user-avatar');
     this._userBadge      = document.getElementById('user-badge');
@@ -81,6 +92,9 @@ export class RunnerView {
   _updateMode() {
     const lang = this._languageSelect.value;
     this._editor.setOption('mode', CM_MODES[lang] ?? 'text/plain');
+    const hideArgsStdin = NO_ARGS_STDIN_LANGUAGES.has(lang);
+    this._argsField.classList.toggle('hidden', hideArgsStdin);
+    this._stdinField.classList.toggle('hidden', hideArgsStdin);
   }
 
   populateLanguages(languages) {
@@ -92,6 +106,14 @@ export class RunnerView {
       this._languageSelect.append(opt);
     }
     this._updateMode();
+  }
+
+  getArgs() {
+    if (this._argsField.classList.contains('hidden')) return [];
+    return this._argsInput.value.trim().split(/\s+/).filter(Boolean);
+  }
+  getStdin() {
+    return this._stdinField.classList.contains('hidden') ? '' : this._stdinInput.value;
   }
 
   getLanguage() { return this._languageSelect.value; }
@@ -113,19 +135,26 @@ export class RunnerView {
     this._runBtn.textContent = loading ? 'Running…' : 'Run';
   }
 
-  showOutput(output, exitCode) {
+  showOutput(output, exitCode, stdinUsed = '') {
     this._outputPanel.classList.remove('hidden');
     this._outputText.textContent = output;
     const success = exitCode === 0;
     this._exitBadge.textContent = `Exit ${exitCode}`;
     this._exitBadge.className = 'exit-badge ' + (success ? 'exit-success' : 'exit-failure');
+    this._showStdinUsed(stdinUsed);
   }
 
-  showError(message) {
+  showError(message, stdinUsed = '') {
     this._outputPanel.classList.remove('hidden');
     this._outputText.textContent = message;
     this._exitBadge.textContent = 'Error';
     this._exitBadge.className = 'exit-badge exit-failure';
+    this._showStdinUsed(stdinUsed);
+  }
+
+  _showStdinUsed(stdinUsed) {
+    this._stdinUsedBlock.classList.toggle('hidden', !stdinUsed);
+    this._stdinUsedText.textContent = stdinUsed;
   }
 
   showUser(user) {

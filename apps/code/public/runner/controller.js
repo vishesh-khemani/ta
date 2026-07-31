@@ -1,5 +1,5 @@
-import { RunnerModel, LANGUAGES, applyUrlParams } from './model.js';
-import { RunnerView }             from './view.js';
+import { RunnerModel, LANGUAGES, applyUrlParams } from './model.js?v=2';
+import { RunnerView }             from './view.js?v=2';
 
 class RunnerController {
   constructor() {
@@ -19,14 +19,15 @@ class RunnerController {
   async _onRun() {
     if (!this.view.getCode().trim()) return;
     this.view.setLoading(true);
+    const stdin = this.view.getStdin();
     try {
-      const { output, exitCode } = await this.model.run(this.view.getLanguage(), this.view.getCode());
-      this.view.showOutput(output, exitCode);
+      const { output, exitCode } = await this.model.run(this.view.getLanguage(), this.view.getCode(), this.view.getArgs(), stdin);
+      this.view.showOutput(output, exitCode, stdin);
     } catch (err) {
       const msg = err.status === 429
         ? 'Too many concurrent executions. Try again shortly.'
         : (err.output ?? err.error ?? 'Unexpected error.');
-      this.view.showError(msg);
+      this.view.showError(msg, stdin);
     } finally {
       this.view.setLoading(false);
     }

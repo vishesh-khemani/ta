@@ -2,7 +2,7 @@
 
 Sandboxed code execution service. Runs user-submitted code in isolated Docker containers with strict resource limits (0.5 CPUs, 256 MB RAM, read-only filesystem, no network). Used by the poll app for coding questions and available as a standalone runner.
 
-Supported languages: Python, JavaScript, Java, ToyScript (custom JAR-based language).
+Supported languages: Python, JavaScript, Java, ToyScript (custom JAR-based language), MIPS assembly, LEGv8 assembly, [ARM Cortex-M assembly](docs/armcortexm.md) (real QEMU boot of `stm32vldiscovery`/`cortex-m3`).
 
 **Requires Docker.**
 
@@ -14,6 +14,14 @@ cp .env.example .env
 npm install
 npm run dev
 # Docker daemon must be running
+```
+
+Every other language's Docker image is pulled automatically on first use. The `armcortexm`
+language is the one exception — it runs against a locally built image, so build it once
+before submitting `armcortexm` code:
+
+```sh
+docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cortexm
 ```
 
 ## Environment variables

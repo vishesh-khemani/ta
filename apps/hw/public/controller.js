@@ -25,7 +25,7 @@ class Controller {
     }
 
     this._view.onCourseChange(courseId => this._onCourseChange(courseId));
-    this._view.onSubmit(canvasUserId => this._onClaim(canvasUserId));
+    this._view.onSubmit(personId => this._onClaim(personId));
     this._view.onAccept(assignmentId => this._onAccept(assignmentId));
 
     this._view.renderLoading();
@@ -77,11 +77,11 @@ class Controller {
     }
   }
 
-  async _onClaim(canvasUserId) {
+  async _onClaim(personId) {
     this._view.clearError();
     this._view.setSubmitLoading(true);
     try {
-      const data = await this._model.postClaim(this._selectedCourseId, canvasUserId);
+      const data = await this._model.postClaim(this._selectedCourseId, personId);
       this._claimData = data;
       const { assignments } = await this._model.listAssignments(this._selectedCourseId);
       this._view.renderStudentHome({ ...data, assignments });

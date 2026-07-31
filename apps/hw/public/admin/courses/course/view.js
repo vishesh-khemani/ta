@@ -79,7 +79,7 @@ export class CourseDetailView {
               <td>${escapeHtml(p.sis_id ?? '')}</td>
               <td>${p.role ? `<span class="role-badge role-${escapeHtml(p.role)}">${escapeHtml(ROLE_LABELS[p.role] ?? p.role)}</span>` : ''}</td>
               <td>${p.github_user
-                ? `${escapeHtml(p.github_user)} <button class="unlink-btn" data-canvas-user-id="${escapeHtml(p.canvas_user_id)}">Unlink</button>`
+                ? `${escapeHtml(p.github_user)} <button class="unlink-btn" data-person-id="${escapeHtml(String(p.id))}">Unlink</button>`
                 : '<span class="none">-</span>'}</td>
               <td class="row-actions">
                 <button class="edit-btn" data-person-id="${escapeHtml(String(p.id))}">Edit</button>
@@ -167,7 +167,7 @@ export class CourseDetailView {
     this._peopleContainer.addEventListener('click', e => {
       const btn = e.target.closest('.unlink-btn');
       if (!btn) return;
-      handler(btn.dataset.canvasUserId);
+      handler(btn.dataset.personId);
     });
   }
 

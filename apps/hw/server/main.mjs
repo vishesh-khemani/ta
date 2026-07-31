@@ -106,6 +106,7 @@ router.addRoute('GET', url => url === '/api/courses', courseHandler.list());
 router.addRoute('POST', url => url === '/api/courses', courseHandler.create());
 router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.getOne());
 router.addRoute('PATCH', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.update());
+router.addRoute('DELETE', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.deleteCourse());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.listPeople());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/refresh-people$/.test(url), courseHandler.refreshPeople());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.addPerson());

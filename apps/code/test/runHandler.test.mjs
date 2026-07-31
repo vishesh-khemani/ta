@@ -41,6 +41,62 @@ test('runHandler: trims whitespace from code before passing to run', async () =>
   assert.equal(capturedCode, 'print(1)');
 });
 
+test('runHandler: passes args through to run', async () => {
+  let capturedArgs;
+  const handler = new RunHandler({ run: async (_lang, _code, args) => { capturedArgs = args; return { output: '', exitCode: 0 }; } });
+  const { res } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'import sys; print(sys.argv)', args: ['foo', 'bar'] }), res);
+  assert.deepEqual(capturedArgs, ['foo', 'bar']);
+});
+
+test('runHandler: defaults args to empty array when omitted', async () => {
+  let capturedArgs;
+  const handler = new RunHandler({ run: async (_lang, _code, args) => { capturedArgs = args; return { output: '', exitCode: 0 }; } });
+  const { res } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)' }), res);
+  assert.deepEqual(capturedArgs, []);
+});
+
+test('runHandler: non-array args returns 400 invalid_args', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)', args: 'foo bar' }), res);
+  assert.equal(get().statusCode, 400);
+  assert.equal(get().body.error, 'invalid_args');
+});
+
+test('runHandler: array args with non-string element returns 400 invalid_args', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)', args: ['ok', 42] }), res);
+  assert.equal(get().statusCode, 400);
+  assert.equal(get().body.error, 'invalid_args');
+});
+
+test('runHandler: passes stdin through to run', async () => {
+  let capturedStdin;
+  const handler = new RunHandler({ run: async (_lang, _code, _args, stdin) => { capturedStdin = stdin; return { output: '', exitCode: 0 }; } });
+  const { res } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'input()', stdin: 'hello\nworld\n' }), res);
+  assert.equal(capturedStdin, 'hello\nworld\n');
+});
+
+test('runHandler: defaults stdin to empty string when omitted', async () => {
+  let capturedStdin;
+  const handler = new RunHandler({ run: async (_lang, _code, _args, stdin) => { capturedStdin = stdin; return { output: '', exitCode: 0 }; } });
+  const { res } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)' }), res);
+  assert.equal(capturedStdin, '');
+});
+
+test('runHandler: non-string stdin returns 400 invalid_stdin', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)', stdin: 42 }), res);
+  assert.equal(get().statusCode, 400);
+  assert.equal(get().body.error, 'invalid_stdin');
+});
+
 // ── validation ─────────────────────────────────────────────────────────────────
 
 test('runHandler: missing language returns 400', async () => {

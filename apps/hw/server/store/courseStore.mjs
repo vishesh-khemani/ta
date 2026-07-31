@@ -138,6 +138,11 @@ export function makeCourseStore(dbPath) {
   );
   const stmtDeleteName = db.prepare('DELETE FROM course_names WHERE course_id = ?');
   const stmtDeleteCoursePersonJunctions = db.prepare('DELETE FROM course_people WHERE course_id = ?');
+  const stmtDeleteAssignmentAcceptancesByCourse = db.prepare(
+    'DELETE FROM assignment_acceptances WHERE assignment_id IN (SELECT id FROM assignments WHERE course_id = ?)'
+  );
+  const stmtDeleteAssignmentsByCourse = db.prepare('DELETE FROM assignments WHERE course_id = ?');
+  const stmtDeleteCourse = db.prepare('DELETE FROM courses WHERE id = ?');
   const stmtUpsertPerson = db.prepare(
     'INSERT INTO people (canvas_user_id, name, sis_id) VALUES (@canvas_user_id, @name, @sis_id) ON CONFLICT(canvas_user_id) DO UPDATE SET name = excluded.name, sis_id = excluded.sis_id RETURNING id'
   );
@@ -186,14 +191,14 @@ export function makeCourseStore(dbPath) {
   const stmtSetClaim = db.prepare(`
     UPDATE people
     SET github_user = ?
-    WHERE canvas_user_id = ?
+    WHERE id = ?
       AND github_user IS NULL
       AND id IN (SELECT person_id FROM course_people WHERE course_id = ?)
   `);
   const stmtUnsetClaim = db.prepare(`
     UPDATE people
     SET github_user = NULL
-    WHERE canvas_user_id = ?
+    WHERE id = ?
       AND id IN (SELECT person_id FROM course_people WHERE course_id = ?)
   `);
   const stmtAllCoursePeopleCounts = db.prepare(
@@ -218,6 +223,19 @@ export function makeCourseStore(dbPath) {
     stmtDeleteCourseCollaborators.run(course_id);
     for (const github_user of github_users) {
       stmtInsertCourseCollaborator.run(course_id, github_user);
+    }
+  });
+  const deleteCourseTx = db.transaction((course_id) => {
+    stmtDeleteAssignmentAcceptancesByCourse.run(course_id);
+    stmtDeleteAssignmentsByCourse.run(course_id);
+    stmtDeleteCourseCollaborators.run(course_id);
+    stmtDeleteCoursePersonJunctions.run(course_id);
+    stmtDeleteName.run(course_id);
+    const result = stmtDeleteCourse.run(course_id);
+    if (result.changes === 0) {
+      const e = new Error('course not found');
+      e.code = 'NOT_FOUND';
+      throw e;
     }
   });
   const setCoursePeopleTx = db.transaction(({ course_id, people }) => {
@@ -311,6 +329,10 @@ export function makeCourseStore(dbPath) {
     return stmtGetById.get(id);
   }
 
+  function deleteCourse(id) {
+    deleteCourseTx(id);
+  }
+
   function getCourse(id) {
     const course = stmtGetById.get(id);
     if (!course) return null;
@@ -356,7 +378,14 @@ export function makeCourseStore(dbPath) {
   }
 
   function addCoursePerson({ course_id, name, github_user, role }) {
-    const { id: person_id } = stmtInsertManualPerson.get({ name: name ?? null, sis_id: null, github_user: github_user ?? null });
+    // A person can belong to multiple courses. If github_user already identifies
+    // an existing person (e.g. added or synced in another course), reuse that
+    // person rather than inserting a second row with the same github_user, which
+    // would violate the UNIQUE constraint on people.github_user.
+    const existingPerson = github_user ? stmtGetPersonByGithubUser.get(github_user) : null;
+    const person_id = existingPerson
+      ? existingPerson.id
+      : stmtInsertManualPerson.get({ name: name ?? null, sis_id: null, github_user: github_user ?? null }).id;
     stmtInsertCoursePersonJunction.run({ course_id, person_id, role: role ?? null });
     return stmtGetPersonInCourse.get(course_id, person_id);
   }
@@ -368,7 +397,16 @@ export function makeCourseStore(dbPath) {
       e.code = 'NOT_FOUND';
       throw e;
     }
-    stmtUpdatePersonGithubUser.run({ id: person_id, github_user: github_user ?? null });
+    try {
+      stmtUpdatePersonGithubUser.run({ id: person_id, github_user: github_user ?? null });
+    } catch (err) {
+      if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        const e = new Error('github_user already in use by another person');
+        e.code = 'DUPLICATE_GITHUB_USER';
+        throw e;
+      }
+      throw err;
+    }
     return stmtGetPersonInCourse.get(course_id, person_id);
   }
 
@@ -501,9 +539,9 @@ export function makeCourseStore(dbPath) {
     return stmtGetUnclaimedStudents.all(course_id);
   }
 
-  function setClaim({ course_id, canvas_user_id, github_username }) {
+  function setClaim({ course_id, person_id, github_username }) {
     try {
-      const result = stmtSetClaim.run(github_username, canvas_user_id, course_id);
+      const result = stmtSetClaim.run(github_username, person_id, course_id);
       if (result.changes === 0) {
         const e = new Error('slot taken or not found');
         e.code = 'SLOT_TAKEN';
@@ -548,8 +586,8 @@ export function makeCourseStore(dbPath) {
     return stmtGetPersonByGithubUser.get(github_user) ?? null;
   }
 
-  function unsetClaim({ course_id, canvas_user_id }) {
-    const result = stmtUnsetClaim.run(canvas_user_id, course_id);
+  function unsetClaim({ course_id, person_id }) {
+    const result = stmtUnsetClaim.run(person_id, course_id);
     if (result.changes === 0) {
       const e = new Error('not found');
       e.code = 'NOT_FOUND';
@@ -565,5 +603,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, setCourseName, deleteCourseName, setCoursePeople, deleteCoursePeople, getCoursePeople, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, setCoursePeople, deleteCoursePeople, getCoursePeople, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators };
 }

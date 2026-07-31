@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Code Runner</title>
   <link rel="stylesheet" href="/common.css">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.css">
 </head>
@@ -33,6 +33,16 @@
       <textarea id="code-input" rows="16" spellcheck="false"></textarea>
     </div>
 
+    <div id="args-field" class="field">
+      <label for="args-input">Command-line args</label>
+      <input id="args-input" type="text" placeholder="e.g. foo bar 42" spellcheck="false">
+    </div>
+
+    <div id="stdin-field" class="field">
+      <label for="stdin-input">Standard input</label>
+      <textarea id="stdin-input" rows="4" placeholder="Input fed to the program's stdin, e.g. one Scanner value per line" spellcheck="false"></textarea>
+    </div>
+
     <div class="form-actions">
       <button id="run-btn" type="button" class="btn-primary">Run</button>
       <span class="shortcut-hint"><kbd>Shift</kbd><kbd>Enter</kbd></span>
@@ -44,6 +54,10 @@
         <span id="exit-badge" class="exit-badge"></span>
       </div>
       <pre id="output-text" class="output-text"></pre>
+      <div id="stdin-used-block" class="stdin-used-block hidden">
+        <span class="output-label">Stdin used</span>
+        <pre id="stdin-used-text" class="output-text"></pre>
+      </div>
     </div>
   </div>
 
@@ -61,6 +75,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
-  <script type="module" src="./controller.js"></script>
+  <script type="module" src="./controller.js?v=2"></script>
 </body>
 </html>

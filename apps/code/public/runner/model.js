@@ -12,6 +12,9 @@ export const LANGUAGES = [
   { value: 'lua',        label: 'Lua' },
   { value: 'scheme',     label: 'Scheme' },
   { value: 'toyscript', label: 'ToyScript' },
+  { value: 'mips',      label: 'MIPS' },
+  { value: 'legv8',     label: 'LEGv8' },
+  { value: 'armcortexm', label: 'ARM Cortex-M (QEMU)' },
 ];
 
 export function applyUrlParams(params, view) {
@@ -35,11 +38,11 @@ export class RunnerModel {
     return res.json();
   }
 
-  async run(language, code) {
+  async run(language, code, args = [], stdin = '') {
     const res = await fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language, code }),
+      body: JSON.stringify({ language, code, args, stdin }),
     });
     const data = await res.json();
     if (!res.ok) throw { status: res.status, ...data };

@@ -12,12 +12,13 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators, canvasClient = null, githubClient = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators, canvasClient = null, githubClient = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
     this._listCourses = listCourses;
     this._updateCourse = updateCourse;
+    this._deleteCourse = deleteCourse;
     this._syncCourseCanvas = syncCourseCanvas;
     this._clearCourseCanvas = clearCourseCanvas;
     this._refreshCoursePeople = refreshCoursePeople;
@@ -81,6 +82,10 @@ export class CourseHandler {
 
   update() {
     return (req, res) => this._update(req, res);
+  }
+
+  deleteCourse() {
+    return (req, res) => this._deleteCourseHandler(req, res);
   }
 
   listPeople() {
@@ -971,13 +976,13 @@ export class CourseHandler {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid_body' }));
     }
-    const { canvas_user_id } = body;
-    if (!canvas_user_id || typeof canvas_user_id !== 'string') {
+    const personId = Number(body.person_id);
+    if (!Number.isFinite(personId)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'canvas_user_id is required' }));
+      return res.end(JSON.stringify({ error: 'person_id is required' }));
     }
     try {
-      this._setClaim({ course_id: id, canvas_user_id, github_username: req.user.github_username });
+      this._setClaim({ course_id: id, person_id: personId, github_username: req.user.github_username });
     } catch (err) {
       if (err.code === 'ALREADY_CLAIMED') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -1002,13 +1007,14 @@ export class CourseHandler {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid id' }));
     }
-    const canvas_user_id = new URL(req.url, 'http://localhost').searchParams.get('canvas_user_id');
-    if (!canvas_user_id) {
+    const personIdParam = new URL(req.url, 'http://localhost').searchParams.get('person_id');
+    const personId = Number(personIdParam);
+    if (!personIdParam || !Number.isFinite(personId)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'canvas_user_id is required' }));
+      return res.end(JSON.stringify({ error: 'person_id is required' }));
     }
     try {
-      this._unsetClaim({ course_id: id, canvas_user_id });
+      this._unsetClaim({ course_id: id, person_id: personId });
       res.writeHead(204);
       res.end();
     } catch (err) {
@@ -1051,6 +1057,26 @@ export class CourseHandler {
       await this._syncCanvas(course.id, course.canvas_course_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ course: this._getCourse(course.id) }));
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'course not found' }));
+      }
+      throw err;
+    }
+  }
+
+  _deleteCourseHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    try {
+      this._deleteCourse(id);
+      res.writeHead(204);
+      res.end();
     } catch (err) {
       if (err.code === 'NOT_FOUND') {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -1153,6 +1179,10 @@ export class CourseHandler {
       if (err.code === 'NOT_FOUND') {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'person not found' }));
+      }
+      if (err.code === 'DUPLICATE_GITHUB_USER') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'github user already in use by another person' }));
       }
       throw err;
     }
