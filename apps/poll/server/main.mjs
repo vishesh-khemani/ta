@@ -13,12 +13,9 @@ import { ConfigHandler } from './handlers/api/configHandler.mjs';
 import { PollQuestionHandler } from './handlers/api/pollQuestionHandler.mjs';
 import { PollSessionHandler, generateCode } from './handlers/api/pollSessionHandler.mjs';
 import { SubmissionHandler } from './handlers/api/submissionHandler.mjs';
-import { EngagementHandler } from './handlers/api/engagementHandler.mjs';
-import { ManualEngagementHandler } from './handlers/api/manualEngagementHandler.mjs';
 import { getLiveQuestion, setLiveQuestion } from './store/questionStore.mjs';
 import { getSession, startSession, endSession } from './store/sessionStore.mjs';
 import { getSubmissions, addSubmission, clearSubmissions } from './store/submissionStore.mjs';
-import { makeEngagementStore } from './store/engagementStore.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 
 const {
@@ -28,10 +25,7 @@ const {
   AUTH_INTERNAL_URL = 'http://localhost:3003',
   APP_URL,
   CODE_INTERNAL_URL = 'http://localhost:3005',
-  HW_INTERNAL_URL = 'http://localhost:3006',
   ADMIN_USERNAMES = 'vishesh-khemani',
-  ENGAGEMENT_LOG = '~/Documents/poll-data/engagement.ndjson',
-  ENGAGEMENT_LOG_MAX_AGE_DAYS = '15',
   ACCESS_LOG,
   SESSION_IDLE_TIMEOUT_MINUTES = '60',
   JWT_SECRET,
@@ -49,20 +43,7 @@ const resolvedAccessLogPath = (() => {
   return p.startsWith('~/') ? resolve(process.env.HOME ?? '~', p.slice(2)) : resolve(p);
 })();
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
-
-const engagementStore = makeEngagementStore(ENGAGEMENT_LOG);
-const maxAgeDays = parseInt(ENGAGEMENT_LOG_MAX_AGE_DAYS, 10);
-
-function pruneEngagement() {
-  const cutoff = new Date(Date.now() - maxAgeDays * MS_PER_DAY).toISOString();
-  engagementStore.pruneOlderThan(cutoff).catch(err => console.error('engagement prune failed:', err));
-}
-
-pruneEngagement();
-setInterval(pruneEngagement, MS_PER_DAY).unref();
+const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath });
 
 const IDLE_MS = parseInt(SESSION_IDLE_TIMEOUT_MINUTES, 10) * 60 * 1000;
 let idleTimer = null;
@@ -105,9 +86,7 @@ const pollSessionHandler = new PollSessionHandler({
   adminUsernames,
 });
 const pollQuestionHandler = new PollQuestionHandler({ getLiveQuestion, setLiveQuestion: setLiveQuestionAndResetTimer, adminUsernames, getSession, startSession: () => startSessionAndResetTimer({ code: generateCode(), started_at: new Date().toISOString() }), clearSubmissions });
-const submissionHandler = new SubmissionHandler({ getSubmissions, addSubmission, getLiveQuestion, getSession, adminUsernames, logEngagement: engagementStore.logEvent });
-const engagementHandler = new EngagementHandler({ queryEvents: engagementStore.queryEvents, adminUsernames });
-const manualEngagementHandler = new ManualEngagementHandler({ logEvent: engagementStore.logEvent, adminUsernames });
+const submissionHandler = new SubmissionHandler({ getSubmissions, addSubmission, getLiveQuestion, getSession, adminUsernames });
 const fileHandler = new FileHandler({
   publicDir: resolve(__dirname, '../public'),
   sharedPublicDir: resolve(__dirname, '../../../shared/client'),
@@ -152,32 +131,6 @@ router.addRoute('POST', url => url === '/api/poll/question', pollQuestionHandler
 router.addRoute('DELETE', url => url === '/api/poll/question', pollQuestionHandler.handleDelete());
 router.addRoute('GET', url => url === '/api/poll/submission', submissionHandler.handleGet());
 router.addRoute('POST', url => url === '/api/poll/submission', submissionHandler.handlePost());
-router.addRoute('GET', url => url === '/api/poll/stats', engagementHandler.handle());
-router.addRoute('POST', url => url === '/api/poll/engagement/manual', manualEngagementHandler.handle());
-router.addRoute('GET', url => url === '/api/hw/courses' || /^\/api\/hw\/courses\/\d+\/people$/.test(url), async (req, res) => {
-  if (!req.user) {
-    res.writeHead(401, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'unauthorized' }));
-  }
-  if (!HW_INTERNAL_URL) {
-    res.writeHead(503, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'hw service not configured' }));
-  }
-  const hwPath = req.url.replace(/^\/api\/hw/, '/api');
-  const token = getTokenFromCookie(req, cookieName);
-  try {
-    const upstream = await fetch(`${HW_INTERNAL_URL}${hwPath}`, {
-      headers: { 'Authorization': `Bearer ${token}` },
-    });
-    const data = await upstream.json();
-    res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(data));
-  } catch {
-    res.writeHead(502, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'hw service unreachable' }));
-  }
-});
-router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 router.addRoute('POST', url => url === '/api/code/run', async (req, res) => {
   if (!req.user) {
     res.writeHead(401, { 'Content-Type': 'application/json' });

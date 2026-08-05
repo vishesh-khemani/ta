@@ -19,19 +19,28 @@ function validateAnswer(body, questionType) {
 }
 
 export class SubmissionHandler {
-  constructor({ getSubmissions, addSubmission, getLiveQuestion, getSession, adminUsernames = new Set(), logEngagement = async () => {} }) {
+  constructor({ getSubmissions, addSubmission, getLiveQuestion, getSession, adminUsernames = new Set() }) {
     this._getSubmissions  = getSubmissions;
     this._addSubmission   = addSubmission;
     this._getLiveQuestion = getLiveQuestion;
     this._getSession      = getSession;
     this._admins          = adminUsernames;
-    this._logEngagement   = logEngagement;
   }
 
   handleGet() {
-    return (_req, res) => {
+    return (req, res) => {
+      const username = req.user?.github_username;
+      if (!username) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'unauthorized' }));
+      }
+
+      const isAdmin = this._admins.size === 0 || this._admins.has(username);
+      const all = this._getSubmissions();
+      const submissions = isAdmin ? all : all.filter(s => s.username === username);
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ submissions: this._getSubmissions(), question: this._getLiveQuestion() }));
+      res.end(JSON.stringify({ submissions, question: this._getLiveQuestion() }));
     };
   }
 
@@ -80,13 +89,6 @@ export class SubmissionHandler {
 
       this._addSubmission(username, answer);
       const submission = { username, answer, submitted_at: new Date().toISOString() };
-      this._logEngagement({
-        username,
-        session_code:    this._getSession().code,
-        question_set_at: liveQuestion.set_at,
-        question_type:   liveQuestion.question.type,
-        submitted_at:    submission.submitted_at,
-      }).catch(() => {});
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ submission }));
     };

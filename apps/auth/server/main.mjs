@@ -59,14 +59,7 @@ const resCreator = (statusCode, data, res) => {
 
 const adminUsernames = new Set(ADMIN_USERNAMES.split(',').map(s => s.trim()).filter(Boolean));
 
-const accessLog = makeAccessLog({
-  logPath,
-  getUser: (req) => {
-    const sessionId = (req.headers.cookie ?? '').match(/auth_session=([^;]+)/)?.[1] ?? null;
-    return sessionId ? sessionState.getUserSession(sessionId) : null;
-  },
-  adminUsernames,
-});
+const accessLog = makeAccessLog({ logPath });
 
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),
@@ -88,7 +81,6 @@ router.addGlobal(accessLog.middleware);
 router.addRoute('GET|POST',       url => url.startsWith('/auth/'),     authHandler.handle());
 router.addRoute('GET',            url => url === '/api/me',            authHandler.handle());
 router.addRoute('GET|POST|PATCH', url => url.startsWith('/api/auth/'), authHandler.handle());
-router.addRoute('GET',            url => url === '/logs/access',       accessLog.handler);
 router.addRoute('GET',            () => true,                          fileHandler.handle());
 
 const server = new HttpServer(router);

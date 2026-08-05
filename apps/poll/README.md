@@ -1,6 +1,6 @@
 # poll
 
-Live polling app for classroom use. Instructors start sessions and post questions; students submit answers in real time. Tracks engagement history and generates attendance stats.
+Live polling app for classroom use. Instructors start sessions and post questions; students submit answers in real time.
 
 ## Setup
 
@@ -22,9 +22,7 @@ npm run dev
 | `AUTH_INTERNAL_URL`            | no       | `http://localhost:3003`                   | Internal URL of the auth service                            |
 | `CODE_INTERNAL_URL`            | no       | -                                         | Internal URL of the code service (enables coding questions) |
 | `ADMIN_USERNAMES`              | no       | `vishesh-khemani`                         | Comma-separated admin GitHub usernames                      |
-| `ENGAGEMENT_LOG`               | no       | `~/Documents/poll-data/engagement.ndjson` | NDJSON engagement log path                                  |
-| `ENGAGEMENT_LOG_MAX_AGE_DAYS`  | no       | `15`                                      | Prune entries older than N days                             |
-| `ACCESS_LOG`                   | no       | `~/Documents/poll-data/access.log`        | Access log path                                             |
+| `ACCESS_LOG`                   | no       | `~/Documents/poll-data/access.log`        | Aggregate request metrics log (ts/status/latency only, no PII); used by the ops dashboard |
 | `SESSION_IDLE_TIMEOUT_MINUTES` | no       | `60`                                      | Auto-end session after N minutes of inactivity              |
 
 ## Key routes
@@ -33,11 +31,9 @@ npm run dev
 | ---------- | ---------------------- | -------------------------------------------------------- |
 | `GET/POST` | `/api/poll/session`    | Get or start/end a polling session (POST: admin only)    |
 | `GET/POST` | `/api/poll/question`   | Get or set the live question (POST: admin only)          |
-| `GET/POST` | `/api/poll/submission` | Get submissions or submit an answer                      |
-| `GET`      | `/api/poll/stats`      | Engagement stats (admin only)                            |
+| `GET/POST` | `/api/poll/submission` | Get submissions (admin: all, student: own) or submit an answer |
 | `POST`     | `/api/code/run`        | Proxy code execution to the code service                 |
 | `GET`      | `/show/*`              | Embeddable read-only question display (no auth required) |
-| `GET`      | `/logs/access`         | Access log viewer (admin only)                           |
 
 ## Slidev addon
 

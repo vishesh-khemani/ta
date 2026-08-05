@@ -51,7 +51,6 @@ const cookiePat = new RegExp(`(?:^|;\\s*)${APP_NAME}_token=([^;]+)`);
 
 const accessLog = makeAccessLog({
   logPath: resolvePath(ACCESS_LOG ?? `~/Documents/${APP_NAME}-data/access.log`),
-  adminUsernames,
 });
 
 const hwHandler = new HwHandler({ hwUrl: HW_INTERNAL_URL, cookiePat, adminUsernames });
@@ -128,8 +127,6 @@ router.addRoute('GET', url => url === '/api/courses', hwHandle);
 router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), hwHandle);
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), hwHandle);
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), hwHandle);
-
-router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.count());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.handle());

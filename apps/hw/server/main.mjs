@@ -45,7 +45,7 @@ const resolvedAccessLogPath = (() => {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
+const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath });
 
 const courseStore = makeCourseStore(COURSES_DB ?? `~/Documents/${APP_NAME}-data/courses.db`);
 const canvasClient = CANVAS_API_URL && CANVAS_API_TOKEN
@@ -99,8 +99,6 @@ router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
 });
-
-router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 
 router.addRoute('GET', url => url === '/api/courses', courseHandler.list());
 router.addRoute('POST', url => url === '/api/courses', courseHandler.create());
