@@ -419,46 +419,6 @@ test('commentStore: getFeedbackPushes returns all repos for assignment', () => {
   } finally { cleanup(p); }
 });
 
-// ── Canvas settings ────────────────────────────────────────────────────────────
-
-test('commentStore: getCanvasAssignmentId returns null when not set', () => {
-  const p = tmpDb();
-  try {
-    const store = makeCommentStore(p);
-    assert.equal(store.getCanvasAssignmentId('1', '1'), null);
-  } finally { cleanup(p); }
-});
-
-test('commentStore: setCanvasAssignmentId and getCanvasAssignmentId round-trips', () => {
-  const p = tmpDb();
-  try {
-    const store = makeCommentStore(p);
-    store.setCanvasAssignmentId('1', '1', '98765');
-    assert.equal(store.getCanvasAssignmentId('1', '1'), '98765');
-  } finally { cleanup(p); }
-});
-
-test('commentStore: setCanvasAssignmentId updates existing entry', () => {
-  const p = tmpDb();
-  try {
-    const store = makeCommentStore(p);
-    store.setCanvasAssignmentId('1', '1', 'old-id');
-    store.setCanvasAssignmentId('1', '1', 'new-id');
-    assert.equal(store.getCanvasAssignmentId('1', '1'), 'new-id');
-  } finally { cleanup(p); }
-});
-
-test('commentStore: Canvas settings are scoped to course and assignment', () => {
-  const p = tmpDb();
-  try {
-    const store = makeCommentStore(p);
-    store.setCanvasAssignmentId('1', '1', 'canvas-111');
-    store.setCanvasAssignmentId('1', '2', 'canvas-222');
-    assert.equal(store.getCanvasAssignmentId('1', '1'), 'canvas-111');
-    assert.equal(store.getCanvasAssignmentId('1', '2'), 'canvas-222');
-  } finally { cleanup(p); }
-});
-
 // ── deleteByAssignment ─────────────────────────────────────────────────────────
 
 test('commentStore: deleteByAssignment removes all comments and file points', () => {

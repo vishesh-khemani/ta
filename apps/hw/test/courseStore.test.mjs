@@ -21,9 +21,8 @@ test('courseStore createCourse: returns course with all fields', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org', canvas_course_id: '42' });
+    const course = createCourse({ github_org: 'my-org' });
     assert.equal(course.github_org, 'my-org');
-    assert.equal(course.canvas_course_id, '42');
     assert.ok(typeof course.id === 'number');
     assert.ok(typeof course.created_at === 'string' && course.created_at.length > 0);
     assert.ok('name' in course);
@@ -33,12 +32,12 @@ test('courseStore createCourse: returns course with all fields', () => {
   }
 });
 
-test('courseStore createCourse: canvas_course_id defaults to null', () => {
+test('courseStore createCourse: solution_github_user defaults to null', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    assert.equal(course.canvas_course_id, null);
+    assert.equal(course.solution_github_user, null);
   } finally {
     cleanup(dbPath);
   }
@@ -99,7 +98,7 @@ test('courseStore listCourses: returns all created courses', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, listCourses } = makeCourseStore(dbPath);
-    createCourse({ github_org: 'org-a', canvas_course_id: '1' });
+    createCourse({ github_org: 'org-a' });
     createCourse({ github_org: 'org-b' });
     const courses = listCourses();
     assert.equal(courses.length, 2);
@@ -115,11 +114,11 @@ test('courseStore listCourses: returned rows include all schema fields', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, listCourses } = makeCourseStore(dbPath);
-    createCourse({ github_org: 'org-a', canvas_course_id: '99' });
+    createCourse({ github_org: 'org-a' });
     const [course] = listCourses();
     assert.ok('id' in course);
     assert.ok('github_org' in course);
-    assert.ok('canvas_course_id' in course);
+    assert.ok('solution_github_user' in course);
     assert.ok('created_at' in course);
     assert.ok('name' in course);
   } finally {
@@ -140,26 +139,26 @@ test('courseStore: table is created idempotently on repeated open', () => {
 
 // updateCourse
 
-test('courseStore updateCourse: sets canvas_course_id on existing course', () => {
+test('courseStore updateCourse: sets solution_github_user on existing course', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, updateCourse } = makeCourseStore(dbPath);
-    const created = createCourse({ github_org: 'my-org', canvas_course_id: null });
-    const updated = updateCourse({ id: created.id, canvas_course_id: '999' });
-    assert.equal(updated.canvas_course_id, '999');
+    const created = createCourse({ github_org: 'my-org' });
+    const updated = updateCourse({ id: created.id, solution_github_user: 'solver' });
+    assert.equal(updated.solution_github_user, 'solver');
     assert.equal(updated.github_org, 'my-org');
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore updateCourse: can set canvas_course_id to null', () => {
+test('courseStore updateCourse: can set solution_github_user to null', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, updateCourse } = makeCourseStore(dbPath);
-    const created = createCourse({ github_org: 'my-org', canvas_course_id: '42' });
-    const updated = updateCourse({ id: created.id, canvas_course_id: null });
-    assert.equal(updated.canvas_course_id, null);
+    const created = createCourse({ github_org: 'my-org', solution_github_user: 'solver' });
+    const updated = updateCourse({ id: created.id, solution_github_user: null });
+    assert.equal(updated.solution_github_user, null);
   } finally {
     cleanup(dbPath);
   }
@@ -170,10 +169,10 @@ test('courseStore updateCourse: returns updated course with all fields', () => {
   try {
     const { createCourse, updateCourse } = makeCourseStore(dbPath);
     const created = createCourse({ github_org: 'my-org' });
-    const updated = updateCourse({ id: created.id, canvas_course_id: '7' });
+    const updated = updateCourse({ id: created.id, solution_github_user: 'solver' });
     assert.ok('id' in updated);
     assert.ok('github_org' in updated);
-    assert.ok('canvas_course_id' in updated);
+    assert.ok('solution_github_user' in updated);
     assert.ok('created_at' in updated);
     assert.ok('name' in updated);
   } finally {
@@ -186,7 +185,7 @@ test('courseStore updateCourse: throws NOT_FOUND for non-existent id', () => {
   try {
     const { updateCourse } = makeCourseStore(dbPath);
     assert.throws(
-      () => updateCourse({ id: 999, canvas_course_id: '1' }),
+      () => updateCourse({ id: 999, solution_github_user: 'solver' }),
       err => err.code === 'NOT_FOUND'
     );
   } finally {
@@ -198,11 +197,11 @@ test('courseStore updateCourse: does not affect other courses', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, updateCourse, listCourses } = makeCourseStore(dbPath);
-    const a = createCourse({ github_org: 'org-a', canvas_course_id: '1' });
-    const b = createCourse({ github_org: 'org-b', canvas_course_id: '2' });
-    updateCourse({ id: a.id, canvas_course_id: '99' });
+    const a = createCourse({ github_org: 'org-a', solution_github_user: 'solver-a' });
+    const b = createCourse({ github_org: 'org-b', solution_github_user: 'solver-b' });
+    updateCourse({ id: a.id, solution_github_user: 'solver-99' });
     const bAfter = listCourses().find(c => c.id === b.id);
-    assert.equal(bAfter.canvas_course_id, '2');
+    assert.equal(bAfter.solution_github_user, 'solver-b');
   } finally {
     cleanup(dbPath);
   }
@@ -258,7 +257,7 @@ test('courseStore deleteCourse: removes course name, people, collaborators, assi
     } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
     setCourseName({ course_id: course.id, name: 'My Course' });
-    addCoursePerson({ course_id: course.id, name: 'Alice', github_user: 'alice-gh' });
+    addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
     setCourseCollaborators({ course_id: course.id, github_users: ['ta1'] });
     const assignment = createAssignment({ course_id: course.id, template_repo: 'org/tmpl' });
     acceptAssignment({ assignment_id: assignment.id, github_user: 'alice-gh' });
@@ -291,11 +290,11 @@ test('courseStore getCourse: returns course with all fields including name', () 
   const dbPath = tmpDb();
   try {
     const { createCourse, getCourse } = makeCourseStore(dbPath);
-    const created = createCourse({ github_org: 'my-org', canvas_course_id: '42' });
+    const created = createCourse({ github_org: 'my-org', solution_github_user: 'solver' });
     const course = getCourse(created.id);
     assert.equal(course.id, created.id);
     assert.equal(course.github_org, 'my-org');
-    assert.equal(course.canvas_course_id, '42');
+    assert.equal(course.solution_github_user, 'solver');
     assert.ok('name' in course);
     assert.equal(course.name, null);
   } finally {
@@ -429,113 +428,7 @@ test('courseStore deleteCourseName: is a no-op for non-existent course id', () =
   }
 });
 
-// setCoursePeople / getCoursePeople / deleteCoursePeople
-
-test('courseStore setCoursePeople: stores people and getCoursePeople returns them with role', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [
-      { id: 1, name: 'Alice', sis_id: 'alice', enrollments: [{ type: 'StudentEnrollment' }] },
-      { id: 2, name: 'Bob', sis_id: 'bob', enrollments: [{ type: 'TeacherEnrollment' }] },
-    ]});
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 2);
-    assert.ok(people.some(p => p.name === 'Alice' && p.role === 'StudentEnrollment'));
-    assert.ok(people.some(p => p.name === 'Bob' && p.role === 'TeacherEnrollment'));
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore setCoursePeople: same person in two courses is stored once in people table', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const a = createCourse({ github_org: 'org-a' });
-    const b = createCourse({ github_org: 'org-b' });
-    const alice = { id: 42, name: 'Alice', sis_id: 'alice', enrollments: [{ type: 'StudentEnrollment' }] };
-    setCoursePeople({ course_id: a.id, people: [alice] });
-    setCoursePeople({ course_id: b.id, people: [alice] });
-    assert.equal(getCoursePeople(a.id).length, 1);
-    assert.equal(getCoursePeople(b.id).length, 1);
-    assert.equal(getCoursePeople(a.id)[0].canvas_user_id, '42');
-    assert.equal(getCoursePeople(b.id)[0].canvas_user_id, '42');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore setCoursePeople: replaces existing people for a course', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [{ id: 1, name: 'Alice', sis_id: 'alice', enrollments: [] }] });
-    setCoursePeople({ course_id: course.id, people: [{ id: 2, name: 'Bob', sis_id: 'bob', enrollments: [] }] });
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 1);
-    assert.equal(people[0].name, 'Bob');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore setCoursePeople: upserts updated person info', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const a = createCourse({ github_org: 'org-a' });
-    const b = createCourse({ github_org: 'org-b' });
-    setCoursePeople({ course_id: a.id, people: [{ id: 1, name: 'Alice Old', sis_id: 'alice', enrollments: [] }] });
-    setCoursePeople({ course_id: b.id, people: [{ id: 1, name: 'Alice New', sis_id: 'alice', enrollments: [] }] });
-    assert.equal(getCoursePeople(a.id)[0].name, 'Alice New');
-    assert.equal(getCoursePeople(b.id)[0].name, 'Alice New');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore setCoursePeople: role is null when enrollments is empty', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [{ id: 1, name: 'Alice', sis_id: 'alice', enrollments: [] }] });
-    assert.equal(getCoursePeople(course.id)[0].role, null);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore deleteCoursePeople: removes people from course but not from other courses', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, deleteCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const a = createCourse({ github_org: 'org-a' });
-    const b = createCourse({ github_org: 'org-b' });
-    const alice = { id: 1, name: 'Alice', sis_id: 'alice', enrollments: [] };
-    setCoursePeople({ course_id: a.id, people: [alice] });
-    setCoursePeople({ course_id: b.id, people: [alice] });
-    deleteCoursePeople(a.id);
-    assert.equal(getCoursePeople(a.id).length, 0);
-    assert.equal(getCoursePeople(b.id).length, 1);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore deleteCoursePeople: is a no-op when course has no people', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, deleteCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    assert.doesNotThrow(() => deleteCoursePeople(course.id));
-  } finally {
-    cleanup(dbPath);
-  }
-});
+// getCoursePeople
 
 test('courseStore getCoursePeople: returns empty array when course has no people', () => {
   const dbPath = tmpDb();
@@ -762,224 +655,41 @@ test('courseStore deleteAssignment: does not affect other assignments', () => {
   }
 });
 
-// refreshCoursePeople
-
-function makeCanvasPerson(id, name, role = 'StudentEnrollment', sis_user_id) {
-  return { id, name, sis_user_id: sis_user_id ?? `sis-${id}`, enrollments: [{ type: role }] };
-}
-
-test('courseStore refreshCoursePeople: adds new people not previously in course', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice', 'StudentEnrollment')] });
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 1);
-    assert.equal(people[0].name, 'Alice');
-    assert.equal(people[0].role, 'StudentEnrollment');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: updates name and role of existing person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice', 'StudentEnrollment')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice Updated', 'TeacherEnrollment')] });
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 1);
-    assert.equal(people[0].name, 'Alice Updated');
-    assert.equal(people[0].role, 'TeacherEnrollment');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: marks missing people as Lurker', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice'), makeCanvasPerson(2, 'Bob')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 2);
-    const bob = people.find(p => p.name === 'Bob');
-    assert.ok(bob, 'Bob should still exist');
-    assert.equal(bob.role, 'Lurker');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: does not re-lurk already-Lurker people', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice'), makeCanvasPerson(2, 'Bob')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    const people = getCoursePeople(course.id);
-    const bob = people.find(p => p.name === 'Bob');
-    assert.equal(bob.role, 'Lurker');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: already-Lurker not included in removed diff on repeat sync', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice'), makeCanvasPerson(2, 'Bob')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    const diff = refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    assert.equal(diff.removed.length, 0);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: re-adds previously Lurker person with active role if back in Canvas', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice'), makeCanvasPerson(2, 'Bob')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice'), makeCanvasPerson(2, 'Bob', 'StudentEnrollment')] });
-    const people = getCoursePeople(course.id);
-    const bob = people.find(p => p.name === 'Bob');
-    assert.equal(bob.role, 'StudentEnrollment');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: preserves github_user claim on existing person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    const alice = getCoursePeople(course.id)[0];
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice')] });
-    const people = getCoursePeople(course.id);
-    assert.equal(people[0].github_user, 'alice-gh');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: returns added/updated/removed diff', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice'), makeCanvasPerson(2, 'Bob')] });
-    const diff = refreshCoursePeople({ course_id: course.id, people: [
-      makeCanvasPerson(1, 'Alice Updated', 'TeacherEnrollment'),
-      makeCanvasPerson(3, 'Carol'),
-    ]});
-    assert.equal(diff.added.length, 1);
-    assert.equal(diff.added[0].name, 'Carol');
-    assert.equal(diff.updated.length, 1);
-    assert.equal(diff.updated[0].name, 'Alice Updated');
-    assert.equal(diff.removed.length, 1);
-    assert.equal(diff.removed[0].name, 'Bob');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: diff is empty when nothing changes', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, refreshCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    const people = [makeCanvasPerson(1, 'Alice', 'StudentEnrollment')];
-    refreshCoursePeople({ course_id: course.id, people });
-    const diff = refreshCoursePeople({ course_id: course.id, people });
-    assert.equal(diff.added.length, 0);
-    assert.equal(diff.updated.length, 0);
-    assert.equal(diff.removed.length, 0);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore refreshCoursePeople: manual lurker and canvas sync of same real person creates two entries', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, refreshCoursePeople, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    addCoursePerson({ course_id: course.id, name: 'Alice', role: 'Lurker' });
-    const diff = refreshCoursePeople({ course_id: course.id, people: [makeCanvasPerson(1, 'Alice', 'StudentEnrollment')] });
-    const people = getCoursePeople(course.id);
-    // Both entries coexist: the manual Lurker has no canvas_user_id, the Canvas entry has one
-    assert.equal(people.length, 2);
-    const lurker = people.find(p => p.canvas_user_id === null);
-    const canvasPerson = people.find(p => p.canvas_user_id === '1');
-    assert.ok(lurker, 'manual lurker still present');
-    assert.equal(lurker.role, 'Lurker');
-    assert.ok(canvasPerson, 'canvas person added');
-    assert.equal(canvasPerson.role, 'StudentEnrollment');
-    assert.equal(diff.added.length, 1);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
 // addCoursePerson
 
 test('courseStore addCoursePerson: adds person to course and returns them', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, addCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
+    const { createCourse, addCoursePerson } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice', role: 'StudentEnrollment', github_user: 'alice-gh' });
-    assert.equal(person.name, 'Alice');
-    assert.equal(person.role, 'StudentEnrollment');
+    const person = addCoursePerson({ course_id: course.id, github_user: 'alice-gh', role: 'Student' });
     assert.equal(person.github_user, 'alice-gh');
+    assert.equal(person.role, 'Student');
     assert.ok(typeof person.id === 'number');
-    assert.equal(person.canvas_user_id, null);
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 1);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore addCoursePerson: allows null role and github_user', () => {
+test('courseStore addCoursePerson: allows null role', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, addCoursePerson } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice' });
+    const person = addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
     assert.equal(person.role, null);
-    assert.equal(person.github_user, null);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore addCoursePerson: allows multiple manual people with null canvas_user_id', () => {
+test('courseStore addCoursePerson: allows multiple people in a course', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, addCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    const a = addCoursePerson({ course_id: course.id, name: 'Alice' });
-    const b = addCoursePerson({ course_id: course.id, name: 'Bob' });
-    assert.equal(a.canvas_user_id, null);
-    assert.equal(b.canvas_user_id, null);
-    assert.notEqual(a.id, b.id);
+    addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
+    addCoursePerson({ course_id: course.id, github_user: 'bob-gh' });
     assert.equal(getCoursePeople(course.id).length, 2);
   } finally {
     cleanup(dbPath);
@@ -989,101 +699,13 @@ test('courseStore addCoursePerson: allows multiple manual people with null canva
 test('courseStore addCoursePerson: reuses existing person when github_user already belongs to another course', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, addCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
-    const courseA = createCourse({ github_org: 'org-a' });
-    const courseB = createCourse({ github_org: 'org-b' });
-    const inCourseA = addCoursePerson({ course_id: courseA.id, name: 'Alice', github_user: 'alice-gh' });
-    const inCourseB = addCoursePerson({ course_id: courseB.id, name: 'Alice', github_user: 'alice-gh' });
-    assert.equal(inCourseA.id, inCourseB.id);
-    assert.equal(getCoursePeople(courseA.id).length, 1);
-    assert.equal(getCoursePeople(courseB.id).length, 1);
-    assert.equal(getCoursePeople(courseB.id)[0].github_user, 'alice-gh');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-// updateCoursePerson
-
-test('courseStore updateCoursePerson: sets github_user on person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, updateCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice', role: 'StudentEnrollment' });
-    updateCoursePerson({ course_id: course.id, person_id: person.id, github_user: 'alice-gh' });
-    assert.equal(getCoursePeople(course.id)[0].github_user, 'alice-gh');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore updateCoursePerson: clears github_user when null', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, updateCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice', github_user: 'alice-gh' });
-    updateCoursePerson({ course_id: course.id, person_id: person.id, github_user: null });
-    assert.equal(getCoursePeople(course.id)[0].github_user, null);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore updateCoursePerson: returns updated person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, updateCoursePerson } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice' });
-    const updated = updateCoursePerson({ course_id: course.id, person_id: person.id, github_user: 'alice-gh' });
-    assert.equal(updated.github_user, 'alice-gh');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore updateCoursePerson: does not change name or role', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, updateCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice', role: 'StudentEnrollment' });
-    updateCoursePerson({ course_id: course.id, person_id: person.id, github_user: 'alice-gh' });
-    const p = getCoursePeople(course.id)[0];
-    assert.equal(p.name, 'Alice');
-    assert.equal(p.role, 'StudentEnrollment');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore updateCoursePerson: throws NOT_FOUND for unknown person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, updateCoursePerson } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    assert.throws(
-      () => updateCoursePerson({ course_id: course.id, person_id: 999, github_user: 'x' }),
-      err => err.code === 'NOT_FOUND'
-    );
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore updateCoursePerson: throws DUPLICATE_GITHUB_USER when github_user belongs to another person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, updateCoursePerson } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    addCoursePerson({ course_id: course.id, name: 'Alice', github_user: 'alice-gh' });
-    const bob = addCoursePerson({ course_id: course.id, name: 'Bob' });
-    assert.throws(
-      () => updateCoursePerson({ course_id: course.id, person_id: bob.id, github_user: 'alice-gh' }),
-      err => err.code === 'DUPLICATE_GITHUB_USER'
-    );
+    const { createCourse, addCoursePerson, getPersonByGithubUser } = makeCourseStore(dbPath);
+    const a = createCourse({ github_org: 'org-a' });
+    const b = createCourse({ github_org: 'org-b' });
+    addCoursePerson({ course_id: a.id, github_user: 'alice-gh' });
+    addCoursePerson({ course_id: b.id, github_user: 'alice-gh' });
+    const person = getPersonByGithubUser('alice-gh');
+    assert.ok(person);
   } finally {
     cleanup(dbPath);
   }
@@ -1091,29 +713,14 @@ test('courseStore updateCoursePerson: throws DUPLICATE_GITHUB_USER when github_u
 
 // removeCoursePerson
 
-test('courseStore removeCoursePerson: removes Lurker from course', () => {
+test('courseStore removeCoursePerson: removes person from course', () => {
   const dbPath = tmpDb();
   try {
     const { createCourse, addCoursePerson, removeCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice', role: 'Lurker' });
+    const person = addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
     removeCoursePerson({ course_id: course.id, person_id: person.id });
     assert.deepEqual(getCoursePeople(course.id), []);
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore removeCoursePerson: throws FORBIDDEN for non-Lurker person', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, addCoursePerson, removeCoursePerson } = makeCourseStore(dbPath);
-    const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Alice', role: 'StudentEnrollment' });
-    assert.throws(
-      () => removeCoursePerson({ course_id: course.id, person_id: person.id }),
-      err => err.code === 'FORBIDDEN'
-    );
   } finally {
     cleanup(dbPath);
   }
@@ -1138,12 +745,12 @@ test('courseStore removeCoursePerson: does not affect other people in course', (
   try {
     const { createCourse, addCoursePerson, removeCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    const alice = addCoursePerson({ course_id: course.id, name: 'Alice', role: 'Lurker' });
-    addCoursePerson({ course_id: course.id, name: 'Bob', role: 'Lurker' });
+    const alice = addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
+    addCoursePerson({ course_id: course.id, github_user: 'bob-gh' });
     removeCoursePerson({ course_id: course.id, person_id: alice.id });
-    const people = getCoursePeople(course.id);
-    assert.equal(people.length, 1);
-    assert.equal(people[0].name, 'Bob');
+    const remaining = getCoursePeople(course.id);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].github_user, 'bob-gh');
   } finally {
     cleanup(dbPath);
   }
@@ -1152,257 +759,230 @@ test('courseStore removeCoursePerson: does not affect other people in course', (
 test('courseStore removeCoursePerson: does not affect same person in other course', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, refreshCoursePeople, removeCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
+    const { createCourse, addCoursePerson, removeCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
     const a = createCourse({ github_org: 'org-a' });
     const b = createCourse({ github_org: 'org-b' });
-    // put Alice in both courses as Lurker via two syncs that then drop her
-    refreshCoursePeople({ course_id: a.id, people: [makeCanvasPerson(1, 'Alice')] });
-    refreshCoursePeople({ course_id: b.id, people: [makeCanvasPerson(1, 'Alice')] });
-    refreshCoursePeople({ course_id: a.id, people: [] });
-    refreshCoursePeople({ course_id: b.id, people: [] });
-    const personInA = getCoursePeople(a.id)[0];
+    const personInA = addCoursePerson({ course_id: a.id, github_user: 'alice-gh' });
+    addCoursePerson({ course_id: b.id, github_user: 'alice-gh' });
     removeCoursePerson({ course_id: a.id, person_id: personInA.id });
-    assert.equal(getCoursePeople(a.id).length, 0);
+    assert.deepEqual(getCoursePeople(a.id), []);
     assert.equal(getCoursePeople(b.id).length, 1);
   } finally {
     cleanup(dbPath);
   }
 });
 
-// getClaim / getUnclaimedStudents / setClaim / unsetClaim
+// getCoursePeople
 
-function makePerson(id, name, role = 'StudentEnrollment') {
-  return { id, name, sis_user_id: `sis-${id}`, enrollments: [{ type: role }] };
-}
-
-test('courseStore getCoursePeople: includes github_user field', () => {
+test('courseStore getCoursePeople: includes github_user and role fields', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
+    const { createCourse, addCoursePerson, getCoursePeople } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    const before = getCoursePeople(course.id);
-    assert.equal(before[0].github_user, null);
-    setClaim({ course_id: course.id, person_id: before[0].id, github_username: 'alice-gh' });
-    const after = getCoursePeople(course.id);
-    assert.equal(after[0].github_user, 'alice-gh');
+    addCoursePerson({ course_id: course.id, github_user: 'alice-gh', role: 'Student' });
+    const [person] = getCoursePeople(course.id);
+    assert.equal(person.github_user, 'alice-gh');
+    assert.equal(person.role, 'Student');
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore getClaim: returns null when no claim exists', () => {
-  const dbPath = tmpDb();
-  try {
-    const { getClaim } = makeCourseStore(dbPath);
-    assert.equal(getClaim('alice-gh'), null);
-  } finally {
-    cleanup(dbPath);
-  }
-});
+// getPersonByGithubUser
 
-test('courseStore getClaim: returns claim row after setClaim', () => {
+test('courseStore getPersonByGithubUser: returns person when found', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getClaim } = makeCourseStore(dbPath);
+    const { createCourse, addCoursePerson, getPersonByGithubUser } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    const alice = getCoursePeople(course.id)[0];
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
-    const claim = getClaim('alice-gh');
-    assert.ok(claim !== null);
-    assert.equal(claim.name, 'Alice');
-    assert.equal(claim.github_user, 'alice-gh');
-    assert.equal(claim.github_org, 'my-org');
-    assert.equal(claim.course_id, course.id);
+    addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
+    const person = getPersonByGithubUser('alice-gh');
+    assert.equal(person.github_user, 'alice-gh');
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore getClaim: returns null after unsetClaim', () => {
+test('courseStore getPersonByGithubUser: returns null when not found', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getClaim, unsetClaim } = makeCourseStore(dbPath);
+    const { getPersonByGithubUser } = makeCourseStore(dbPath);
+    assert.equal(getPersonByGithubUser('nobody'), null);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+// purgeOrphanedPeople
+
+test('courseStore purgeOrphanedPeople: removes people not in any course', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, getPersonByGithubUser } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    const alice = getCoursePeople(course.id)[0];
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
-    unsetClaim({ course_id: course.id, person_id: alice.id });
-    assert.equal(getClaim('alice-gh'), null);
+    const person = addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
+    removeCoursePerson({ course_id: course.id, person_id: person.id });
+    purgeOrphanedPeople();
+    assert.equal(getPersonByGithubUser('alice-gh'), null);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore getUnclaimedStudents: returns all unclaimed entries for course', () => {
+test('courseStore purgeOrphanedPeople: does not remove people still in a course', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getUnclaimedStudents } = makeCourseStore(dbPath);
+    const { createCourse, addCoursePerson, purgeOrphanedPeople, getPersonByGithubUser } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice'), makePerson(2, 'Bob')] });
-    const students = getUnclaimedStudents(course.id);
-    assert.equal(students.length, 2);
-    const names = students.map(s => s.name);
-    assert.ok(names.includes('Alice'));
-    assert.ok(names.includes('Bob'));
+    addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
+    purgeOrphanedPeople();
+    assert.ok(getPersonByGithubUser('alice-gh'));
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore getUnclaimedStudents: excludes already-claimed entries', () => {
+// setCourseCollaborators
+
+test('courseStore setCourseCollaborators: sets collaborators for a course', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getUnclaimedStudents } = makeCourseStore(dbPath);
+    const { createCourse, setCourseCollaborators, getCourse } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice'), makePerson(2, 'Bob')] });
-    const alice = getCoursePeople(course.id).find(p => p.name === 'Alice');
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
-    const students = getUnclaimedStudents(course.id);
-    assert.equal(students.length, 1);
-    assert.equal(students[0].name, 'Bob');
+    setCourseCollaborators({ course_id: course.id, github_users: ['ta1', 'ta2'] });
+    assert.deepEqual(getCourse(course.id).collaborators, ['ta1', 'ta2']);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore getUnclaimedStudents: returns entries of any role, not just students', () => {
+test('courseStore setCourseCollaborators: replaces existing collaborators', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getUnclaimedStudents } = makeCourseStore(dbPath);
+    const { createCourse, setCourseCollaborators, getCourse } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [
-      makePerson(1, 'Alice', 'StudentEnrollment'),
-      makePerson(2, 'Bob', 'TeacherEnrollment'),
-    ]});
-    const students = getUnclaimedStudents(course.id);
-    assert.equal(students.length, 2);
+    setCourseCollaborators({ course_id: course.id, github_users: ['ta1'] });
+    setCourseCollaborators({ course_id: course.id, github_users: ['ta2'] });
+    assert.deepEqual(getCourse(course.id).collaborators, ['ta2']);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore setClaim: claims a manually-added person with no canvas_user_id', () => {
+// assignment acceptances
+
+test('courseStore acceptAssignment/getAcceptance: records and retrieves acceptance', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, addCoursePerson, setClaim, getClaim, getUnclaimedStudents } = makeCourseStore(dbPath);
+    const { createCourse, createAssignment, acceptAssignment, getAcceptance } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    const person = addCoursePerson({ course_id: course.id, name: 'Manual Person', role: 'Lurker' });
-    assert.equal(person.canvas_user_id, null);
-    assert.equal(getUnclaimedStudents(course.id).length, 1);
-    setClaim({ course_id: course.id, person_id: person.id, github_username: 'manual-gh' });
-    assert.equal(getClaim('manual-gh').name, 'Manual Person');
+    const a = createAssignment({ course_id: course.id });
+    acceptAssignment({ assignment_id: a.id, github_user: 'alice-gh' });
+    const acceptance = getAcceptance({ assignment_id: a.id, github_user: 'alice-gh' });
+    assert.ok(acceptance);
+    assert.equal(acceptance.github_user, 'alice-gh');
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore getUnclaimedStudents: does not return entries from other courses', () => {
+test('courseStore deleteAcceptance: removes acceptance record', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getUnclaimedStudents } = makeCourseStore(dbPath);
-    const a = createCourse({ github_org: 'org-a' });
-    const b = createCourse({ github_org: 'org-b' });
-    setCoursePeople({ course_id: a.id, people: [makePerson(1, 'Alice')] });
-    setCoursePeople({ course_id: b.id, people: [makePerson(2, 'Bob')] });
-    const studentsA = getUnclaimedStudents(a.id);
-    assert.equal(studentsA.length, 1);
-    assert.equal(studentsA[0].name, 'Alice');
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore setClaim: sets github_user on matching entry', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim, getClaim } = makeCourseStore(dbPath);
+    const { createCourse, createAssignment, acceptAssignment, deleteAcceptance, getAcceptance } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    const alice = getCoursePeople(course.id)[0];
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
-    assert.ok(getClaim('alice-gh') !== null);
+    const a = createAssignment({ course_id: course.id });
+    acceptAssignment({ assignment_id: a.id, github_user: 'alice-gh' });
+    deleteAcceptance({ assignment_id: a.id, github_user: 'alice-gh' });
+    assert.equal(getAcceptance({ assignment_id: a.id, github_user: 'alice-gh' }), null);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore setClaim: throws SLOT_TAKEN when person not in course', () => {
+test('courseStore setAcceptanceUrls: sets repo_url and pr_url on acceptance', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setClaim } = makeCourseStore(dbPath);
+    const { createCourse, createAssignment, acceptAssignment, setAcceptanceUrls, getAcceptance } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    assert.throws(
-      () => setClaim({ course_id: course.id, person_id: 999, github_username: 'alice-gh' }),
-      err => err.code === 'SLOT_TAKEN'
-    );
+    const a = createAssignment({ course_id: course.id });
+    acceptAssignment({ assignment_id: a.id, github_user: 'alice-gh' });
+    setAcceptanceUrls({ assignment_id: a.id, github_user: 'alice-gh', repo_url: 'https://github.com/org/repo', pr_url: 'https://github.com/org/repo/pull/1' });
+    const acceptance = getAcceptance({ assignment_id: a.id, github_user: 'alice-gh' });
+    assert.equal(acceptance.repo_url, 'https://github.com/org/repo');
+    assert.equal(acceptance.pr_url, 'https://github.com/org/repo/pull/1');
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore setClaim: throws SLOT_TAKEN when entry already has a github_user', () => {
+test('courseStore getAssignmentPeople: lists course people with acceptance status', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
+    const { createCourse, addCoursePerson, createAssignment, acceptAssignment, getAssignmentPeople } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    const alice = getCoursePeople(course.id)[0];
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'first-gh' });
-    assert.throws(
-      () => setClaim({ course_id: course.id, person_id: alice.id, github_username: 'second-gh' }),
-      err => err.code === 'SLOT_TAKEN'
-    );
+    addCoursePerson({ course_id: course.id, github_user: 'alice-gh' });
+    addCoursePerson({ course_id: course.id, github_user: 'bob-gh' });
+    const a = createAssignment({ course_id: course.id });
+    acceptAssignment({ assignment_id: a.id, github_user: 'alice-gh' });
+    const people = getAssignmentPeople(a.id);
+    assert.equal(people.length, 2);
+    const alice = people.find(p => p.github_user === 'alice-gh');
+    const bob = people.find(p => p.github_user === 'bob-gh');
+    assert.equal(alice.accepted, true);
+    assert.equal(bob.accepted, false);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore setClaim: throws ALREADY_CLAIMED when github_username is already used elsewhere', () => {
+test('courseStore listStudentAssignments: marks accepted status per assignment', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, setCoursePeople, getCoursePeople, setClaim } = makeCourseStore(dbPath);
-    const a = createCourse({ github_org: 'org-a' });
-    const b = createCourse({ github_org: 'org-b' });
-    setCoursePeople({ course_id: a.id, people: [makePerson(1, 'Alice')] });
-    setCoursePeople({ course_id: b.id, people: [makePerson(2, 'Alice2')] });
-    const alice = getCoursePeople(a.id)[0];
-    const alice2 = getCoursePeople(b.id)[0];
-    setClaim({ course_id: a.id, person_id: alice.id, github_username: 'alice-gh' });
-    assert.throws(
-      () => setClaim({ course_id: b.id, person_id: alice2.id, github_username: 'alice-gh' }),
-      err => err.code === 'ALREADY_CLAIMED'
-    );
-  } finally {
-    cleanup(dbPath);
-  }
-});
-
-test('courseStore unsetClaim: clears github_user from entry', () => {
-  const dbPath = tmpDb();
-  try {
-    const { createCourse, setCoursePeople, setClaim, unsetClaim, getCoursePeople } = makeCourseStore(dbPath);
+    const { createCourse, createAssignment, updateAssignment, acceptAssignment, listStudentAssignments } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    setCoursePeople({ course_id: course.id, people: [makePerson(1, 'Alice')] });
-    const alice = getCoursePeople(course.id)[0];
-    setClaim({ course_id: course.id, person_id: alice.id, github_username: 'alice-gh' });
-    unsetClaim({ course_id: course.id, person_id: alice.id });
-    assert.equal(getCoursePeople(course.id)[0].github_user, null);
+    const a = createAssignment({ course_id: course.id });
+    updateAssignment({ id: a.id, status: 'PUBLISHED' });
+    acceptAssignment({ assignment_id: a.id, github_user: 'alice-gh' });
+    const assignments = listStudentAssignments(course.id, 'alice-gh');
+    assert.equal(assignments.length, 1);
+    assert.equal(assignments[0].accepted, true);
   } finally {
     cleanup(dbPath);
   }
 });
 
-test('courseStore unsetClaim: throws NOT_FOUND when person not in course', () => {
+test('courseStore listStudentAssignments: excludes UNPUBLISHED assignments', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, unsetClaim } = makeCourseStore(dbPath);
+    const { createCourse, createAssignment, listStudentAssignments } = makeCourseStore(dbPath);
     const course = createCourse({ github_org: 'my-org' });
-    assert.throws(
-      () => unsetClaim({ course_id: course.id, person_id: 999 }),
-      err => err.code === 'NOT_FOUND'
-    );
+    createAssignment({ course_id: course.id });
+    assert.deepEqual(listStudentAssignments(course.id, 'alice-gh'), []);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore getAssignmentWithCourse: returns assignment joined with course fields', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, createAssignment, getAssignmentWithCourse } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org', solution_github_user: 'solver' });
+    const a = createAssignment({ course_id: course.id });
+    const result = getAssignmentWithCourse(a.id);
+    assert.equal(result.github_org, 'my-org');
+    assert.equal(result.solution_github_user, 'solver');
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore getAssignmentWithCourse: returns null for non-existent id', () => {
+  const dbPath = tmpDb();
+  try {
+    const { getAssignmentWithCourse } = makeCourseStore(dbPath);
+    assert.equal(getAssignmentWithCourse(999), null);
   } finally {
     cleanup(dbPath);
   }

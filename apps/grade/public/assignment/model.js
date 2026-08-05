@@ -97,36 +97,6 @@ export class AssignmentModel {
     return res.json();
   }
 
-  async getCanvasSettings(courseId, assignmentId) {
-    const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/canvas-grades`);
-    if (!res.ok) return { canvas_assignment_id: null };
-    return res.json();
-  }
-
-  async setCanvasAssignmentId(courseId, assignmentId, canvasAssignmentId) {
-    const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/canvas-grades`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ canvas_assignment_id: canvasAssignmentId }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(data.error ?? 'Failed to save Canvas assignment ID'), { status: res.status });
-    }
-    return res.json();
-  }
-
-  async postCanvasScores(courseId, assignmentId) {
-    const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/canvas-grades`, {
-      method: 'POST',
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(data.error ?? 'Post scores failed'), { status: res.status });
-    }
-    return res.json();
-  }
-
   async cloneRepos(courseId, assignmentId, force = false) {
     const url = `/api/courses/${courseId}/assignments/${assignmentId}/clone${force ? '?force=true' : ''}`;
     const res = await fetch(url, { method: 'POST' });

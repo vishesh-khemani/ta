@@ -37,49 +37,10 @@ export class View {
     `;
   }
 
-  renderClaimForm(courses, selectedCourseId, students) {
-    const courseOptions = courses.map(c =>
-      `<option value="${escapeHtml(String(c.id))}" ${String(c.id) === String(selectedCourseId) ? 'selected' : ''}>${escapeHtml(c.name ?? c.github_org)}</option>`
-    ).join('');
-
-    let nameSection;
-    if (students.length === 0) {
-      nameSection = '<p class="empty-msg">No unclaimed names in this course.</p>';
-    } else {
-      const studentOptions = students.map(s =>
-        `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name ?? s.canvas_user_id)}</option>`
-      ).join('');
-      nameSection = `
-        <div class="field">
-          <label for="student-select">Your name</label>
-          <select id="student-select">
-            <option value="">Select your name...</option>
-            ${studentOptions}
-          </select>
-        </div>
-        <button type="submit" id="claim-btn">Confirm</button>
-        <p id="claim-error" class="error-msg hidden"></p>
-      `;
-    }
-
-    this._content.innerHTML = `
-      <form id="claim-form">
-        <div class="field">
-          <label for="course-select">Course</label>
-          <select id="course-select">
-            <option value="">Select a course...</option>
-            ${courseOptions}
-          </select>
-        </div>
-        ${nameSection}
-      </form>
-    `;
-  }
-
-  renderStudentHome({ name, course_name, github_org, assignments = [] }) {
-    const label = course_name
-      ? `${escapeHtml(course_name)} (${escapeHtml(github_org)})`
-      : escapeHtml(github_org);
+  renderStudentHome({ course, assignments = [] }) {
+    const label = course?.name
+      ? `${escapeHtml(course.name)} (${escapeHtml(course.github_org)})`
+      : escapeHtml(course?.github_org ?? '');
 
     const available = assignments.filter(a => a.status === 'PUBLISHED' && !a.accepted);
     const accepted = assignments.filter(a => a.accepted);
@@ -112,7 +73,7 @@ export class View {
 
     this._content.innerHTML = `
       <div class="claimed-box">
-        <p>You are identified as <strong>${escapeHtml(name)}</strong> in ${label}.</p>
+        <p>Assignments for ${label}.</p>
       </div>
       <h2>Available</h2>
       ${availableHtml}
@@ -157,41 +118,9 @@ export class View {
     });
   }
 
-
-  setSubmitLoading(loading) {
-    const btn = this._content.querySelector('#claim-btn');
-    if (btn) btn.disabled = loading;
-  }
-
-  showError(msg) {
-    const el = this._content.querySelector('#claim-error');
-    if (el) {
-      el.textContent = msg;
-      el.classList.remove('hidden');
-    }
-  }
-
-  clearError() {
-    const el = this._content.querySelector('#claim-error');
-    if (el) {
-      el.textContent = '';
-      el.classList.add('hidden');
-    }
-  }
-
   onCourseChange(handler) {
     this._content.addEventListener('change', e => {
       if (e.target.id === 'course-select') handler(e.target.value || null);
-    });
-  }
-
-  onSubmit(handler) {
-    this._content.addEventListener('submit', e => {
-      if (e.target.id !== 'claim-form') return;
-      e.preventDefault();
-      const select = this._content.querySelector('#student-select');
-      if (!select || !select.value) return;
-      handler(select.value);
     });
   }
 }
@@ -207,7 +136,6 @@ function escapeHtml(str) {
 const STEP_LABELS = {
   create_repo:       'Create repo',
   wait_repo_ready:   'Initialize repo',
-  set_description:   'Set description',
   add_collaborators: 'Add collaborators',
   create_branch:     'Create branch',
   create_pr:         'Create pull request',

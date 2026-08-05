@@ -11,13 +11,13 @@ export class CourseModel {
     return res.json();
   }
 
-  async createCourse({ github_org, canvas_course_id, solution_github_user, collaborators }) {
+  async createCourse({ github_org, name, solution_github_user, collaborators }) {
     const res = await fetch('/api/courses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         github_org,
-        canvas_course_id: canvas_course_id || null,
+        name: name || null,
         solution_github_user: solution_github_user || null,
         collaborators: collaborators ?? [],
       }),
@@ -27,12 +27,12 @@ export class CourseModel {
     return data;
   }
 
-  async updateCourse({ id, canvas_course_id, solution_github_user, collaborators }) {
+  async updateCourse({ id, name, solution_github_user, collaborators }) {
     const res = await fetch(`/api/courses/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        canvas_course_id,
+        name,
         solution_github_user: solution_github_user || null,
         collaborators: collaborators ?? [],
       }),

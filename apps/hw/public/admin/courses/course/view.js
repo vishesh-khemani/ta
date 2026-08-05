@@ -1,30 +1,12 @@
 import { renderUserBadge } from '/user.js';
 
-const ROLE_LABELS = {
-  StudentEnrollment: 'Student',
-  TeacherEnrollment: 'Teacher',
-  TaEnrollment: 'TA',
-  ObserverEnrollment: 'Observer',
-  DesignerEnrollment: 'Designer',
-  Lurker: 'Lurker',
-};
-
-const ROLE_OPTIONS = [
-  { value: 'StudentEnrollment', label: 'Student' },
-  { value: 'TeacherEnrollment', label: 'Teacher' },
-  { value: 'TaEnrollment', label: 'TA' },
-  { value: 'ObserverEnrollment', label: 'Observer' },
-  { value: 'DesignerEnrollment', label: 'Designer' },
-  { value: 'Lurker', label: 'Lurker' },
-];
+const ROLE_OPTIONS = ['Student', 'TA', 'Teacher', 'Observer', 'Lurker'];
 
 export class CourseDetailView {
   constructor() {
     this._courseHeader = document.getElementById('course-header');
     this._peopleContainer = document.getElementById('people-container');
     this._addPersonForm = document.getElementById('add-person-form');
-    this._peopleActions = document.getElementById('people-actions');
-    this._refreshSummary = document.getElementById('refresh-summary');
     this._userBadge = document.getElementById('user-badge');
     this._sortCol = null;
     this._sortDir = 'asc';
@@ -39,8 +21,7 @@ export class CourseDetailView {
     document.title = course.github_org;
     this._courseHeader.innerHTML = `
       <h1>${escapeHtml(course.github_org)}</h1>
-      ${course.name ? `<p class="canvas-name">${escapeHtml(course.name)}</p>` : ''}
-      ${course.canvas_course_id ? `<p class="canvas-id">Canvas ID: ${escapeHtml(course.canvas_course_id)}</p>` : ''}
+      ${course.name ? `<p class="course-name">${escapeHtml(course.name)}</p>` : ''}
     `;
   }
 
@@ -57,11 +38,8 @@ export class CourseDetailView {
     }
     const sorted = this._sortPeople(people);
     const cols = [
-      { key: 'name', label: 'Name' },
-      { key: 'canvas_user_id', label: 'Canvas ID' },
-      { key: 'sis_id', label: 'SIS ID' },
-      { key: 'role', label: 'Role' },
       { key: 'github_user', label: 'GitHub' },
+      { key: 'role', label: 'Role' },
     ];
     this._peopleContainer.innerHTML = `
       <table>
@@ -73,17 +51,11 @@ export class CourseDetailView {
         </thead>
         <tbody>
           ${sorted.map(p => `
-            <tr data-person-id="${escapeHtml(String(p.id))}" data-github-user="${escapeHtml(p.github_user ?? '')}">
-              <td>${escapeHtml(p.name ?? '')}</td>
-              <td>${escapeHtml(p.canvas_user_id ?? '')}</td>
-              <td>${escapeHtml(p.sis_id ?? '')}</td>
-              <td>${p.role ? `<span class="role-badge role-${escapeHtml(p.role)}">${escapeHtml(ROLE_LABELS[p.role] ?? p.role)}</span>` : ''}</td>
-              <td>${p.github_user
-                ? `${escapeHtml(p.github_user)} <button class="unlink-btn" data-person-id="${escapeHtml(String(p.id))}">Unlink</button>`
-                : '<span class="none">-</span>'}</td>
+            <tr data-person-id="${escapeHtml(String(p.id))}">
+              <td>${escapeHtml(p.github_user)}</td>
+              <td>${p.role ? `<span class="role-badge role-${escapeHtml(p.role)}">${escapeHtml(p.role)}</span>` : ''}</td>
               <td class="row-actions">
-                <button class="edit-btn" data-person-id="${escapeHtml(String(p.id))}">Edit</button>
-                ${p.role === 'Lurker' ? `<button class="remove-btn" data-person-id="${escapeHtml(String(p.id))}">Remove</button>` : ''}
+                <button class="remove-btn" data-person-id="${escapeHtml(String(p.id))}">Remove</button>
               </td>
             </tr>
           `).join('')}
@@ -122,90 +94,21 @@ export class CourseDetailView {
     return this._sortDir === 'asc' ? ' ▲' : ' ▼';
   }
 
-  showRefreshButton(handler) {
-    const btn = document.createElement('button');
-    btn.className = 'refresh-btn';
-    btn.textContent = 'Refresh from Canvas';
-    this._peopleActions.appendChild(btn);
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      btn.textContent = 'Refreshing...';
-      this._refreshSummary.textContent = '';
-      try {
-        await handler();
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Refresh from Canvas';
-      }
-    });
-  }
-
-  showRefreshSummary(changes) {
-    const { added, updated, removed } = changes;
-    const parts = [];
-    if (added.length) parts.push(`${added.length} added`);
-    if (updated.length) parts.push(`${updated.length} updated`);
-    if (removed.length) parts.push(`${removed.length} removed`);
-    this._refreshSummary.textContent = parts.length ? parts.join(' · ') : 'Up to date';
-  }
-
   renderAddForm() {
     this._addPersonForm.innerHTML = `
       <form id="add-person-inner-form" class="add-person-form">
-        <h3>Add Lurker</h3>
+        <h3>Add person</h3>
         <div class="form-row">
-          <input type="text" id="add-name" placeholder="Name" required />
-          <input type="text" id="add-github-user" placeholder="GitHub username (optional)" />
+          <input type="text" id="add-github-user" placeholder="GitHub username" required />
+          <select id="add-role">
+            <option value="">No role</option>
+            ${ROLE_OPTIONS.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}
+          </select>
           <button type="submit" class="action-btn">Add</button>
         </div>
         <p id="add-error" class="form-error"></p>
       </form>
     `;
-  }
-
-  onUnlink(handler) {
-    this._peopleContainer.addEventListener('click', e => {
-      const btn = e.target.closest('.unlink-btn');
-      if (!btn) return;
-      handler(btn.dataset.personId);
-    });
-  }
-
-  onEdit(handler) {
-    this._peopleContainer.addEventListener('click', e => {
-      const btn = e.target.closest('.edit-btn');
-      if (!btn) return;
-      const row = btn.closest('tr');
-      if (!row || row.classList.contains('editing')) return;
-      row.classList.add('editing');
-
-      const personId = btn.dataset.personId;
-      const cells = row.querySelectorAll('td');
-      const githubCell = cells[4];
-      const actionsCell = cells[5];
-
-      const originalGithubHtml = githubCell.innerHTML;
-      const originalActionsHtml = actionsCell.innerHTML;
-
-      const currentGithubUser = row.dataset.githubUser ?? '';
-
-      githubCell.innerHTML = `<input type="text" class="inline-input" value="${escapeHtml(currentGithubUser)}" placeholder="GitHub username" />`;
-      actionsCell.innerHTML = `
-        <button class="save-btn action-btn">Save</button>
-        <button class="cancel-btn">Cancel</button>
-      `;
-
-      actionsCell.querySelector('.save-btn').addEventListener('click', async () => {
-        const github_user = githubCell.querySelector('input').value.trim() || null;
-        await handler(personId, { github_user });
-      });
-
-      actionsCell.querySelector('.cancel-btn').addEventListener('click', () => {
-        githubCell.innerHTML = originalGithubHtml;
-        actionsCell.innerHTML = originalActionsHtml;
-        row.classList.remove('editing');
-      });
-    });
   }
 
   onRemove(handler) {
@@ -219,14 +122,14 @@ export class CourseDetailView {
   onAdd(handler) {
     this._addPersonForm.addEventListener('submit', async e => {
       e.preventDefault();
-      const name = document.getElementById('add-name').value.trim();
-      const github_user = document.getElementById('add-github-user').value.trim() || null;
+      const github_user = document.getElementById('add-github-user').value.trim();
+      const role = document.getElementById('add-role').value || null;
       const errorEl = document.getElementById('add-error');
       errorEl.textContent = '';
       try {
-        await handler({ name, role: 'Lurker', github_user });
-        document.getElementById('add-name').value = '';
+        await handler({ github_user, role });
         document.getElementById('add-github-user').value = '';
+        document.getElementById('add-role').value = '';
       } catch (err) {
         errorEl.textContent = err.message;
       }

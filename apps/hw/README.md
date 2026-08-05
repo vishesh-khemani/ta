@@ -1,6 +1,6 @@
 # hw
 
-Assignment management for courses. Links Canvas LMS data with GitHub Classroom repositories - syncs student enrollments from Canvas, creates assignment repos from templates on GitHub, and manages collaborator access.
+Assignment management for courses. Tracks course rosters by GitHub username, creates assignment repos from templates on GitHub, and manages collaborator access.
 
 ## Setup
 
@@ -19,8 +19,6 @@ npm run dev
 | `JWT_SECRET`        | yes      | -                                | Shared JWT signing secret                                         |
 | `PORT`              | no       | `3006`                           | Port to listen on                                                 |
 | `ADMIN_USERNAMES`   | no       | `vishesh-khemani`                | Comma-separated admin GitHub usernames                            |
-| `CANVAS_API_URL`    | no       | -                                | Canvas instance URL (e.g. `https://lwtech.instructure.com`)       |
-| `CANVAS_API_TOKEN`  | no       | -                                | Canvas API token                                                  |
 | `GITHUB_TOKEN`      | no       | -                                | GitHub personal access token for repo operations                  |
 | `COURSES_DB`        | no       | `~/Documents/hw-data/courses.db` | SQLite database path                                              |
 | `AUTH_URL`          | no       | `https://auth.visheshk.org`      | Public URL of the auth service                                    |
@@ -34,14 +32,14 @@ npm run dev
 | `GET/POST` | `/api/courses` | List or create courses |
 | `GET/PATCH` | `/api/courses/:id` | Get or update a course |
 | `GET` | `/api/courses/:id/people` | List people enrolled in course |
-| `POST` | `/api/courses/:id/refresh-people` | Sync enrollment from Canvas |
+| `POST` | `/api/courses/:id/people` | Add a person to a course by GitHub username |
+| `DELETE` | `/api/courses/:id/people/:personId` | Remove a person from a course |
 | `GET` | `/api/courses/:id/assignments` | List assignments |
 | `POST` | `/api/courses/:id/assignments` | Create an assignment |
 | `GET/PATCH/DELETE` | `/api/assignments/:id` | Manage an assignment |
 | `POST` | `/api/assignments/:id/accept` | Create GitHub repos for all students |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
-| `GET` | `/logs/access` | Access log viewer (admin only) |
 
 ## Tests
 
@@ -64,7 +62,7 @@ Then run:
 npm run test:ui
 ```
 
-Playwright starts the server on port 14006 with a test JWT secret. Each test injects its own signed cookie - admin tests use `vishesh-khemani` (the default `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No Canvas/GitHub credentials or `.env` file are needed.
+Playwright starts the server on port 14006 with a test JWT secret. Each test injects its own signed cookie - admin tests use `vishesh-khemani` (the default `ADMIN_USERNAMES`), student tests use `test-student` (a regular user). No GitHub credentials or `.env` file are needed.
 
 To run against the deployed server instead, set `BASE_URL` and `JWT_SECRET` - no local server will be started:
 

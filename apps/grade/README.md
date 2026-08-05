@@ -1,6 +1,6 @@
 # grade
 
-Grading interface for TAs and instructors. Clones student repos from GitHub, runs tests, supports inline code comments and scoring, and pushes grades back to Canvas.
+Grading interface for TAs and instructors. Clones student repos from GitHub, runs tests, and supports inline code comments and scoring.
 
 Depends on the `hw` service for course/assignment/repo metadata.
 
@@ -25,8 +25,6 @@ npm run dev
 | `HW_INTERNAL_URL` | no | `http://localhost:3006` | Internal URL of the hw service |
 | `GITHUB_TOKEN` | no | - | GitHub token for pushing feedback to repos |
 | `REPOS_DIR` | no | `~/Documents/grade-data/repos` | Directory to clone repos into |
-| `CANVAS_API_URL` | no | - | Canvas instance URL |
-| `CANVAS_API_TOKEN` | no | - | Canvas API token |
 | `AUTH_URL` | no | `https://auth.visheshk.org` | Public URL of the auth service |
 | `AUTH_INTERNAL_URL` | no | `http://localhost:3003` | Internal URL of the auth service |
 | `ACCESS_LOG` | no | `~/Documents/grade-data/access.log` | Access log path |
@@ -56,8 +54,6 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/test` | Run tests on a repo |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/feedback` | Push feedback to GitHub |
-| `POST` | `/api/courses/:cid/assignments/:aid/canvas` | Sync grades to Canvas |
-| `GET` | `/logs/access` | Access log viewer (admin only) |
 
 ## Tests
 
