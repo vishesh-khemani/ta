@@ -25,7 +25,7 @@ npm run dev
 | `ACCESS_LOG`                   | no       | `~/Documents/poll-data/access.log`        | Aggregate request metrics log (ts/status/latency only, no PII); used by the ops dashboard |
 | `SESSION_IDLE_TIMEOUT_MINUTES` | no       | `60`                                      | Auto-end session after N minutes of inactivity              |
 | `RESEND_API_KEY`               | no*      | -                                         | API key from [resend.com](https://resend.com) used to email the end-of-session report |
-| `REPORT_FROM_EMAIL`            | no       | `onboarding@resend.dev`                   | From address for the report email (the default only works while your Resend account is in sandbox mode, and only when sending to the email you signed up with) |
+| `REPORT_FROM_EMAIL`            | no       | `polls@visheshk.org`                      | From address for the report email (must be on a domain verified in Resend) |
 | `REPORT_EMAIL`                 | no       | `visheshk@uw.edu`                         | Recipient of the end-of-session report                       |
 
 \* `RESEND_API_KEY` is only required if a session actually ends with submissions to report; if unset, sending fails and is logged but does not affect the app.

@@ -9,7 +9,7 @@ export function buildCsv(counts) {
 export async function sendSessionReport({
   session, counts, to,
   apiKey = process.env.RESEND_API_KEY,
-  from = process.env.REPORT_FROM_EMAIL || 'onboarding@resend.dev',
+  from = process.env.REPORT_FROM_EMAIL || 'polls@visheshk.org',
   fetchImpl = fetch,
 }) {
   if (!apiKey) throw new Error('RESEND_API_KEY is required to send session reports');
