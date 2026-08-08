@@ -15,8 +15,9 @@ import { PollSessionHandler, generateCode } from './handlers/api/pollSessionHand
 import { SubmissionHandler } from './handlers/api/submissionHandler.mjs';
 import { getLiveQuestion, setLiveQuestion } from './store/questionStore.mjs';
 import { getSession, startSession, endSession } from './store/sessionStore.mjs';
-import { getSubmissions, addSubmission, clearSubmissions } from './store/submissionStore.mjs';
+import { getSubmissions, addSubmission, clearSubmissions, getAnswerCounts, resetAnswerCounts } from './store/submissionStore.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
+import { sendSessionReport } from './mailer.mjs';
 
 const {
   APP_NAME = 'poll',
@@ -29,6 +30,7 @@ const {
   ACCESS_LOG,
   SESSION_IDLE_TIMEOUT_MINUTES = '60',
   JWT_SECRET,
+  REPORT_EMAIL = 'visheshk@uw.edu',
 } = process.env;
 
 if (!JWT_SECRET) throw new Error('JWT_SECRET is required');
@@ -55,21 +57,39 @@ function clearIdleTimer() {
 function resetIdleTimer() {
   clearIdleTimer();
   idleTimer = setTimeout(() => {
+    const session = getSession();
     endSession();
     setLiveQuestion(null);
     idleTimer = null;
     console.log('Session ended due to inactivity');
+    reportSessionEnd(session);
   }, IDLE_MS).unref();
 }
 
+async function reportSessionEnd(session) {
+  if (!session) return;
+  clearSubmissions(); // roll the last live question's submissions into the tally
+  const counts = getAnswerCounts();
+  resetAnswerCounts();
+  if (counts.size === 0) return;
+  try {
+    await sendSessionReport({ session, counts, to: REPORT_EMAIL });
+  } catch (err) {
+    console.error('[poll] failed to send session report email:', err.message);
+  }
+}
+
 function startSessionAndResetTimer(session) {
+  resetAnswerCounts();
   startSession(session);
   resetIdleTimer();
 }
 
 function endSessionAndClearTimer() {
+  const session = getSession();
   endSession();
   clearIdleTimer();
+  reportSessionEnd(session);
 }
 
 function setLiveQuestionAndResetTimer(q) {

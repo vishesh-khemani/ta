@@ -24,6 +24,15 @@ npm run dev
 | `ADMIN_USERNAMES`              | no       | `vishesh-khemani`                         | Comma-separated admin GitHub usernames                      |
 | `ACCESS_LOG`                   | no       | `~/Documents/poll-data/access.log`        | Aggregate request metrics log (ts/status/latency only, no PII); used by the ops dashboard |
 | `SESSION_IDLE_TIMEOUT_MINUTES` | no       | `60`                                      | Auto-end session after N minutes of inactivity              |
+| `RESEND_API_KEY`               | no*      | -                                         | API key from [resend.com](https://resend.com) used to email the end-of-session report |
+| `REPORT_FROM_EMAIL`            | no       | `onboarding@resend.dev`                   | From address for the report email (the default only works while your Resend account is in sandbox mode, and only when sending to the email you signed up with) |
+| `REPORT_EMAIL`                 | no       | `visheshk@uw.edu`                         | Recipient of the end-of-session report                       |
+
+\* `RESEND_API_KEY` is only required if a session actually ends with submissions to report; if unset, sending fails and is logged but does not affect the app.
+
+### Session report email
+
+When a polling session ends (explicit "end", or idle timeout), if any student submitted at least one answer, poll emails `REPORT_EMAIL` a CSV attachment of `github_username,questions_answered` — the number of distinct questions each student answered during that session, sent via the [Resend](https://resend.com) API (see [mailer.mjs](server/mailer.mjs)).
 
 ## Key routes
 
