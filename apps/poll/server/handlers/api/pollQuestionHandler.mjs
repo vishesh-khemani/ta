@@ -81,7 +81,7 @@ export class PollQuestionHandler {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'invalid_body' }));
       }
-      console.debug('[poll-question] body received', body);
+      console.debug('[poll-question] body received', { type: body.type });
 
       const details = validate(body);
       if (details) {
@@ -104,7 +104,7 @@ export class PollQuestionHandler {
         set_at:          new Date().toISOString(),
       };
 
-      console.debug('[poll-question] setting live question', entry);
+      console.debug('[poll-question] setting live question', { type: entry.question.type, set_at: entry.set_at });
       this._set(entry);
       this._clearSubmissions();
       res.writeHead(200, { 'Content-Type': 'application/json' });

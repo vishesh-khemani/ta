@@ -14,11 +14,11 @@ class CourseController {
       return;
     }
     this._view.showUser(user);
-    this._view.onSubmit(({ github_org, canvas_course_id, solution_github_user, collaborators }) =>
-      this._onCreate({ github_org, canvas_course_id, solution_github_user, collaborators })
+    this._view.onSubmit(({ github_org, name, solution_github_user, collaborators }) =>
+      this._onCreate({ github_org, name, solution_github_user, collaborators })
     );
-    this._view.onEditSave(({ id, canvas_course_id, solution_github_user, collaborators }) =>
-      this._onEdit({ id, canvas_course_id, solution_github_user, collaborators })
+    this._view.onEditSave(({ id, name, solution_github_user, collaborators }) =>
+      this._onEdit({ id, name, solution_github_user, collaborators })
     );
     this._view.onDelete((id) => this._onDelete(id));
     await this._loadCourses();
@@ -29,11 +29,11 @@ class CourseController {
     this._view.renderCourses(courses);
   }
 
-  async _onCreate({ github_org, canvas_course_id, solution_github_user, collaborators }) {
+  async _onCreate({ github_org, name, solution_github_user, collaborators }) {
     this._view.clearError();
     this._view.setLoading(true);
     try {
-      await this._model.createCourse({ github_org, canvas_course_id, solution_github_user, collaborators });
+      await this._model.createCourse({ github_org, name, solution_github_user, collaborators });
       this._view.hideForm();
       await this._loadCourses();
     } catch (err) {
@@ -43,10 +43,10 @@ class CourseController {
     }
   }
 
-  async _onEdit({ id, canvas_course_id, solution_github_user, collaborators }) {
+  async _onEdit({ id, name, solution_github_user, collaborators }) {
     this._view.clearError();
     try {
-      await this._model.updateCourse({ id, canvas_course_id, solution_github_user, collaborators });
+      await this._model.updateCourse({ id, name, solution_github_user, collaborators });
       await this._loadCourses();
     } catch (err) {
       this._view.showError(err.message);

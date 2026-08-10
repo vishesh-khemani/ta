@@ -24,11 +24,9 @@
     .people-link { font-size: 0.8rem; color: var(--muted); text-decoration: none; white-space: nowrap; }
     .people-link:hover { text-decoration: underline; color: var(--text); }
     .course-name { font-size: 0.9rem; color: #444; }
-    .canvas-id { font-size: 0.85rem; color: var(--muted); }
     .role-counts { font-size: 0.8rem; color: #777; }
     .created-at { font-size: 0.78rem; color: #999; }
     .empty { color: var(--muted); font-size: 0.9rem; }
-    .no-canvas-id { color: #bbb; font-style: italic; }
     .edit-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
     .edit-btn:hover { border-color: #888; color: var(--text); }
     .delete-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #b33; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
@@ -64,8 +62,8 @@
         <input type="text" id="github-org" name="github_org" placeholder="my-org" required>
       </div>
       <div class="field">
-        <label for="canvas-course-id">Canvas course ID <span class="field-note">(optional)</span></label>
-        <input type="text" id="canvas-course-id" name="canvas_course_id" placeholder="12345">
+        <label for="course-name">Course name <span class="field-note">(optional)</span></label>
+        <input type="text" id="course-name" name="name" placeholder="Intro to CS">
       </div>
       <div class="field">
         <label for="solution-github-user">Solution GitHub user <span class="field-note">(optional - GitHub user in the course org whose repo is the solution)</span></label>

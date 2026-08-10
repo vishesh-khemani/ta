@@ -4,24 +4,23 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, canvasClient, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
   const assignments = [];
   return new CourseHandler({
     adminUsernames: admins,
-    createCourse: createCourse ?? (({ github_org, canvas_course_id, solution_github_user }) => {
-      const course = { id: nextId++, github_org, canvas_course_id: canvas_course_id ?? null, solution_github_user: solution_github_user ?? null, collaborators: [], name: null, created_at: '2026-06-07 12:00:00' };
+    createCourse: createCourse ?? (({ github_org, solution_github_user }) => {
+      const course = { id: nextId++, github_org, solution_github_user: solution_github_user ?? null, collaborators: [], name: null, created_at: '2026-06-07 12:00:00' };
       courses.push(course);
       return course;
     }),
     getCourse: getCourse ?? ((id) => courses.find(c => c.id === id) ?? null),
     listCourses: listCourses ?? (() => courses),
-    updateCourse: updateCourse ?? (({ id, canvas_course_id, solution_github_user }) => {
+    updateCourse: updateCourse ?? (({ id, solution_github_user }) => {
       const course = courses.find(c => c.id === id);
       if (!course) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
-      course.canvas_course_id = canvas_course_id;
       course.solution_github_user = solution_github_user ?? null;
       return course;
     }),
@@ -31,17 +30,13 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
       courses.splice(idx, 1);
     }),
     setCourseCollaborators: setCourseCollaborators ?? (() => {}),
-    syncCourseCanvas: syncCourseCanvas ?? (({ course_id, name }) => {
+    setCourseName: setCourseName ?? (({ course_id, name }) => {
       const course = courses.find(c => c.id === course_id);
-      if (course) course.name = name;
+      if (!course) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
+      course.name = name;
+      return course;
     }),
-    clearCourseCanvas: clearCourseCanvas ?? ((course_id) => {
-      const course = courses.find(c => c.id === course_id);
-      if (course) course.name = null;
-    }),
-    refreshCoursePeople: refreshCoursePeople ?? (() => ({ added: [], updated: [], removed: [] })),
-    addCoursePerson: addCoursePerson ?? (() => ({ id: 1, name: 'Alice', role: null, sis_id: null, canvas_user_id: 'manual-1', github_user: null })),
-    updateCoursePerson: updateCoursePerson ?? (() => ({ id: 1, name: 'Updated', role: null, sis_id: null, canvas_user_id: 'manual-1', github_user: null })),
+    addCoursePerson: addCoursePerson ?? (() => ({ id: 1, role: null, github_user: 'alice-gh' })),
     removeCoursePerson: removeCoursePerson ?? (() => {}),
     getCoursePeople: getCoursePeople ?? (() => []),
     listAssignments: listAssignments ?? ((course_id) => assignments.filter(a => a.course_id === course_id)),
@@ -70,12 +65,6 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
     getAcceptance: getAcceptance ?? (() => null),
     setAcceptanceUrls: setAcceptanceUrls ?? (() => {}),
     getAssignmentWithCourse: getAssignmentWithCourse ?? (() => null),
-    getPersonByGithubUser: getPersonByGithubUser ?? (() => null),
-    getClaim: getClaim ?? (() => null),
-    getUnclaimedStudents: getUnclaimedStudents ?? (() => []),
-    setClaim: setClaim ?? (() => {}),
-    unsetClaim: unsetClaim ?? (() => {}),
-    canvasClient: canvasClient ?? null,
     githubClient: githubClient ?? null,
   });
 }
@@ -227,24 +216,23 @@ test('courseHandler create: trims whitespace from github_org', async () => {
   assert.equal(received.github_org, 'my-org');
 });
 
-test('courseHandler create: canvas_course_id is null when not provided', async () => {
-  let received;
+test('courseHandler create: sets course name when provided', async () => {
+  let namedArgs;
   const handler = makeHandler({
-    createCourse: (args) => { received = args; return { id: 1, ...args, created_at: '2026-06-07 12:00:00' }; },
+    setCourseName: (args) => { namedArgs = args; return { id: 1, github_org: 'my-org', name: args.name }; },
   });
-  const { res } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org' } }), res);
-  assert.equal(received.canvas_course_id, null);
+  const { res, get } = makeRes();
+  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', name: 'Intro to CS' } }), res);
+  assert.equal(get().statusCode, 201);
+  assert.equal(namedArgs.name, 'Intro to CS');
 });
 
-test('courseHandler create: canvas_course_id is null when empty string', async () => {
-  let received;
-  const handler = makeHandler({
-    createCourse: (args) => { received = args; return { id: 1, ...args, created_at: '2026-06-07 12:00:00' }; },
-  });
+test('courseHandler create: skips setCourseName when name is not provided', async () => {
+  let called = false;
+  const handler = makeHandler({ setCourseName: () => { called = true; } });
   const { res } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: '  ' } }), res);
-  assert.equal(received.canvas_course_id, null);
+  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org' } }), res);
+  assert.equal(called, false);
 });
 
 test('courseHandler create: returns 409 on duplicate github_org', async () => {
@@ -262,7 +250,7 @@ test('courseHandler create: returns 409 on duplicate github_org', async () => {
 test('courseHandler update: returns 403 for non-admin user', async () => {
   const handler = makeHandler();
   const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', username: 'other', url: '/api/courses/1', body: { canvas_course_id: '42' } }), res);
+  await handler.update()(makeReq({ method: 'PATCH', username: 'other', url: '/api/courses/1', body: { solution_github_user: 'solver' } }), res);
   assert.equal(get().statusCode, 403);
   assert.equal(get().body.error, 'forbidden');
 });
@@ -270,7 +258,7 @@ test('courseHandler update: returns 403 for non-admin user', async () => {
 test('courseHandler update: returns 403 when no user', async () => {
   const handler = makeHandler();
   const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', username: null, url: '/api/courses/1', body: { canvas_course_id: '42' } }), res);
+  await handler.update()(makeReq({ method: 'PATCH', username: null, url: '/api/courses/1', body: { solution_github_user: 'solver' } }), res);
   assert.equal(get().statusCode, 403);
 });
 
@@ -284,36 +272,30 @@ test('courseHandler update: returns 400 for invalid JSON body', async () => {
 
 test('courseHandler update: returns 200 with updated course on success', async () => {
   let received;
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07 12:00:00' };
+  const stored = { id: 1, github_org: 'my-org', solution_github_user: null, name: null, created_at: '2026-06-07 12:00:00' };
   const handler = makeHandler({
-    updateCourse: (args) => { received = args; stored.canvas_course_id = args.canvas_course_id; return stored; },
+    updateCourse: (args) => { received = args; stored.solution_github_user = args.solution_github_user; return stored; },
     getCourse: (id) => id === 1 ? stored : null,
   });
   const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '42' } }), res);
+  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { solution_github_user: 'solver' } }), res);
   assert.equal(get().statusCode, 200);
-  assert.equal(get().body.course.canvas_course_id, '42');
+  assert.equal(get().body.course.solution_github_user, 'solver');
   assert.equal(received.id, 1);
 });
 
-test('courseHandler update: trims whitespace from canvas_course_id', async () => {
-  let received;
+test('courseHandler update: sets course name when provided', async () => {
+  let namedArgs;
+  const stored = { id: 1, github_org: 'my-org', name: null, created_at: '2026-06-07 12:00:00' };
   const handler = makeHandler({
-    updateCourse: (args) => { received = args; return { id: 1, github_org: 'my-org', ...args, created_at: '2026-06-07 12:00:00' }; },
+    getCourse: (id) => id === 1 ? stored : null,
+    updateCourse: ({ id }) => id === 1 ? stored : (() => { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; })(),
+    setCourseName: (args) => { namedArgs = args; stored.name = args.name; return stored; },
   });
-  const { res } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '  42  ' } }), res);
-  assert.equal(received.canvas_course_id, '42');
-});
-
-test('courseHandler update: canvas_course_id is null when empty string', async () => {
-  let received;
-  const handler = makeHandler({
-    updateCourse: (args) => { received = args; return { id: 1, github_org: 'my-org', ...args, created_at: '2026-06-07 12:00:00' }; },
-  });
-  const { res } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '   ' } }), res);
-  assert.equal(received.canvas_course_id, null);
+  const { res, get } = makeRes();
+  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { name: 'Intro to CS' } }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(namedArgs.name, 'Intro to CS');
 });
 
 test('courseHandler update: returns 404 when course not found', async () => {
@@ -321,178 +303,9 @@ test('courseHandler update: returns 404 when course not found', async () => {
   err.code = 'NOT_FOUND';
   const handler = makeHandler({ updateCourse: () => { throw err; } });
   const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/99', body: { canvas_course_id: '1' } }), res);
+  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/99', body: { solution_github_user: 'solver' } }), res);
   assert.equal(get().statusCode, 404);
   assert.equal(get().body.error, 'course not found');
-});
-
-// Canvas sync - create
-
-test('courseHandler create: fetches name and users from canvas when canvas_course_id provided', async () => {
-  let nameCalledWith, usersCalledWith;
-  const canvasClient = {
-    getCourseName: async (id) => { nameCalledWith = id; return 'Intro to CS'; },
-    getCourseUsers: async (id) => { usersCalledWith = id; return []; },
-  };
-  const handler = makeHandler({ canvasClient });
-  const { res } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: '42' } }), res);
-  assert.equal(nameCalledWith, '42');
-  assert.equal(usersCalledWith, '42');
-});
-
-test('courseHandler create: calls syncCourseCanvas with name and people atomically', async () => {
-  let syncArgs;
-  const people = [{ id: 1, name: 'Alice', sis_id: 'alice' }];
-  const canvasClient = { getCourseName: async () => 'Intro to CS', getCourseUsers: async () => people };
-  const handler = makeHandler({
-    canvasClient,
-    syncCourseCanvas: (args) => { syncArgs = args; },
-  });
-  const { res } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: '42' } }), res);
-  assert.equal(syncArgs.name, 'Intro to CS');
-  assert.deepEqual(syncArgs.people, people);
-});
-
-test('courseHandler create: response includes name from canvas after sync', async () => {
-  const canvasClient = { getCourseName: async () => 'Intro to CS', getCourseUsers: async () => [] };
-  const handler = makeHandler({ canvasClient });
-  const { res, get } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: '42' } }), res);
-  assert.equal(get().statusCode, 201);
-  assert.equal(get().body.course.name, 'Intro to CS');
-});
-
-test('courseHandler create: skips canvas fetch when canvas_course_id is null', async () => {
-  let called = false;
-  const canvasClient = {
-    getCourseName: async () => { called = true; return 'Intro to CS'; },
-    getCourseUsers: async () => { called = true; return []; },
-  };
-  const handler = makeHandler({ canvasClient });
-  const { res } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org' } }), res);
-  assert.equal(called, false);
-});
-
-test('courseHandler create: skips sync when canvasClient not provided', async () => {
-  let called = false;
-  const handler = makeHandler({ syncCourseCanvas: () => { called = true; } });
-  const { res } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: '42' } }), res);
-  assert.equal(called, false);
-});
-
-test('courseHandler create: canvas fetch failure does not write to DB and returns 201', async () => {
-  let syncCalled = false;
-  const canvasClient = { getCourseName: async () => { throw new Error('network error'); }, getCourseUsers: async () => [] };
-  const handler = makeHandler({ canvasClient, syncCourseCanvas: () => { syncCalled = true; } });
-  const { res, get } = makeRes();
-  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: '42' } }), res);
-  assert.equal(get().statusCode, 201);
-  assert.equal(syncCalled, false);
-});
-
-// Canvas sync - update
-
-test('courseHandler update: fetches name and users from canvas when canvas_course_id provided', async () => {
-  let nameCalledWith, usersCalledWith;
-  const canvasClient = {
-    getCourseName: async (id) => { nameCalledWith = id; return 'Intro to CS'; },
-    getCourseUsers: async (id) => { usersCalledWith = id; return []; },
-  };
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07 12:00:00' };
-  const handler = makeHandler({
-    canvasClient,
-    updateCourse: ({ id, canvas_course_id }) => { stored.canvas_course_id = canvas_course_id; return stored; },
-    getCourse: (id) => id === 1 ? stored : null,
-  });
-  const { res } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '99' } }), res);
-  assert.equal(nameCalledWith, '99');
-  assert.equal(usersCalledWith, '99');
-});
-
-test('courseHandler update: calls syncCourseCanvas with name and people atomically', async () => {
-  let syncArgs;
-  const people = [{ id: 2, name: 'Bob', sis_id: 'bob' }];
-  const canvasClient = { getCourseName: async () => 'Advanced Algorithms', getCourseUsers: async () => people };
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07 12:00:00' };
-  const handler = makeHandler({
-    canvasClient,
-    updateCourse: ({ id, canvas_course_id }) => { stored.canvas_course_id = canvas_course_id; return stored; },
-    getCourse: (id) => id === 1 ? stored : null,
-    syncCourseCanvas: (args) => { syncArgs = args; stored.name = args.name; },
-  });
-  const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '99' } }), res);
-  assert.equal(get().statusCode, 200);
-  assert.equal(syncArgs.name, 'Advanced Algorithms');
-  assert.deepEqual(syncArgs.people, people);
-});
-
-test('courseHandler update: skips canvas fetch when canvas_course_id is null', async () => {
-  let called = false;
-  const canvasClient = {
-    getCourseName: async () => { called = true; return 'x'; },
-    getCourseUsers: async () => { called = true; return []; },
-  };
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: '42', name: null, created_at: '2026-06-07 12:00:00' };
-  const handler = makeHandler({
-    canvasClient,
-    updateCourse: ({ id, canvas_course_id }) => { stored.canvas_course_id = canvas_course_id; return stored; },
-    getCourse: (id) => id === 1 ? stored : null,
-  });
-  const { res } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '' } }), res);
-  assert.equal(called, false);
-});
-
-test('courseHandler update: canvas fetch failure does not write to DB and returns 200', async () => {
-  let syncCalled = false;
-  const canvasClient = { getCourseName: async () => { throw new Error('timeout'); }, getCourseUsers: async () => [] };
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07 12:00:00' };
-  const handler = makeHandler({
-    canvasClient,
-    updateCourse: ({ id, canvas_course_id }) => { stored.canvas_course_id = canvas_course_id; return stored; },
-    getCourse: (id) => id === 1 ? stored : null,
-    syncCourseCanvas: () => { syncCalled = true; },
-  });
-  const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '42' } }), res);
-  assert.equal(get().statusCode, 200);
-  assert.equal(syncCalled, false);
-});
-
-// clearCourseCanvas when canvas_course_id is removed
-
-test('courseHandler update: calls clearCourseCanvas when canvas_course_id is removed', async () => {
-  let clearedId;
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: '42', name: 'Intro to CS', created_at: '2026-06-07 12:00:00' };
-  const handler = makeHandler({
-    updateCourse: ({ id, canvas_course_id }) => { stored.canvas_course_id = canvas_course_id; return stored; },
-    getCourse: (id) => id === 1 ? stored : null,
-    clearCourseCanvas: (id) => { clearedId = id; stored.name = null; },
-  });
-  const { res, get } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '' } }), res);
-  assert.equal(get().statusCode, 200);
-  assert.equal(clearedId, 1);
-  assert.equal(get().body.course.name, null);
-});
-
-test('courseHandler update: does not call clearCourseCanvas when canvas_course_id is set', async () => {
-  let called = false;
-  const stored = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07 12:00:00' };
-  const handler = makeHandler({
-    updateCourse: ({ id, canvas_course_id }) => { stored.canvas_course_id = canvas_course_id; return stored; },
-    getCourse: (id) => id === 1 ? stored : null,
-    clearCourseCanvas: () => { called = true; },
-  });
-  const { res } = makeRes();
-  await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body: { canvas_course_id: '42' } }), res);
-  assert.equal(called, false);
 });
 
 // deleteCourse
@@ -895,156 +708,6 @@ test('courseHandler patchAssignment: calls updateAssignment with correct id and 
   await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/5', body: { status: 'LOCKED' } }), res);
   assert.equal(receivedArgs.id, 5);
   assert.equal(receivedArgs.status, 'LOCKED');
-});
-
-// getClaim
-
-test('courseHandler getClaim: returns 404 when course not found', async () => {
-  const handler = makeHandler();
-  const { res, get } = makeRes();
-  await handler.getClaim()(makeReq({ url: '/api/courses/99/claim' }), res);
-  assert.equal(get().statusCode, 404);
-  assert.equal(get().body.error, 'course not found');
-});
-
-test('courseHandler getClaim: returns claimed:true when github user is already linked', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const claim = { name: 'Alice', course_name: 'CS 101', github_org: 'my-org' };
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    getClaim: () => claim,
-  });
-  const { res, get } = makeRes();
-  await handler.getClaim()(makeReq({ url: '/api/courses/1/claim' }), res);
-  assert.equal(get().statusCode, 200);
-  assert.equal(get().body.claimed, true);
-  assert.equal(get().body.name, 'Alice');
-  assert.equal(get().body.course_name, 'CS 101');
-  assert.equal(get().body.github_org, 'my-org');
-});
-
-test('courseHandler getClaim: returns claimed:false with students when not linked', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const students = [{ canvas_user_id: '10', name: 'Bob' }, { canvas_user_id: '11', name: 'Carol' }];
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    getClaim: () => null,
-    getUnclaimedStudents: () => students,
-  });
-  const { res, get } = makeRes();
-  await handler.getClaim()(makeReq({ url: '/api/courses/1/claim' }), res);
-  assert.equal(get().statusCode, 200);
-  assert.equal(get().body.claimed, false);
-  assert.deepEqual(get().body.students, students);
-});
-
-test('courseHandler getClaim: returns 400 for non-integer id', async () => {
-  const handler = makeHandler();
-  const { res, get } = makeRes();
-  await handler.getClaim()(makeReq({ url: '/api/courses/abc/claim' }), res);
-  assert.equal(get().statusCode, 400);
-});
-
-// postClaim
-
-test('courseHandler postClaim: returns 404 when course not found', async () => {
-  const handler = makeHandler();
-  const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/99/claim', body: { person_id: 1 } }), res);
-  assert.equal(get().statusCode, 404);
-  assert.equal(get().body.error, 'course not found');
-});
-
-test('courseHandler postClaim: returns 400 when person_id is missing', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const handler = makeHandler({ getCourse: (id) => id === 1 ? course : null });
-  const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: {} }), res);
-  assert.equal(get().statusCode, 400);
-  assert.ok(get().body.error.includes('person_id'));
-});
-
-test('courseHandler postClaim: returns 409 already_claimed when github user is already linked', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    setClaim: () => { const e = new Error('already claimed'); e.code = 'ALREADY_CLAIMED'; throw e; },
-  });
-  const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { person_id: 10 } }), res);
-  assert.equal(get().statusCode, 409);
-  assert.equal(get().body.error, 'already_claimed');
-});
-
-test('courseHandler postClaim: returns 409 slot_taken when entry is already claimed by another', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    setClaim: () => { const e = new Error('slot taken'); e.code = 'SLOT_TAKEN'; throw e; },
-  });
-  const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { person_id: 10 } }), res);
-  assert.equal(get().statusCode, 409);
-  assert.equal(get().body.error, 'slot_taken');
-});
-
-test('courseHandler postClaim: returns 200 with claim on success', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const claim = { name: 'Alice', course_name: 'CS 101', github_org: 'my-org' };
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    setClaim: () => {},
-    getClaim: () => claim,
-  });
-  const { res, get } = makeRes();
-  await handler.postClaim()(makeReq({ method: 'POST', url: '/api/courses/1/claim', body: { person_id: 10 } }), res);
-  assert.equal(get().statusCode, 200);
-  assert.equal(get().body.claimed, true);
-  assert.equal(get().body.name, 'Alice');
-});
-
-// deleteClaim
-
-test('courseHandler deleteClaim: returns 403 for non-admin user', async () => {
-  const handler = makeHandler();
-  const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?person_id=10', username: 'other' }), res);
-  assert.equal(get().statusCode, 403);
-  assert.equal(get().body.error, 'forbidden');
-});
-
-test('courseHandler deleteClaim: returns 400 when person_id query param is missing', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const handler = makeHandler({ getCourse: (id) => id === 1 ? course : null });
-  const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim' }), res);
-  assert.equal(get().statusCode, 400);
-  assert.ok(get().body.error.includes('person_id'));
-});
-
-test('courseHandler deleteClaim: returns 404 when entry not found', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    unsetClaim: () => { const e = new Error('not found'); e.code = 'NOT_FOUND'; throw e; },
-  });
-  const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?person_id=99' }), res);
-  assert.equal(get().statusCode, 404);
-});
-
-test('courseHandler deleteClaim: returns 204 on success', async () => {
-  const course = { id: 1, github_org: 'my-org', canvas_course_id: null, name: null, created_at: '2026-06-07' };
-  let unsetArgs;
-  const handler = makeHandler({
-    getCourse: (id) => id === 1 ? course : null,
-    unsetClaim: (args) => { unsetArgs = args; },
-  });
-  const { res, get } = makeRes();
-  await handler.deleteClaim()(makeReq({ method: 'DELETE', url: '/api/courses/1/claim?person_id=10' }), res);
-  assert.equal(get().statusCode, 204);
-  assert.equal(unsetArgs.course_id, 1);
-  assert.equal(unsetArgs.person_id, 10);
 });
 
 // acceptAssignment
@@ -2710,134 +2373,50 @@ test('courseHandler closeSolution: returns closed:false when invite cleanup fail
   assert.ok(get().body.failed.some(f => f.error.includes('Invite cleanup')));
 });
 
-// refreshPeople
-
 function makeCourse(overrides = {}) {
-  return { id: 1, github_org: 'my-org', canvas_course_id: '42', name: 'CS 101', collaborators: [], people_by_role: {}, created_at: '2026-06-07', ...overrides };
+  return { id: 1, github_org: 'my-org', name: 'CS 101', collaborators: [], people_by_role: {}, created_at: '2026-06-07', ...overrides };
 }
-
-test('courseHandler refreshPeople: returns 403 for non-admin', async () => {
-  const handler = makeHandler({ getCourse: () => makeCourse() });
-  const { res, get } = makeRes();
-  await handler.refreshPeople()(makeReq({ method: 'POST', username: 'other', url: '/api/courses/1/refresh-people' }), res);
-  assert.equal(get().statusCode, 403);
-});
-
-test('courseHandler refreshPeople: returns 404 when course not found', async () => {
-  const handler = makeHandler({ getCourse: () => null });
-  const { res, get } = makeRes();
-  await handler.refreshPeople()(makeReq({ method: 'POST', url: '/api/courses/1/refresh-people' }), res);
-  assert.equal(get().statusCode, 404);
-});
-
-test('courseHandler refreshPeople: returns 422 when course has no canvas_course_id', async () => {
-  const handler = makeHandler({ getCourse: () => makeCourse({ canvas_course_id: null }) });
-  const { res, get } = makeRes();
-  await handler.refreshPeople()(makeReq({ method: 'POST', url: '/api/courses/1/refresh-people' }), res);
-  assert.equal(get().statusCode, 422);
-  assert.ok(get().body.error.includes('canvas_course_id'));
-});
-
-test('courseHandler refreshPeople: returns 503 when no canvas client', async () => {
-  const handler = makeHandler({ getCourse: () => makeCourse(), canvasClient: null });
-  const { res, get } = makeRes();
-  await handler.refreshPeople()(makeReq({ method: 'POST', url: '/api/courses/1/refresh-people' }), res);
-  assert.equal(get().statusCode, 503);
-});
-
-test('courseHandler refreshPeople: returns 502 when Canvas fetch fails', async () => {
-  const handler = makeHandler({
-    getCourse: () => makeCourse(),
-    canvasClient: { getCourseUsers: async () => { throw new Error('network error'); } },
-  });
-  const { res, get } = makeRes();
-  await handler.refreshPeople()(makeReq({ method: 'POST', url: '/api/courses/1/refresh-people' }), res);
-  assert.equal(get().statusCode, 502);
-  assert.ok(get().body.error.includes('network error'));
-});
-
-test('courseHandler refreshPeople: returns 200 with people and changes', async () => {
-  const changes = { added: [{ canvas_user_id: '3', name: 'Carol' }], updated: [], removed: [] };
-  const handler = makeHandler({
-    getCourse: () => makeCourse(),
-    canvasClient: { getCourseUsers: async () => [{ id: 1, name: 'Alice', enrollments: [{ type: 'StudentEnrollment' }] }] },
-    refreshCoursePeople: () => changes,
-    getCoursePeople: () => [{ id: 1, name: 'Alice', role: 'StudentEnrollment', canvas_user_id: '1', sis_id: null, github_user: null }],
-  });
-  const { res, get } = makeRes();
-  await handler.refreshPeople()(makeReq({ method: 'POST', url: '/api/courses/1/refresh-people' }), res);
-  assert.equal(get().statusCode, 200);
-  assert.ok(Array.isArray(get().body.people));
-  assert.deepEqual(get().body.changes, changes);
-});
 
 // addPerson
 
 test('courseHandler addPerson: returns 403 for non-admin', async () => {
   const handler = makeHandler({ getCourse: () => makeCourse() });
   const { res, get } = makeRes();
-  await handler.addPerson()(makeReq({ method: 'POST', username: 'other', url: '/api/courses/1/people', body: { name: 'Alice' } }), res);
+  await handler.addPerson()(makeReq({ method: 'POST', username: 'other', url: '/api/courses/1/people', body: { github_user: 'alice-gh' } }), res);
   assert.equal(get().statusCode, 403);
 });
 
 test('courseHandler addPerson: returns 404 when course not found', async () => {
   const handler = makeHandler({ getCourse: () => null });
   const { res, get } = makeRes();
-  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { name: 'Alice' } }), res);
+  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { github_user: 'alice-gh' } }), res);
   assert.equal(get().statusCode, 404);
 });
 
-test('courseHandler addPerson: returns 400 when name is missing', async () => {
+test('courseHandler addPerson: returns 400 when github_user is missing', async () => {
   const handler = makeHandler({ getCourse: () => makeCourse() });
   const { res, get } = makeRes();
-  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { role: 'StudentEnrollment' } }), res);
+  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { role: 'Student' } }), res);
   assert.equal(get().statusCode, 400);
-  assert.ok(get().body.error.includes('name'));
+  assert.ok(get().body.error.includes('github_user'));
 });
 
-test('courseHandler addPerson: returns 400 when name is blank', async () => {
+test('courseHandler addPerson: returns 400 when github_user is blank', async () => {
   const handler = makeHandler({ getCourse: () => makeCourse() });
   const { res, get } = makeRes();
-  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { name: '  ' } }), res);
+  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { github_user: '  ' } }), res);
   assert.equal(get().statusCode, 400);
 });
 
 test('courseHandler addPerson: returns 201 with person on success', async () => {
-  const newPerson = { id: 5, name: 'Alice', role: 'StudentEnrollment', sis_id: null, canvas_user_id: 'manual-1', github_user: null };
+  const newPerson = { id: 5, role: 'Student', github_user: 'alice-gh' };
   const handler = makeHandler({
     getCourse: () => makeCourse(),
     addCoursePerson: () => newPerson,
   });
   const { res, get } = makeRes();
-  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { name: 'Alice', role: 'StudentEnrollment' } }), res);
+  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body: { github_user: 'alice-gh', role: 'Student' } }), res);
   assert.equal(get().statusCode, 201);
-  assert.equal(get().body.person.name, 'Alice');
-});
-
-// updatePerson
-
-test('courseHandler updatePerson: returns 403 for non-admin', async () => {
-  const handler = makeHandler();
-  const { res, get } = makeRes();
-  await handler.updatePerson()(makeReq({ method: 'PATCH', username: 'other', url: '/api/courses/1/people/5', body: { name: 'X' } }), res);
-  assert.equal(get().statusCode, 403);
-});
-
-test('courseHandler updatePerson: returns 404 when person not found', async () => {
-  const handler = makeHandler({
-    updateCoursePerson: () => { const e = new Error('person not found'); e.code = 'NOT_FOUND'; throw e; },
-  });
-  const { res, get } = makeRes();
-  await handler.updatePerson()(makeReq({ method: 'PATCH', url: '/api/courses/1/people/5', body: { name: 'X' } }), res);
-  assert.equal(get().statusCode, 404);
-});
-
-test('courseHandler updatePerson: returns 200 with updated person', async () => {
-  const updated = { id: 5, name: 'Alice', role: 'StudentEnrollment', sis_id: null, canvas_user_id: 'manual-1', github_user: 'alice-gh' };
-  const handler = makeHandler({ updateCoursePerson: () => updated });
-  const { res, get } = makeRes();
-  await handler.updatePerson()(makeReq({ method: 'PATCH', url: '/api/courses/1/people/5', body: { github_user: 'alice-gh' } }), res);
-  assert.equal(get().statusCode, 200);
   assert.equal(get().body.person.github_user, 'alice-gh');
 });
 
@@ -2857,16 +2436,6 @@ test('courseHandler removePerson: returns 404 when person not found', async () =
   const { res, get } = makeRes();
   await handler.removePerson()(makeReq({ method: 'DELETE', url: '/api/courses/1/people/5' }), res);
   assert.equal(get().statusCode, 404);
-});
-
-test('courseHandler removePerson: returns 422 when person is not a Lurker', async () => {
-  const handler = makeHandler({
-    removeCoursePerson: () => { const e = new Error('only Lurkers can be deleted'); e.code = 'FORBIDDEN'; throw e; },
-  });
-  const { res, get } = makeRes();
-  await handler.removePerson()(makeReq({ method: 'DELETE', url: '/api/courses/1/people/5' }), res);
-  assert.equal(get().statusCode, 422);
-  assert.ok(get().body.error.includes('Lurker'));
 });
 
 test('courseHandler removePerson: returns 204 on success', async () => {

@@ -43,23 +43,19 @@ class AssignmentController {
       this._view.onCloneClick((force) => this._clone(courseId, assignmentId, force));
       this._view.onRunTestsClick(() => this._runTests(courseId, assignmentId));
       this._view.onPostFeedbackClick((repos) => this._pushFeedback(courseId, assignmentId, repos));
-      this._view.onPostScoresClick(() => this._postCanvasScores(courseId, assignmentId));
       this._view.onStudentClick((repo) => {
         const params = new URLSearchParams({ courseId, assignmentId, repo });
         window.location.href = `/student/?${params}`;
       });
-      const [people, repos, testResults, filePoints, { scores, commentCounts, reusedComments }, feedbackPushes, canvasSettings] = await Promise.all([
+      const [people, repos, testResults, filePoints, { scores, commentCounts, reusedComments }, feedbackPushes] = await Promise.all([
         this._model.getAssignmentPeople(assignmentId),
         this._model.getClonedRepos(courseId, assignmentId),
         this._model.getTestResults(courseId, assignmentId),
         this._model.getFilePoints(courseId, assignmentId),
         this._model.getScores(courseId, assignmentId),
         this._model.getFeedbackPushes(courseId, assignmentId),
-        this._model.getCanvasSettings(courseId, assignmentId),
       ]);
       this._view.renderStudentTable(people, repos, testResults, filePoints, scores, { courseId, assignmentId }, feedbackPushes, commentCounts, reusedComments);
-      this._view.setCanvasAssignmentId(canvasSettings.canvas_assignment_id);
-      this._view.onCanvasAssignmentIdChange(id => this._model.setCanvasAssignmentId(courseId, assignmentId, id).catch(() => {}));
     } catch (err) {
       this._view.renderError(err.message);
     }
@@ -83,16 +79,6 @@ class AssignmentController {
       this._view.mergeFeedbackPushes(results);
     } catch (err) {
       this._view.renderFeedbackError(err.message);
-    }
-  }
-
-  async _postCanvasScores(courseId, assignmentId) {
-    this._view.renderPostingScores();
-    try {
-      const { results } = await this._model.postCanvasScores(courseId, assignmentId);
-      this._view.renderPostScoresResult(results);
-    } catch (err) {
-      this._view.renderPostScoresError(err.message);
     }
   }
 

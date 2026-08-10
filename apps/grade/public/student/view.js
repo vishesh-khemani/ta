@@ -38,17 +38,15 @@ export class StudentView {
     renderUserBadge(this._userBadge, user);
   }
 
-  setTitle(githubUser, name, repo, org) {
+  setTitle(githubUser, repo, org) {
     this._org = org ?? null;
     this._repo = repo;
-    document.title = `${name ?? githubUser} - Grade`;
-    this._pageTitle.textContent = name ?? githubUser;
+    document.title = `${githubUser} - Grade`;
+    this._pageTitle.textContent = githubUser;
     const repoLink = org
       ? `<a href="https://github.com/${escapeHtml(org)}/${escapeHtml(repo)}" target="_blank" rel="noreferrer" class="repo-gh-link">${escapeHtml(repo)}</a>`
       : escapeHtml(repo);
-    this._repoSubtitle.innerHTML = name
-      ? `<span class="student-github-user">@${escapeHtml(githubUser)}</span> &middot; ${repoLink}`
-      : repoLink;
+    this._repoSubtitle.innerHTML = `<span class="student-github-user">@${escapeHtml(githubUser)}</span> &middot; ${repoLink}`;
   }
 
   setBackLink(courseId, assignmentId, courseName, assignmentName) {

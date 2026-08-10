@@ -38,12 +38,11 @@ jobs:
       - name: Write .env
         working-directory: ./apps/grade
         run: |
-          printf 'APP_URL=https://grade.visheshk.org\nJWT_SECRET=%s\nPORT=3007\nCANVAS_API_URL=https://lwtech.instructure.com\nCANVAS_API_TOKEN=%s\nGITHUB_TOKEN=%s\n' \
-            "$JWT_SECRET" "$CANVAS_API_TOKEN" "$GH_TOKEN" > .env
+          printf 'APP_URL=https://grade.visheshk.org\nJWT_SECRET=%s\nPORT=3007\nGITHUB_TOKEN=%s\n' \
+            "$JWT_SECRET" "$GH_TOKEN" > .env
           chmod 600 .env
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          CANVAS_API_TOKEN: ${{ secrets.CANVAS_API_TOKEN }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
 
       - name: Start server

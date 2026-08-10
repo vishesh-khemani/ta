@@ -37,34 +37,10 @@ class CourseDetailController {
       return;
     }
 
-    if (course.canvas_course_id) {
-      this._view.showRefreshButton(async () => {
-        const { people, changes } = await this._model.refreshPeople(this._courseId);
-        this._view.renderPeople(people);
-        this._view.showRefreshSummary(changes);
-      });
-    }
-
     this._view.renderAddForm();
-
-    this._view.onUnlink(async (personId) => {
-      try {
-        await this._model.unlinkClaim(this._courseId, personId);
-        const { people } = await this._model.getCoursePeople(this._courseId);
-        this._view.renderPeople(people);
-      } catch (err) {
-        this._view.showError(err.message);
-      }
-    });
 
     this._view.onAdd(async (data) => {
       await this._model.addPerson(this._courseId, data);
-      const { people } = await this._model.getCoursePeople(this._courseId);
-      this._view.renderPeople(people);
-    });
-
-    this._view.onEdit(async (personId, data) => {
-      await this._model.updatePerson(this._courseId, personId, data);
       const { people } = await this._model.getCoursePeople(this._courseId);
       this._view.renderPeople(people);
     });

@@ -1,7 +1,6 @@
 export const STEPS = {
   CREATE_REPO:       'create_repo',
   WAIT_REPO_READY:   'wait_repo_ready',
-  SET_DESCRIPTION:   'set_description',
   ADD_COLLABORATORS: 'add_collaborators',
   CREATE_BRANCH:     'create_branch',
   CREATE_PR:         'create_pr',
@@ -11,7 +10,7 @@ const QUESTIONS_BRANCH = 'questions';
 
 export async function setupRepo(github, {
   org, templateOwner, templateRepo, repoPrefix,
-  collaborators = [], studentName = null, githubUser, onStep = () => {},
+  collaborators = [], githubUser, onStep = () => {},
 }) {
   const repoName = `${repoPrefix}-${githubUser}`;
   let currentStep = null;
@@ -32,15 +31,6 @@ export async function setupRepo(github, {
     const { repoData, defaultBranch, defaultBranchSha } = await github.pollUntilReady(org, repoName);
     void repoData;
     onStep(STEPS.WAIT_REPO_READY);
-
-    // SET_DESCRIPTION
-    if (studentName) {
-      currentStep = STEPS.SET_DESCRIPTION;
-      await github.updateRepo(org, repoName, {
-        description: `${templateRepo} - ${studentName}`,
-      });
-      onStep(STEPS.SET_DESCRIPTION);
-    }
 
     // ADD_COLLABORATORS
     currentStep = STEPS.ADD_COLLABORATORS;
@@ -81,9 +71,7 @@ export async function setupRepo(github, {
     // CREATE_PR
     currentStep = STEPS.CREATE_PR;
     let prUrl;
-    const prBody = studentName
-      ? `Student: ${studentName} (@${githubUser})\n\nSubmission PR for instructor and TA review.`
-      : 'Submission PR for instructor and TA review.';
+    const prBody = 'Submission PR for instructor and TA review.';
     try {
       const pr = await github.createPullRequest(org, repoName, {
         title: 'Feedback',

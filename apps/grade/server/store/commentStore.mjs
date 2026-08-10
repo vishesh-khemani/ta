@@ -56,14 +56,8 @@ export function makeCommentStore(dbPath) {
       PRIMARY KEY (course_id, assignment_id, repo)
     )
   `);
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS canvas_settings (
-      course_id            TEXT NOT NULL,
-      assignment_id        TEXT NOT NULL,
-      canvas_assignment_id TEXT NOT NULL,
-      PRIMARY KEY (course_id, assignment_id)
-    )
-  `);
+  // Canvas grade-posting removed: drop the now-unused settings table.
+  db.exec(`DROP TABLE IF EXISTS canvas_settings`);
 
   const stmtUpsertCanonical = db.prepare(`
     INSERT INTO grading_comments (course_id, assignment_id, file_path, body, points)
@@ -319,23 +313,5 @@ export function makeCommentStore(dbPath) {
     return stmtGetById.get(studentCommentId) ?? null;
   }
 
-  const stmtGetCanvasAssignmentId = db.prepare(`
-    SELECT canvas_assignment_id FROM canvas_settings
-    WHERE course_id = ? AND assignment_id = ?
-  `);
-  const stmtSetCanvasAssignmentId = db.prepare(`
-    INSERT INTO canvas_settings (course_id, assignment_id, canvas_assignment_id)
-    VALUES (?, ?, ?)
-    ON CONFLICT (course_id, assignment_id) DO UPDATE SET canvas_assignment_id = excluded.canvas_assignment_id
-  `);
-
-  function getCanvasAssignmentId(courseId, assignmentId) {
-    return stmtGetCanvasAssignmentId.get(courseId, assignmentId)?.canvas_assignment_id ?? null;
-  }
-
-  function setCanvasAssignmentId(courseId, assignmentId, canvasAssignmentId) {
-    stmtSetCanvasAssignmentId.run(courseId, assignmentId, canvasAssignmentId);
-  }
-
-  return { listComments, listCommentsForRepo, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, getReusedComments, getReusedCommentsWithRepos, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush, getCanvasAssignmentId, setCanvasAssignmentId };
+  return { listComments, listCommentsForRepo, addComment, updateComment, deleteComment, getComment, listSuggestions, getFilePoints, setFilePoints, deleteFilePoints, getScores, getCommentFileCounts, getReusedComments, getReusedCommentsWithRepos, deleteByAssignment, getAllCommentsByRepo, getFeedbackPushes, getFeedbackPush, recordFeedbackPush };
 }

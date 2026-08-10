@@ -15,7 +15,6 @@ import { CloneHandler } from './handlers/cloneHandler.mjs';
 import { TestHandler } from './handlers/testHandler.mjs';
 import { CommentHandler } from './handlers/commentHandler.mjs';
 import { FeedbackHandler } from './handlers/feedbackHandler.mjs';
-import { CanvasHandler } from './handlers/canvasHandler.mjs';
 import { makeCloneStore } from './store/cloneStore.mjs';
 import { makeTestStore } from './store/testStore.mjs';
 import { makeCommentStore } from './store/commentStore.mjs';
@@ -33,8 +32,6 @@ const {
   CORS_ORIGIN = '',
   GITHUB_TOKEN = '',
   REPOS_DIR,
-  CANVAS_API_URL = '',
-  CANVAS_API_TOKEN = '',
 } = process.env;
 
 if (!JWT_SECRET) throw new Error('JWT_SECRET is required');
@@ -51,7 +48,6 @@ const cookiePat = new RegExp(`(?:^|;\\s*)${APP_NAME}_token=([^;]+)`);
 
 const accessLog = makeAccessLog({
   logPath: resolvePath(ACCESS_LOG ?? `~/Documents/${APP_NAME}-data/access.log`),
-  adminUsernames,
 });
 
 const hwHandler = new HwHandler({ hwUrl: HW_INTERNAL_URL, cookiePat, adminUsernames });
@@ -79,7 +75,6 @@ const cloneHandler = new CloneHandler({
 
 const commentHandler = new CommentHandler({ cookiePat, adminUsernames, commentStore, cloneStore });
 const feedbackHandler = new FeedbackHandler({ hwUrl: HW_INTERNAL_URL, githubToken: GITHUB_TOKEN, cookiePat, adminUsernames, commentStore });
-const canvasHandler = new CanvasHandler({ hwUrl: HW_INTERNAL_URL, canvasApiUrl: CANVAS_API_URL, canvasApiToken: CANVAS_API_TOKEN, cookiePat, adminUsernames, commentStore, cloneStore });
 
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),
@@ -129,8 +124,6 @@ router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), hwHandle);
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), hwHandle);
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), hwHandle);
 
-router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
-
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.count());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.handle());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tree$/.test(url), cloneHandler.tree());
@@ -149,10 +142,6 @@ router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/assignments\/\d+\/gradin
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/feedback$/.test(url), feedbackHandler.list());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/feedback$/.test(url), feedbackHandler.getStatus());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/feedback$/.test(url), feedbackHandler.pushFeedback());
-
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/canvas-grades$/.test(url), canvasHandler.getSettings());
-router.addRoute('PUT', url => /^\/api\/courses\/\d+\/assignments\/\d+\/canvas-grades$/.test(url), canvasHandler.putSettings());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/canvas-grades$/.test(url), canvasHandler.postScores());
 
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/comments$/.test(url), commentHandler.listCommentsByAssignment());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), commentHandler.list());

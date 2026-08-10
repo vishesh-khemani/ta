@@ -127,7 +127,7 @@ export class AssignmentsView {
     this._backLink.textContent = `← ${course.github_org}`;
     this._courseHeader.innerHTML = `
       <h1>${escapeHtml(course.github_org)}</h1>
-      ${course.name ? `<p class="canvas-name">${escapeHtml(course.name)}</p>` : ''}
+      ${course.name ? `<p class="course-name">${escapeHtml(course.name)}</p>` : ''}
     `;
   }
 

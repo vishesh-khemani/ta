@@ -33,21 +33,30 @@ function makeLiveQuestion(type, extra = {}) {
   };
 }
 
-function makeHandler({ liveQuestion = null, session = ACTIVE_SESSION, submissions = new Map() } = {}) {
+function makeHandler({ liveQuestion = null, session = ACTIVE_SESSION, submissions = new Map(), adminUsernames = new Set() } = {}) {
   return new SubmissionHandler({
-    getSubmissions:  () => Object.fromEntries(submissions),
+    getSubmissions:  () => Array.from(submissions, ([username, answer]) => ({ username, answer })),
     addSubmission:   (u, a) => submissions.set(u, a),
     getLiveQuestion: () => liveQuestion,
     getSession:      () => session,
+    adminUsernames,
   });
 }
 
 // GET
 
-test('submissionHandler GET: returns 200 with application/json', () => {
+test('submissionHandler GET: missing token returns 401 unauthorized', () => {
   const handler = makeHandler();
   const { res, get } = makeRes();
   handler.handleGet()({}, res);
+  assert.equal(get().statusCode, 401);
+  assert.equal(get().body.error, 'unauthorized');
+});
+
+test('submissionHandler GET: returns 200 with application/json', () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  handler.handleGet()(makeReq(null, { github_username: 'bob' }), res);
   assert.equal(get().statusCode, 200);
   assert.equal(get().contentType, 'application/json');
 });
@@ -56,10 +65,32 @@ test('submissionHandler GET: returns submissions and question', () => {
   const lq = makeLiveQuestion('open-ended');
   const handler = makeHandler({ liveQuestion: lq });
   const { res, get } = makeRes();
-  handler.handleGet()({}, res);
+  handler.handleGet()(makeReq(null, { github_username: 'bob' }), res);
   assert.ok('submissions' in get().body);
   assert.ok('question' in get().body);
   assert.deepEqual(get().body.question, lq);
+});
+
+test('submissionHandler GET: non-admin only sees their own submission', () => {
+  const submissions = new Map([
+    ['bob',   { response_text: 'bob answer' }],
+    ['alice', { response_text: 'alice answer' }],
+  ]);
+  const handler = makeHandler({ submissions, adminUsernames: new Set(['alice']) });
+  const { res, get } = makeRes();
+  handler.handleGet()(makeReq(null, { github_username: 'bob' }), res);
+  assert.deepEqual(get().body.submissions.map(s => s.username), ['bob']);
+});
+
+test('submissionHandler GET: admin sees all submissions', () => {
+  const submissions = new Map([
+    ['bob',   { response_text: 'bob answer' }],
+    ['alice', { response_text: 'alice answer' }],
+  ]);
+  const handler = makeHandler({ submissions, adminUsernames: new Set(['alice']) });
+  const { res, get } = makeRes();
+  handler.handleGet()(makeReq(null, { github_username: 'alice' }), res);
+  assert.deepEqual(get().body.submissions.map(s => s.username).sort(), ['alice', 'bob']);
 });
 
 // POST — auth / session / question guards

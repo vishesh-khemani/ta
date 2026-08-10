@@ -36,7 +36,7 @@ const resolvedAccessLogPath = (() => {
   return p.startsWith('~/') ? resolve(process.env.HOME ?? '~', p.slice(2)) : resolve(p);
 })();
 
-const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
+const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath });
 
 const runHandler = new RunHandler({ run });
 const fileHandler = new FileHandler({
@@ -70,7 +70,6 @@ router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
 });
-router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
 router.addRoute('GET', () => true, fileHandler.handle());
 
 const server = new HttpServer(router);

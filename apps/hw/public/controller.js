@@ -7,7 +7,6 @@ class Controller {
     this._view = new View();
     this._courses = [];
     this._selectedCourseId = null;
-    this._claimData = null;
   }
 
   async init() {
@@ -25,7 +24,6 @@ class Controller {
     }
 
     this._view.onCourseChange(courseId => this._onCourseChange(courseId));
-    this._view.onSubmit(personId => this._onClaim(personId));
     this._view.onAccept(assignmentId => this._onAccept(assignmentId));
 
     this._view.renderLoading();
@@ -44,15 +42,10 @@ class Controller {
       this._view.renderCourseForm(this._courses);
       return;
     }
+    const course = this._courses.find(c => String(c.id) === String(courseId));
     try {
-      const data = await this._model.getClaim(courseId);
-      if (data.claimed) {
-        this._claimData = data;
-        const { assignments } = await this._model.listAssignments(courseId);
-        this._view.renderStudentHome({ ...data, assignments });
-      } else {
-        this._view.renderClaimForm(this._courses, courseId, data.students);
-      }
+      const { assignments } = await this._model.listAssignments(courseId);
+      this._view.renderStudentHome({ course, assignments });
     } catch (err) {
       this._view.renderError(err.message);
     }
@@ -66,40 +59,15 @@ class Controller {
         this._view.showAcceptResult(assignmentId, { completedSteps: data.steps, failedStep: null });
         await new Promise(r => setTimeout(r, 1000));
       }
+      const course = this._courses.find(c => String(c.id) === String(this._selectedCourseId));
       const { assignments } = await this._model.listAssignments(this._selectedCourseId);
-      this._view.renderStudentHome({ ...this._claimData, assignments });
+      this._view.renderStudentHome({ course, assignments });
     } catch (err) {
       this._view.showAcceptResult(assignmentId, {
         completedSteps: err.completedSteps ?? [],
         failedStep: err.failedStep ?? null,
         error: err.message,
       });
-    }
-  }
-
-  async _onClaim(personId) {
-    this._view.clearError();
-    this._view.setSubmitLoading(true);
-    try {
-      const data = await this._model.postClaim(this._selectedCourseId, personId);
-      this._claimData = data;
-      const { assignments } = await this._model.listAssignments(this._selectedCourseId);
-      this._view.renderStudentHome({ ...data, assignments });
-    } catch (err) {
-      if (err.status === 409 && err.message === 'already_claimed') {
-        const data = await this._model.getClaim(this._selectedCourseId).catch(() => null);
-        if (data?.claimed) {
-          this._claimData = data;
-          const { assignments } = await this._model.listAssignments(this._selectedCourseId).catch(() => ({ assignments: [] }));
-          this._view.renderStudentHome({ ...data, assignments });
-          return;
-        }
-      }
-      const msg = err.message === 'slot_taken'
-        ? 'That name was just claimed by someone else. Please choose another.'
-        : err.message;
-      this._view.showError(msg);
-      this._view.setSubmitLoading(false);
     }
   }
 }

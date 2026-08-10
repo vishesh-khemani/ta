@@ -93,13 +93,6 @@ export class AssignmentView {
             <span id="feedback-status" class="feedback-status"></span>
           </div>
           <div id="feedback-result"></div>
-          <div class="action-row action-row--sep">
-            <span class="action-label">Scores</span>
-            <label class="canvas-assignment-label">Canvas Assignment ID <input type="text" id="canvas-assignment-id-input" class="canvas-assignment-input" placeholder="e.g. 12345"></label>
-            <button id="post-scores-btn" class="action-btn post-scores-btn">Post Scores</button>
-            <span id="post-scores-status" class="post-scores-status"></span>
-          </div>
-          <div id="post-scores-result"></div>
         </div>
         <div id="reused-comments-wrap" hidden>
           <div class="reused-comments-header">
@@ -112,7 +105,7 @@ export class AssignmentView {
       </div>
       <div class="student-table-wrap">
         <div class="table-toolbar">
-          <input type="search" id="student-filter" class="student-filter" placeholder="Filter by name or GitHub..." />
+          <input type="search" id="student-filter" class="student-filter" placeholder="Filter by GitHub..." />
           <select id="test-filter-select" class="test-filter-select">
             <option value="">All tests</option>
             <option value="passed">Passed</option>
@@ -132,7 +125,6 @@ export class AssignmentView {
           <thead>
             <tr>
               <th class="col-select"><input type="checkbox" id="select-all-cb"></th>
-              <th class="sortable" data-col="name">Name <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="github_user">GitHub <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="role">Role <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="accepted">Accepted <span class="sort-icon">⇅</span></th>
@@ -169,58 +161,6 @@ export class AssignmentView {
     });
   }
 
-  setCanvasAssignmentId(id) {
-    const input = document.getElementById('canvas-assignment-id-input');
-    if (input) input.value = id ?? '';
-  }
-
-  onCanvasAssignmentIdChange(handler) {
-    const input = document.getElementById('canvas-assignment-id-input');
-    if (input) input.addEventListener('change', e => handler(e.target.value.trim()));
-  }
-
-  onPostScoresClick(handler) {
-    const btn = document.getElementById('post-scores-btn');
-    if (btn) btn.addEventListener('click', () => handler());
-  }
-
-  renderPostingScores() {
-    const btn = document.getElementById('post-scores-btn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
-    const el = document.getElementById('post-scores-result');
-    if (el) el.innerHTML = '';
-    const status = document.getElementById('post-scores-status');
-    if (status) status.textContent = '';
-  }
-
-  renderPostScoresResult(results) {
-    const btn = document.getElementById('post-scores-btn');
-    if (btn) { btn.disabled = false; btn.textContent = 'Post Scores'; }
-    const posted = results.filter(r => r.status === 'posted').length;
-    const skipped = results.filter(r => r.status === 'skipped').length;
-    const failed = results.filter(r => r.status === 'failed');
-    const parts = [];
-    if (posted) parts.push(`${posted} posted`);
-    if (skipped) parts.push(`${skipped} skipped`);
-    if (failed.length) parts.push(`${failed.length} failed`);
-    let html = `<span class="post-scores-msg">${escapeHtml(parts.join(', ') || 'Done')}</span>`;
-    if (failed.length) {
-      html += '<ul class="post-scores-errors">' + failed.map(r => {
-        const label = r.repo ?? r.canvas_user_id ?? '?';
-        const suffix = r.repo && r.canvas_user_id ? ` (canvas_user_id: ${escapeHtml(r.canvas_user_id)})` : '';
-        return `<li><code>${escapeHtml(label)}</code>${suffix}: ${escapeHtml(r.error ?? 'unknown error')}</li>`;
-      }).join('') + '</ul>';
-    }
-    const el = document.getElementById('post-scores-result');
-    if (el) el.innerHTML = html;
-  }
-
-  renderPostScoresError(msg) {
-    const btn = document.getElementById('post-scores-btn');
-    if (btn) { btn.disabled = false; btn.textContent = 'Post Scores'; }
-    const el = document.getElementById('post-scores-result');
-    if (el) el.innerHTML = `<span class="error-msg">${escapeHtml(msg)}</span>`;
-  }
 
   renderPostingFeedback() {
     const btn = document.getElementById('post-feedback-btn');
@@ -376,7 +316,6 @@ export class AssignmentView {
       }
       return {
         repo,
-        name: p.name ?? null,
         github_user: p.github_user ?? null,
         role: formatRole(p.role ?? null),
         accepted: p.accepted ?? false,
@@ -585,7 +524,7 @@ export class AssignmentView {
           if (this._selectionMode !== null) this._refreshTableBody();
           return;
         }
-        const cell = e.target.closest('.col-name, .col-github');
+        const cell = e.target.closest('.col-github');
         if (!cell) return;
         const tr = cell.closest('tr[data-repo]');
         if (!tr) return;
@@ -701,10 +640,7 @@ export class AssignmentView {
 
     const q = this._filter;
     let filtered = q
-      ? this._rows.filter(r =>
-          (r.name ?? '').toLowerCase().includes(q) ||
-          (r.github_user ?? '').toLowerCase().includes(q)
-        )
+      ? this._rows.filter(r => (r.github_user ?? '').toLowerCase().includes(q))
       : this._rows.slice();
 
     if (this._selectionMode === 'only') {
@@ -752,7 +688,7 @@ export class AssignmentView {
     });
     this._displayedRows = filtered;
 
-    const totalCols = 8 + this._filePoints.length + (this._filePoints.length > 0 ? 1 : 0);
+    const totalCols = 7 + this._filePoints.length + (this._filePoints.length > 0 ? 1 : 0);
     if (filtered.length === 0) {
       const msg = this._rows.length === 0 ? 'No students found.' : 'No matching students.';
       tbody.innerHTML = `<tr><td colspan="${totalCols}" class="table-empty">${msg}</td></tr>`;
@@ -760,7 +696,6 @@ export class AssignmentView {
     }
 
     tbody.innerHTML = filtered.map(r => {
-      const nameDisplay = r.name ? escapeHtml(r.name) : '<span class="ts-none">-</span>';
       const githubDisplay = r.github_user
         ? `<code>${escapeHtml(r.github_user)}</code>`
         : '<span class="ts-none">-</span>';
@@ -804,7 +739,6 @@ export class AssignmentView {
         : `<td class="col-select"></td>`;
       return `<tr ${rowAttrs}>
         ${selectCell}
-        <td class="col-name">${nameDisplay}</td>
         <td class="col-github">${githubDisplay}</td>
         <td class="col-role">${roleDisplay}</td>
         <td class="col-accepted">${acceptedDisplay}</td>

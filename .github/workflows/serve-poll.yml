@@ -40,11 +40,12 @@ jobs:
       - name: Write .env
         working-directory: ./apps/poll
         run: |
-          printf 'APP_URL=https://poll.visheshk.org\nJWT_SECRET=%s\nPORT=3004\n' \
-            "$JWT_SECRET" > .env
+          printf 'APP_URL=https://poll.visheshk.org\nJWT_SECRET=%s\nPORT=3004\nRESEND_API_KEY=%s\n' \
+            "$JWT_SECRET" "$RESEND_API_KEY" > .env
           chmod 600 .env
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
 
       - name: Start server
         working-directory: ./apps/poll

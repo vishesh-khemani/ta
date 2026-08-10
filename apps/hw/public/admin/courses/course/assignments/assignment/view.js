@@ -63,7 +63,6 @@ export class AssignmentDetailView {
         : `<table>
             <thead>
               <tr>
-                <th>Name</th>
                 <th>Role</th>
                 <th>GitHub</th>
                 <th>Repo</th>
@@ -322,7 +321,6 @@ export class AssignmentDetailView {
 
       return `
         <tr>
-          <td>${escapeHtml(p.name ?? p.canvas_user_id)}</td>
           <td>${escapeHtml(formatRole(p.role))}</td>
           <td>${p.github_user ? escapeHtml(p.github_user) : '<span class="none">-</span>'}</td>
           <td>${p.repo_url ? `<a href="${escapeHtml(p.repo_url)}" target="_blank">Repo</a>` : '<span class="none">-</span>'}</td>

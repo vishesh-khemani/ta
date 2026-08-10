@@ -11,7 +11,6 @@ import { FileHandler } from '../../../shared/server/handlers/fileHandler.mjs';
 import { makeAuthMiddleware } from '../../../shared/server/authMiddleware.mjs';
 import { makeCourseStore } from './store/courseStore.mjs';
 import { CourseHandler } from './handlers/api/courseHandler.mjs';
-import { makeCanvasClient } from './canvas.mjs';
 import { makeGithubClient } from './github.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 
@@ -26,8 +25,6 @@ const {
   ACCESS_LOG,
   CORS_ORIGIN = '',
   COURSES_DB,
-  CANVAS_API_URL,
-  CANVAS_API_TOKEN,
   GITHUB_TOKEN,
 } = process.env;
 
@@ -45,16 +42,13 @@ const resolvedAccessLogPath = (() => {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath, adminUsernames });
+const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath });
 
 const courseStore = makeCourseStore(COURSES_DB ?? `~/Documents/${APP_NAME}-data/courses.db`);
-const canvasClient = CANVAS_API_URL && CANVAS_API_TOKEN
-  ? makeCanvasClient({ apiUrl: CANVAS_API_URL, apiToken: CANVAS_API_TOKEN })
-  : null;
 const githubClient = GITHUB_TOKEN
   ? makeGithubClient({ token: GITHUB_TOKEN })
   : null;
-const courseHandler = new CourseHandler({ adminUsernames, ...courseStore, canvasClient, githubClient });
+const courseHandler = new CourseHandler({ adminUsernames, ...courseStore, githubClient });
 
 courseStore.purgeOrphanedPeople();
 setInterval(courseStore.purgeOrphanedPeople, MS_PER_DAY).unref();
@@ -100,17 +94,13 @@ router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
 });
 
-router.addRoute('GET', url => url === '/logs/access', accessLog.handler);
-
 router.addRoute('GET', url => url === '/api/courses', courseHandler.list());
 router.addRoute('POST', url => url === '/api/courses', courseHandler.create());
 router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.getOne());
 router.addRoute('PATCH', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.update());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.deleteCourse());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.listPeople());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/refresh-people$/.test(url), courseHandler.refreshPeople());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.addPerson());
-router.addRoute('PATCH', url => /^\/api\/courses\/\d+\/people\/\d+$/.test(url), courseHandler.updatePerson());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/people\/\d+$/.test(url), courseHandler.removePerson());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/repos$/.test(url), courseHandler.listRepos());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), courseHandler.listAssignments());
@@ -125,9 +115,6 @@ router.addRoute('POST', url => /^\/api\/assignments\/\d+\/lock$/.test(url), cour
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/unlock$/.test(url), courseHandler.unlockAssignment());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/open-solution$/.test(url), courseHandler.openSolution());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/close-solution$/.test(url), courseHandler.closeSolution());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/claim$/.test(url), courseHandler.getClaim());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/claim$/.test(url), courseHandler.postClaim());
-router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/claim$/.test(url), courseHandler.deleteClaim());
 
 router.addRoute('GET', () => true, fileHandler.handle());
 

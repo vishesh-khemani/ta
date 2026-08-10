@@ -9,8 +9,8 @@ Monorepo for personal web apps. Each app runs as an independent PM2 process behi
 | `auth` | 3003 | GitHub OAuth provider - issues JWTs, manages sessions |
 | `poll` | 3004 | Live polling for classroom use - sessions, questions, submissions |
 | `code` | 3005 | Sandboxed code execution in Docker containers |
-| `hw` | 3006 | Assignment management - Canvas + GitHub Classroom integration |
-| `grade` | 3007 | Grading interface - clone repos, run tests, push grades to Canvas |
+| `hw` | 3006 | Assignment management - GitHub Classroom integration |
+| `grade` | 3007 | Grading interface - clone repos, run tests, score submissions |
 
 ## Structure
 
@@ -93,8 +93,6 @@ GitHub Actions with a self-hosted runner and PM2. Each app has a manually-trigge
 | `JWT_SECRET` | all apps |
 | `GH_CLIENT_ID` | auth |
 | `GH_CLIENT_SECRET` | auth |
-| `CANVAS_API_URL` | hw, grade |
-| `CANVAS_API_TOKEN` | hw, grade |
 | `GITHUB_TOKEN` | hw, grade |
 | `TEST_ADMIN_USERNAME` | poll (post-deploy e2e) |
 | `TEST_ADMIN_NAME` | poll (post-deploy e2e) |

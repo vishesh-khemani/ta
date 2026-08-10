@@ -16,7 +16,6 @@ export function makeCourseStore(dbPath) {
     CREATE TABLE IF NOT EXISTS courses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       github_org TEXT NOT NULL UNIQUE,
-      canvas_course_id TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE TABLE IF NOT EXISTS course_names (
@@ -26,10 +25,7 @@ export function makeCourseStore(dbPath) {
     );
     CREATE TABLE IF NOT EXISTS people (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      canvas_user_id TEXT NOT NULL UNIQUE,
-      name TEXT,
-      sis_id TEXT,
-      github_user TEXT UNIQUE
+      github_user TEXT NOT NULL UNIQUE
     );
     CREATE TABLE IF NOT EXISTS course_people (
       course_id INTEGER NOT NULL,
@@ -98,31 +94,51 @@ export function makeCourseStore(dbPath) {
     db.exec(`ALTER TABLE course_people DROP COLUMN github_user`);
   }
 
-  // Make canvas_user_id nullable: manually-added people have no Canvas ID.
-  // SQLite requires table recreation to drop NOT NULL from an existing column.
-  const canvasCol = db.prepare(`PRAGMA table_info(people)`).all().find(c => c.name === 'canvas_user_id');
-  if (canvasCol && canvasCol.notnull === 1) {
+  // Canvas removal: people are now identified by github_user only. Drop
+  // canvas_user_id/name/sis_id and enforce github_user NOT NULL. Rows with no
+  // github_user (unclaimed Canvas-sourced or manually-added-but-unlinked
+  // people) have no identity left once name is gone, so they're dropped too.
+  const peopleColNames = db.prepare(`PRAGMA table_info(people)`).all().map(c => c.name);
+  if (peopleColNames.includes('canvas_user_id') || peopleColNames.includes('name') || peopleColNames.includes('sis_id')) {
     const fkWasOn = db.pragma('foreign_keys', { simple: true });
     if (fkWasOn) db.pragma('foreign_keys = OFF');
     db.exec(`
+      DELETE FROM course_people WHERE person_id IN (SELECT id FROM people WHERE github_user IS NULL);
+      DELETE FROM people WHERE github_user IS NULL;
       DROP TABLE IF EXISTS people_new;
       CREATE TABLE people_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        canvas_user_id TEXT UNIQUE,
-        name TEXT,
-        sis_id TEXT,
-        github_user TEXT UNIQUE
+        github_user TEXT NOT NULL UNIQUE
       );
-      INSERT INTO people_new SELECT id, canvas_user_id, name, sis_id, github_user FROM people;
+      INSERT INTO people_new (id, github_user) SELECT id, github_user FROM people;
       DROP TABLE people;
       ALTER TABLE people_new RENAME TO people;
-      UPDATE people SET canvas_user_id = NULL WHERE canvas_user_id LIKE 'manual-%';
+    `);
+    if (fkWasOn) db.pragma('foreign_keys = ON');
+  }
+
+  // Canvas removal: courses no longer carry a canvas_course_id.
+  if (courseCols.has('canvas_course_id')) {
+    const fkWasOn = db.pragma('foreign_keys', { simple: true });
+    if (fkWasOn) db.pragma('foreign_keys = OFF');
+    db.exec(`
+      DROP TABLE IF EXISTS courses_new;
+      CREATE TABLE courses_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        github_org TEXT NOT NULL UNIQUE,
+        solution_github_user TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO courses_new (id, github_org, solution_github_user, created_at)
+        SELECT id, github_org, solution_github_user, created_at FROM courses;
+      DROP TABLE courses;
+      ALTER TABLE courses_new RENAME TO courses;
     `);
     if (fkWasOn) db.pragma('foreign_keys = ON');
   }
 
   const stmtInsert = db.prepare(
-    'INSERT INTO courses (github_org, canvas_course_id, solution_github_user) VALUES (@github_org, @canvas_course_id, @solution_github_user)'
+    'INSERT INTO courses (github_org, solution_github_user) VALUES (@github_org, @solution_github_user)'
   );
   const stmtGetById = db.prepare(
     'SELECT c.*, cn.name FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id WHERE c.id = ?'
@@ -131,7 +147,7 @@ export function makeCourseStore(dbPath) {
     'SELECT c.*, cn.name FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id ORDER BY c.created_at DESC'
   );
   const stmtUpdate = db.prepare(
-    'UPDATE courses SET canvas_course_id = @canvas_course_id, solution_github_user = @solution_github_user WHERE id = @id'
+    'UPDATE courses SET solution_github_user = @solution_github_user WHERE id = @id'
   );
   const stmtSetName = db.prepare(
     'INSERT INTO course_names (course_id, name) VALUES (@course_id, @name) ON CONFLICT(course_id) DO UPDATE SET name = excluded.name'
@@ -143,26 +159,14 @@ export function makeCourseStore(dbPath) {
   );
   const stmtDeleteAssignmentsByCourse = db.prepare('DELETE FROM assignments WHERE course_id = ?');
   const stmtDeleteCourse = db.prepare('DELETE FROM courses WHERE id = ?');
-  const stmtUpsertPerson = db.prepare(
-    'INSERT INTO people (canvas_user_id, name, sis_id) VALUES (@canvas_user_id, @name, @sis_id) ON CONFLICT(canvas_user_id) DO UPDATE SET name = excluded.name, sis_id = excluded.sis_id RETURNING id'
+  const stmtInsertPerson = db.prepare(
+    'INSERT INTO people (github_user) VALUES (@github_user) RETURNING id'
   );
   const stmtInsertCoursePersonJunction = db.prepare(
     'INSERT INTO course_people (course_id, person_id, role) VALUES (@course_id, @person_id, @role) ON CONFLICT(course_id, person_id) DO UPDATE SET role = excluded.role'
   );
   const stmtGetCoursePeople = db.prepare(
-    'SELECT p.*, cp.role FROM people p JOIN course_people cp ON cp.person_id = p.id WHERE cp.course_id = ? ORDER BY p.name'
-  );
-  const stmtGetCoursePersonSnapshot = db.prepare(
-    'SELECT cp.person_id, cp.role, p.canvas_user_id, p.name, p.sis_id FROM course_people cp JOIN people p ON p.id = cp.person_id WHERE cp.course_id = ? AND p.canvas_user_id IS NOT NULL'
-  );
-  const stmtMarkPersonLurker = db.prepare(
-    "UPDATE course_people SET role = 'Lurker' WHERE course_id = ? AND person_id = ?"
-  );
-  const stmtInsertManualPerson = db.prepare(
-    'INSERT INTO people (name, sis_id, github_user) VALUES (@name, @sis_id, @github_user) RETURNING id'
-  );
-  const stmtUpdatePersonGithubUser = db.prepare(
-    'UPDATE people SET github_user = @github_user WHERE id = @id'
+    'SELECT p.*, cp.role FROM people p JOIN course_people cp ON cp.person_id = p.id WHERE cp.course_id = ? ORDER BY p.github_user'
   );
   const stmtDeleteCoursePersonJunction = db.prepare(
     'DELETE FROM course_people WHERE course_id = ? AND person_id = ?'
@@ -170,37 +174,6 @@ export function makeCourseStore(dbPath) {
   const stmtGetPersonInCourse = db.prepare(
     'SELECT p.*, cp.role FROM people p JOIN course_people cp ON cp.person_id = p.id WHERE cp.course_id = ? AND p.id = ?'
   );
-  const stmtGetClaim = db.prepare(`
-    SELECT p.github_user, cp.course_id, p.name, p.canvas_user_id,
-           cn.name AS course_name, c.github_org
-    FROM course_people cp
-    JOIN people p ON p.id = cp.person_id
-    JOIN courses c ON c.id = cp.course_id
-    LEFT JOIN course_names cn ON cn.course_id = cp.course_id
-    WHERE p.github_user = ?
-    LIMIT 1
-  `);
-  const stmtGetUnclaimedStudents = db.prepare(`
-    SELECT p.id, p.canvas_user_id, p.name
-    FROM people p
-    JOIN course_people cp ON cp.person_id = p.id
-    WHERE cp.course_id = ?
-      AND p.github_user IS NULL
-    ORDER BY p.name
-  `);
-  const stmtSetClaim = db.prepare(`
-    UPDATE people
-    SET github_user = ?
-    WHERE id = ?
-      AND github_user IS NULL
-      AND id IN (SELECT person_id FROM course_people WHERE course_id = ?)
-  `);
-  const stmtUnsetClaim = db.prepare(`
-    UPDATE people
-    SET github_user = NULL
-    WHERE id = ?
-      AND id IN (SELECT person_id FROM course_people WHERE course_id = ?)
-  `);
   const stmtAllCoursePeopleCounts = db.prepare(
     'SELECT course_id, role, COUNT(*) as count FROM course_people GROUP BY course_id, role'
   );
@@ -238,59 +211,10 @@ export function makeCourseStore(dbPath) {
       throw e;
     }
   });
-  const setCoursePeopleTx = db.transaction(({ course_id, people }) => {
-    stmtDeleteCoursePersonJunctions.run(course_id);
-    for (const p of people) {
-      const { id: person_id } = stmtUpsertPerson.get({ canvas_user_id: String(p.id), name: p.name ?? null, sis_id: p.sis_user_id ?? null });
-      const role = p.enrollments?.[0]?.type ?? null;
-      stmtInsertCoursePersonJunction.run({ course_id, person_id, role });
-    }
-  });
 
-  const syncCourseCanvasTx = db.transaction(({ course_id, name, people }) => {
-    stmtSetName.run({ course_id, name });
-    stmtDeleteCoursePersonJunctions.run(course_id);
-    for (const p of people) {
-      const { id: person_id } = stmtUpsertPerson.get({ canvas_user_id: String(p.id), name: p.name ?? null, sis_id: p.sis_user_id ?? null });
-      const role = p.enrollments?.[0]?.type ?? null;
-      stmtInsertCoursePersonJunction.run({ course_id, person_id, role });
-    }
-  });
-
-  const clearCourseCanvasTx = db.transaction((course_id) => {
-    stmtDeleteName.run(course_id);
-    stmtDeleteCoursePersonJunctions.run(course_id);
-  });
-
-  const refreshCoursePeopleTx = db.transaction(({ course_id, people }) => {
-    const existingRows = stmtGetCoursePersonSnapshot.all(course_id);
-    const existingByCanvasId = new Map(existingRows.map(r => [r.canvas_user_id, r]));
-    const incomingCanvasIds = new Set(people.map(p => String(p.id)));
-    const added = [], updated = [], removed = [];
-    for (const p of people) {
-      const canvasId = String(p.id);
-      const newRole = p.enrollments?.[0]?.type ?? null;
-      const { id: person_id } = stmtUpsertPerson.get({ canvas_user_id: canvasId, name: p.name ?? null, sis_id: p.sis_user_id ?? null });
-      stmtInsertCoursePersonJunction.run({ course_id, person_id, role: newRole });
-      const existing = existingByCanvasId.get(canvasId);
-      if (!existing) {
-        added.push({ canvas_user_id: canvasId, name: p.name ?? null });
-      } else if (existing.name !== (p.name ?? null) || existing.sis_id !== (p.sis_user_id ?? null) || existing.role !== newRole) {
-        updated.push({ canvas_user_id: canvasId, name: p.name ?? null });
-      }
-    }
-    for (const [canvas_user_id, existing] of existingByCanvasId) {
-      if (!incomingCanvasIds.has(canvas_user_id) && existing.role !== 'Lurker') {
-        stmtMarkPersonLurker.run(course_id, existing.person_id);
-        removed.push({ canvas_user_id, name: existing.name });
-      }
-    }
-    return { added, updated, removed };
-  });
-
-  function createCourse({ github_org, canvas_course_id = null, solution_github_user = null }) {
+  function createCourse({ github_org, solution_github_user = null }) {
     try {
-      const result = stmtInsert.run({ github_org, canvas_course_id, solution_github_user });
+      const result = stmtInsert.run({ github_org, solution_github_user });
       return stmtGetById.get(result.lastInsertRowid);
     } catch (err) {
       if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
@@ -319,8 +243,8 @@ export function makeCourseStore(dbPath) {
     return courses.map(c => ({ ...c, people_by_role: byId[c.id] ?? {}, collaborators: collabById[c.id] ?? [] }));
   }
 
-  function updateCourse({ id, canvas_course_id, solution_github_user = null }) {
-    const result = stmtUpdate.run({ id, canvas_course_id: canvas_course_id ?? null, solution_github_user: solution_github_user ?? null });
+  function updateCourse({ id, solution_github_user = null }) {
+    const result = stmtUpdate.run({ id, solution_github_user: solution_github_user ?? null });
     if (result.changes === 0) {
       const e = new Error('course not found');
       e.code = 'NOT_FOUND';
@@ -353,60 +277,19 @@ export function makeCourseStore(dbPath) {
     stmtDeleteName.run(course_id);
   }
 
-  function deleteCoursePeople(course_id) {
-    stmtDeleteCoursePersonJunctions.run(course_id);
-  }
-
-  function setCoursePeople({ course_id, people }) {
-    setCoursePeopleTx({ course_id, people });
-  }
-
   function getCoursePeople(course_id) {
     return stmtGetCoursePeople.all(course_id);
   }
 
-  function syncCourseCanvas({ course_id, name, people }) {
-    syncCourseCanvasTx({ course_id, name, people });
-  }
-
-  function clearCourseCanvas(course_id) {
-    clearCourseCanvasTx(course_id);
-  }
-
-  function refreshCoursePeople({ course_id, people }) {
-    return refreshCoursePeopleTx({ course_id, people });
-  }
-
-  function addCoursePerson({ course_id, name, github_user, role }) {
+  function addCoursePerson({ course_id, github_user, role }) {
     // A person can belong to multiple courses. If github_user already identifies
-    // an existing person (e.g. added or synced in another course), reuse that
-    // person rather than inserting a second row with the same github_user, which
-    // would violate the UNIQUE constraint on people.github_user.
-    const existingPerson = github_user ? stmtGetPersonByGithubUser.get(github_user) : null;
+    // an existing person (e.g. added in another course), reuse that person rather
+    // than inserting a second row, which would violate the UNIQUE constraint.
+    const existingPerson = stmtGetPersonByGithubUser.get(github_user);
     const person_id = existingPerson
       ? existingPerson.id
-      : stmtInsertManualPerson.get({ name: name ?? null, sis_id: null, github_user: github_user ?? null }).id;
+      : stmtInsertPerson.get({ github_user }).id;
     stmtInsertCoursePersonJunction.run({ course_id, person_id, role: role ?? null });
-    return stmtGetPersonInCourse.get(course_id, person_id);
-  }
-
-  function updateCoursePerson({ course_id, person_id, github_user }) {
-    const existing = stmtGetPersonInCourse.get(course_id, person_id);
-    if (!existing) {
-      const e = new Error('person not found');
-      e.code = 'NOT_FOUND';
-      throw e;
-    }
-    try {
-      stmtUpdatePersonGithubUser.run({ id: person_id, github_user: github_user ?? null });
-    } catch (err) {
-      if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-        const e = new Error('github_user already in use by another person');
-        e.code = 'DUPLICATE_GITHUB_USER';
-        throw e;
-      }
-      throw err;
-    }
     return stmtGetPersonInCourse.get(course_id, person_id);
   }
 
@@ -415,11 +298,6 @@ export function makeCourseStore(dbPath) {
     if (!existing) {
       const e = new Error('person not found');
       e.code = 'NOT_FOUND';
-      throw e;
-    }
-    if (existing.role !== 'Lurker') {
-      const e = new Error('only Lurkers can be deleted');
-      e.code = 'FORBIDDEN';
       throw e;
     }
     stmtDeleteCoursePersonJunction.run(course_id, person_id);
@@ -482,7 +360,7 @@ export function makeCourseStore(dbPath) {
 
   const stmtDeleteAssignment = db.prepare('DELETE FROM assignments WHERE id = ?');
   const stmtGetAssignmentPeople = db.prepare(`
-    SELECT p.id, p.name, p.canvas_user_id, p.github_user, cp.role,
+    SELECT p.id, p.github_user, cp.role,
       CASE WHEN aa.github_user IS NOT NULL THEN 1 ELSE 0 END AS accepted,
       aa.accepted_at, aa.repo_url, aa.pr_url
     FROM people p
@@ -490,7 +368,7 @@ export function makeCourseStore(dbPath) {
     JOIN assignments a ON a.course_id = cp.course_id
     LEFT JOIN assignment_acceptances aa ON aa.assignment_id = a.id AND aa.github_user = p.github_user
     WHERE a.id = ?
-    ORDER BY p.name
+    ORDER BY p.github_user
   `);
   const stmtListStudentAssignments = db.prepare(`
     SELECT a.*,
@@ -531,32 +409,6 @@ export function makeCourseStore(dbPath) {
     }
   }
 
-  function getClaim(github_username) {
-    return stmtGetClaim.get(github_username) ?? null;
-  }
-
-  function getUnclaimedStudents(course_id) {
-    return stmtGetUnclaimedStudents.all(course_id);
-  }
-
-  function setClaim({ course_id, person_id, github_username }) {
-    try {
-      const result = stmtSetClaim.run(github_username, person_id, course_id);
-      if (result.changes === 0) {
-        const e = new Error('slot taken or not found');
-        e.code = 'SLOT_TAKEN';
-        throw e;
-      }
-    } catch (err) {
-      if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-        const e = new Error('already claimed');
-        e.code = 'ALREADY_CLAIMED';
-        throw e;
-      }
-      throw err;
-    }
-  }
-
   function listStudentAssignments(course_id, github_user) {
     return stmtListStudentAssignments.all(github_user, course_id)
       .map(a => ({ ...a, accepted: a.accepted === 1 }));
@@ -586,15 +438,6 @@ export function makeCourseStore(dbPath) {
     return stmtGetPersonByGithubUser.get(github_user) ?? null;
   }
 
-  function unsetClaim({ course_id, person_id }) {
-    const result = stmtUnsetClaim.run(person_id, course_id);
-    if (result.changes === 0) {
-      const e = new Error('not found');
-      e.code = 'NOT_FOUND';
-      throw e;
-    }
-  }
-
   const stmtPurgeOrphanedPeople = db.prepare(
     'DELETE FROM people WHERE id NOT IN (SELECT person_id FROM course_people)'
   );
@@ -603,5 +446,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, setCoursePeople, deleteCoursePeople, getCoursePeople, syncCourseCanvas, clearCourseCanvas, refreshCoursePeople, addCoursePerson, updateCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, getClaim, getUnclaimedStudents, setClaim, unsetClaim, setCourseCollaborators };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators };
 }

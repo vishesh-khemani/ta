@@ -10,7 +10,6 @@
 <body>
   <div class="header">
     <span id="user-badge" class="user-badge hidden"></span>
-    <a href="/poll/stats/" class="back-link">Engagement Stats</a>
   </div>
 
   <div class="container">
@@ -52,36 +51,6 @@
         <span class="toggle-chevron">&#9654;</span>
       </h2>
       <div id="submissions-list" class="hidden"></div>
-    </div>
-
-    <div id="attribution-panel">
-      <h2 class="submissions-title" id="attribution-toggle" role="button" tabindex="0" aria-expanded="false">
-        Manual Participation
-        <span class="toggle-chevron">&#9654;</span>
-      </h2>
-      <div id="attribution-body" class="hidden">
-        <form id="attribution-form">
-          <div class="filter-grid">
-            <div class="field">
-              <label for="attr-course">Course</label>
-              <select id="attr-course" name="course_id">
-                <option value="">Loading courses…</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="attr-student">Student</label>
-              <select id="attr-student" name="username" disabled>
-                <option value="">Select a course first</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-actions">
-            <button type="submit" id="attr-btn" class="btn-primary" disabled>Add Participation</button>
-          </div>
-        </form>
-        <p id="attr-success" class="hidden"></p>
-        <p id="attr-error" class="error-msg hidden"></p>
-      </div>
     </div>
   </div>
 
