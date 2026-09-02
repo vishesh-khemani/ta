@@ -18,6 +18,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Deploys share this checkout dir with the running pm2 servers.
+          # `git clean -ffdx` (the default) would wipe every app's .env and
+          # node_modules on each run, crash-looping the other services.
+          clean: false
 
       - uses: actions/setup-node@v4
         with:
