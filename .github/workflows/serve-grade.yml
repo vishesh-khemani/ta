@@ -49,7 +49,7 @@ jobs:
         working-directory: ./apps/grade
         run: |
           pm2 delete $APP_NAME 2>/dev/null || true
-          pm2 start "npm install && node server/main.mjs" --name $APP_NAME
+          pm2 start "node server/main.mjs" --name $APP_NAME
           pm2 save
 
       - name: Run post-deploy e2e tests
