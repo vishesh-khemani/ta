@@ -1,6 +1,7 @@
 import { renderUserBadge } from '/user.js';
 
 const ROLE_OPTIONS = ['Student', 'TA', 'Teacher', 'Observer', 'Lurker'];
+const DEFAULT_ROLE = 'Student';
 
 export class CourseDetailView {
   constructor() {
@@ -102,7 +103,7 @@ export class CourseDetailView {
           <input type="text" id="add-github-user" placeholder="GitHub username" required />
           <select id="add-role">
             <option value="">No role</option>
-            ${ROLE_OPTIONS.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}
+            ${ROLE_OPTIONS.map(r => `<option value="${escapeHtml(r)}"${r === DEFAULT_ROLE ? ' selected' : ''}>${escapeHtml(r)}</option>`).join('')}
           </select>
           <button type="submit" class="action-btn">Add</button>
         </div>
@@ -129,7 +130,7 @@ export class CourseDetailView {
       try {
         await handler({ github_user, role });
         document.getElementById('add-github-user').value = '';
-        document.getElementById('add-role').value = '';
+        document.getElementById('add-role').value = DEFAULT_ROLE;
       } catch (err) {
         errorEl.textContent = err.message;
       }
