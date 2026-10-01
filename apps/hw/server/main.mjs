@@ -94,6 +94,7 @@ router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
 });
 
+router.addRoute('GET', url => url === '/api/grader-courses', courseHandler.graderCourses());
 router.addRoute('GET', url => url === '/api/courses', courseHandler.list());
 router.addRoute('POST', url => url === '/api/courses', courseHandler.create());
 router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.getOne());

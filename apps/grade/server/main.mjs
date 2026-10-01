@@ -15,6 +15,7 @@ import { CloneHandler } from './handlers/cloneHandler.mjs';
 import { TestHandler } from './handlers/testHandler.mjs';
 import { CommentHandler } from './handlers/commentHandler.mjs';
 import { FeedbackHandler } from './handlers/feedbackHandler.mjs';
+import { makeGraderAccess } from './graderAccess.mjs';
 import { makeCloneStore } from './store/cloneStore.mjs';
 import { makeTestStore } from './store/testStore.mjs';
 import { makeCommentStore } from './store/commentStore.mjs';
@@ -50,7 +51,8 @@ const accessLog = makeAccessLog({
   logPath: resolvePath(ACCESS_LOG ?? `~/Documents/${APP_NAME}-data/access.log`),
 });
 
-const hwHandler = new HwHandler({ hwUrl: HW_INTERNAL_URL, cookiePat, adminUsernames });
+const access = makeGraderAccess({ hwUrl: HW_INTERNAL_URL, cookiePat, adminUsernames });
+const hwHandler = new HwHandler({ hwUrl: HW_INTERNAL_URL, cookiePat, access });
 
 const cloneStore = makeCloneStore(`~/Documents/${APP_NAME}-data/grade.db`);
 const testStore = makeTestStore(`~/Documents/${APP_NAME}-data/grade.db`);
@@ -59,7 +61,6 @@ const commentStore = makeCommentStore(`~/Documents/${APP_NAME}-data/grade.db`);
 const testHandler = new TestHandler({
   reposDir: resolvePath(REPOS_DIR ?? `~/Documents/${APP_NAME}-data/repos`),
   cookiePat,
-  adminUsernames,
   testStore,
   cloneStore,
 });
@@ -69,12 +70,11 @@ const cloneHandler = new CloneHandler({
   githubToken: GITHUB_TOKEN,
   reposDir: resolvePath(REPOS_DIR ?? `~/Documents/${APP_NAME}-data/repos`),
   cookiePat,
-  adminUsernames,
   cloneStore,
 });
 
-const commentHandler = new CommentHandler({ cookiePat, adminUsernames, commentStore, cloneStore });
-const feedbackHandler = new FeedbackHandler({ hwUrl: HW_INTERNAL_URL, githubToken: GITHUB_TOKEN, cookiePat, adminUsernames, commentStore });
+const commentHandler = new CommentHandler({ cookiePat, commentStore, cloneStore });
+const feedbackHandler = new FeedbackHandler({ hwUrl: HW_INTERNAL_URL, githubToken: GITHUB_TOKEN, cookiePat, commentStore });
 
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),
@@ -113,41 +113,42 @@ if (corsOrigins.size > 0) {
 
 router.addGlobal(authMiddleware);
 
-router.addRoute('GET', url => url === '/api/me', (req, res) => {
+router.addRoute('GET', url => url === '/api/me', async (req, res) => {
+  const { isAdmin, canGrade } = await access.describe(req);
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
+  res.end(JSON.stringify({ ...req.user, isAdmin, canGrade }));
 });
 
 const hwHandle = hwHandler.handle();
-router.addRoute('GET', url => url === '/api/courses', hwHandle);
-router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), hwHandle);
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), hwHandle);
-router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), hwHandle);
+router.addRoute('GET', url => url === '/api/courses', access.anyCourse(hwHandle));
+router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), access.course(hwHandle));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), access.course(hwHandle));
+router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), access.anyCourse(hwHandle)); // hw enforces the per-course check
 
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.count());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), cloneHandler.handle());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tree$/.test(url), cloneHandler.tree());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/file$/.test(url), cloneHandler.file());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/clone$/.test(url), cloneHandler.cloneOne());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), access.course(cloneHandler.count()));
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), access.course(cloneHandler.handle()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tree$/.test(url), access.course(cloneHandler.tree()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/file$/.test(url), access.course(cloneHandler.file()));
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/clone$/.test(url), access.course(cloneHandler.cloneOne()));
 
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/tests$/.test(url), testHandler.list());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/tests\/run$/.test(url), testHandler.run());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tests$/.test(url), testHandler.getOne());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tests\/run$/.test(url), testHandler.runOne());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/tests$/.test(url), access.course(testHandler.list()));
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/tests\/run$/.test(url), access.course(testHandler.run()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tests$/.test(url), access.course(testHandler.getOne()));
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tests\/run$/.test(url), access.course(testHandler.runOne()));
 
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/file-points$/.test(url), commentHandler.listFilePoints());
-router.addRoute('PUT', url => /^\/api\/courses\/\d+\/assignments\/\d+\/file-points$/.test(url), commentHandler.setFilePoints());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/scores$/.test(url), commentHandler.scores());
-router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/assignments\/\d+\/grading-data$/.test(url), commentHandler.deleteAssignmentData());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/feedback$/.test(url), feedbackHandler.list());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/feedback$/.test(url), feedbackHandler.getStatus());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/feedback$/.test(url), feedbackHandler.pushFeedback());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/file-points$/.test(url), access.course(commentHandler.listFilePoints()));
+router.addRoute('PUT', url => /^\/api\/courses\/\d+\/assignments\/\d+\/file-points$/.test(url), access.course(commentHandler.setFilePoints()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/scores$/.test(url), access.course(commentHandler.scores()));
+router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/assignments\/\d+\/grading-data$/.test(url), access.admin(commentHandler.deleteAssignmentData()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/feedback$/.test(url), access.course(feedbackHandler.list()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/feedback$/.test(url), access.course(feedbackHandler.getStatus()));
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/feedback$/.test(url), access.course(feedbackHandler.pushFeedback()));
 
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/comments$/.test(url), commentHandler.listCommentsByAssignment());
-router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), commentHandler.list());
-router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), commentHandler.create());
-router.addRoute('PATCH', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments\/\d+$/.test(url), commentHandler.update());
-router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments\/\d+$/.test(url), commentHandler.remove());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/comments$/.test(url), access.course(commentHandler.listCommentsByAssignment()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), access.course(commentHandler.list()));
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments$/.test(url), access.course(commentHandler.create()));
+router.addRoute('PATCH', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments\/\d+$/.test(url), access.course(commentHandler.update()));
+router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/comments\/\d+$/.test(url), access.course(commentHandler.remove()));
 
 router.addRoute('GET', () => true, fileHandler.handle());
 

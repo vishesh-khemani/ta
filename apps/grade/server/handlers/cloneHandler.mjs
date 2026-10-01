@@ -6,18 +6,16 @@ import { promisify } from 'util';
 const execFileAsync = promisify(execFile);
 
 export class CloneHandler {
-  constructor({ hwUrl, githubToken, reposDir, cookiePat, adminUsernames, cloneStore }) {
+  constructor({ hwUrl, githubToken, reposDir, cookiePat, cloneStore }) {
     this._hwUrl = hwUrl;
     this._githubToken = githubToken;
     this._reposDir = reposDir;
     this._cookiePat = cookiePat;
-    this._adminUsernames = adminUsernames;
     this._store = cloneStore;
   }
 
   handle() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
 
       if (!this._githubToken) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -113,7 +111,6 @@ export class CloneHandler {
 
   count() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const pathname = new URL(req.url, 'http://localhost').pathname;
       const [, courseId, assignmentId] = pathname.match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/clone$/);
       const destBase = join(this._reposDir, courseId, assignmentId);
@@ -170,7 +167,6 @@ export class CloneHandler {
 
   tree() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const pathname = new URL(req.url, 'http://localhost').pathname;
       const m = pathname.match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/tree$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -201,7 +197,6 @@ export class CloneHandler {
 
   file() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const url = new URL(req.url, 'http://localhost');
       const m = url.pathname.match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/file$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -250,7 +245,6 @@ export class CloneHandler {
 
   cloneOne() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       if (!this._githubToken) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'GITHUB_TOKEN not configured' }));
@@ -339,14 +333,5 @@ export class CloneHandler {
         });
     };
     return walk(repoDir);
-  }
-
-  _requireAdmin(req, res) {
-    if (!this._adminUsernames.has(req.user?.github_username)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'forbidden' }));
-      return false;
-    }
-    return true;
   }
 }

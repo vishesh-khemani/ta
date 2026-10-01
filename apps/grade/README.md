@@ -4,6 +4,12 @@ Grading interface for TAs and instructors. Clones student repos from GitHub, run
 
 Depends on the `hw` service for course/assignment/repo metadata.
 
+## Access
+
+- **Admins** (`ADMIN_USERNAMES`) can grade every course.
+- **Graders**: anyone on a course's hw roster with role `TA` or `Teacher` can grade that course only. To give a TA access, add them in hw (course page, "Add person") with role TA - no deploy needed. grade asks hw (`/api/grader-courses`) and caches the answer for 30s per user, so adding or removing a TA takes up to 30s to apply.
+- Deleting an assignment's grading data stays admin-only.
+
 ## Setup
 
 ```sh

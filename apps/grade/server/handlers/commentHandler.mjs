@@ -1,14 +1,12 @@
 export class CommentHandler {
-  constructor({ cookiePat, adminUsernames, commentStore, cloneStore }) {
+  constructor({ cookiePat, commentStore, cloneStore }) {
     this._cookiePat = cookiePat;
-    this._adminUsernames = adminUsernames;
     this._commentStore = commentStore;
     this._cloneStore = cloneStore;
   }
 
   list() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const u = new URL(req.url, 'http://localhost');
       const m = u.pathname.match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/comments$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -30,7 +28,6 @@ export class CommentHandler {
 
   create() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/comments$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -54,11 +51,11 @@ export class CommentHandler {
 
   update() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/comments\/(\d+)$/);
       if (!m) { res.writeHead(400); res.end(); return; }
-      const [, , , , id] = m;
+      const [, courseId, assignmentId, , id] = m;
+      if (!this._inScope(parseInt(id, 10), courseId, assignmentId)) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'not found' })); return; }
       let body;
       try { body = await readBody(req); } catch { res.writeHead(400); res.end(); return; }
       const { body: text, points } = body;
@@ -76,13 +73,13 @@ export class CommentHandler {
 
   remove() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/comments\/(\d+)$/);
       if (!m) { res.writeHead(400); res.end(); return; }
       const [, courseId, assignmentId, repo, id] = m;
       const numId = parseInt(id, 10);
       const comment = this._commentStore.getComment(numId);
+      if (comment && !this._inScope(numId, courseId, assignmentId)) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'not found' })); return; }
       if (comment) {
         const push = this._commentStore.getFeedbackPush(courseId, assignmentId, decodeURIComponent(repo));
         if (push) {
@@ -102,7 +99,6 @@ export class CommentHandler {
 
   listCommentsByAssignment() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/comments$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -115,7 +111,6 @@ export class CommentHandler {
 
   listFilePoints() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/file-points$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -128,7 +123,6 @@ export class CommentHandler {
 
   setFilePoints() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/file-points$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -153,7 +147,6 @@ export class CommentHandler {
 
   scores() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/scores$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -166,9 +159,15 @@ export class CommentHandler {
     };
   }
 
+  // Access is granted per course, so a comment id must belong to the course
+  // and assignment in the URL.
+  _inScope(commentId, courseId, assignmentId) {
+    const c = this._commentStore.getComment(commentId);
+    return !!c && String(c.course_id) === courseId && String(c.assignment_id) === assignmentId;
+  }
+
   deleteAssignmentData() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/grading-data$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -178,15 +177,6 @@ export class CommentHandler {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     };
-  }
-
-  _requireAdmin(req, res) {
-    if (!this._adminUsernames.has(req.user?.github_username)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'forbidden' }));
-      return false;
-    }
-    return true;
   }
 }
 

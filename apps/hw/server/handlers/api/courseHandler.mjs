@@ -5,6 +5,9 @@ function parseCollaborators(value) {
   return value.map(u => (typeof u === 'string' ? u.trim() : '')).filter(Boolean);
 }
 
+// Roster roles (case-insensitive) that may grade a course in the grade app.
+const GRADER_ROLES = new Set(['ta', 'teacher']);
+
 const ALLOWED_TRANSITIONS = {
   UNPUBLISHED: new Set(['PUBLISHED']),
   PUBLISHED: new Set(['UNPUBLISHED', 'LOCKED']),
@@ -12,7 +15,7 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, githubClient = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, githubClient = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
@@ -23,6 +26,7 @@ export class CourseHandler {
     this._addCoursePerson = addCoursePerson;
     this._removeCoursePerson = removeCoursePerson;
     this._getCoursePeople = getCoursePeople;
+    this._listCourseRolesForUser = listCourseRolesForUser;
     this._listAssignments = listAssignments;
     this._createAssignment = createAssignment;
     this._getAssignment = getAssignment;
@@ -62,6 +66,10 @@ export class CourseHandler {
 
   listPeople() {
     return (req, res) => this._listPeople(req, res);
+  }
+
+  graderCourses() {
+    return (req, res) => this._graderCoursesHandler(req, res);
   }
 
   listRepos() {
@@ -152,6 +160,26 @@ export class CourseHandler {
     return this._admins.has(req.user?.github_username);
   }
 
+  // Course ids the user may grade: every course for admins, otherwise courses
+  // where their roster role is in GRADER_ROLES.
+  _graderCourseIds(req) {
+    if (this._isAdmin(req)) return this._listCourses().map(c => c.id);
+    const username = req.user?.github_username;
+    if (!username) return [];
+    return this._listCourseRolesForUser(username)
+      .filter(r => GRADER_ROLES.has((r.role ?? '').toLowerCase()))
+      .map(r => r.course_id);
+  }
+
+  _canGrade(req, courseId) {
+    return this._isAdmin(req) || this._graderCourseIds(req).includes(courseId);
+  }
+
+  _graderCoursesHandler(req, res) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ isAdmin: this._isAdmin(req), courseIds: this._graderCourseIds(req) }));
+  }
+
   _forbidden(res) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'forbidden' }));
@@ -164,8 +192,8 @@ export class CourseHandler {
   }
 
   _getOne(req, res) {
-    if (!this._isAdmin(req)) return this._forbidden(res);
     const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!this._canGrade(req, id)) return this._forbidden(res);
     if (!Number.isFinite(id)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid id' }));
@@ -249,7 +277,7 @@ export class CourseHandler {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'course not found' }));
     }
-    const assignments = this._isAdmin(req)
+    const assignments = this._canGrade(req, id)
       ? this._listAssignments(id)
       : this._listStudentAssignments(id, req.user.github_username);
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -257,8 +285,13 @@ export class CourseHandler {
   }
 
   _getAssignmentDetailHandler(req, res) {
-    if (!this._isAdmin(req)) return this._forbidden(res);
     const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/').pop(), 10);
+    if (!this._isAdmin(req)) {
+      // Graders may view assignments in their courses; 403 (not 404) for
+      // anything else so non-graders can't probe which ids exist.
+      const a = Number.isFinite(id) ? this._getAssignment(id) : null;
+      if (!a || !this._canGrade(req, a.course_id)) return this._forbidden(res);
+    }
     if (!Number.isFinite(id)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid id' }));

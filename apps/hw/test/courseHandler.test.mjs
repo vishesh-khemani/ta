@@ -4,7 +4,7 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, listCourseRolesForUser } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
@@ -39,6 +39,7 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
     addCoursePerson: addCoursePerson ?? (() => ({ id: 1, role: null, github_user: 'alice-gh' })),
     removeCoursePerson: removeCoursePerson ?? (() => {}),
     getCoursePeople: getCoursePeople ?? (() => []),
+    listCourseRolesForUser: listCourseRolesForUser ?? (() => []),
     listAssignments: listAssignments ?? ((course_id) => assignments.filter(a => a.course_id === course_id)),
     createAssignment: createAssignment ?? (({ course_id, template_repo }) => {
       const a = { id: nextAssignmentId++, course_id, template_repo: template_repo ?? null, status: 'UNPUBLISHED', created_at: '2026-06-07 12:00:00' };
@@ -2443,4 +2444,77 @@ test('courseHandler removePerson: returns 204 on success', async () => {
   const { res, get } = makeRes();
   await handler.removePerson()(makeReq({ method: 'DELETE', url: '/api/courses/1/people/5' }), res);
   assert.equal(get().statusCode, 204);
+});
+
+// Graders (roster role TA/Teacher)
+
+function makeGraderHandler(overrides = {}) {
+  const courses = [{ id: 1, github_org: 'org-1' }, { id: 2, github_org: 'org-2' }];
+  const assignments = [{ id: 10, course_id: 1, status: 'UNPUBLISHED' }, { id: 20, course_id: 2, status: 'UNPUBLISHED' }];
+  const roles = {
+    'ta-user': [{ course_id: 1, role: 'TA' }, { course_id: 2, role: 'Student' }],
+    'teacher-user': [{ course_id: 2, role: 'teacher' }],
+  };
+  return makeHandler({
+    listCourses: () => courses,
+    getCourse: id => courses.find(c => c.id === id) ?? null,
+    listAssignments: id => assignments.filter(a => a.course_id === id),
+    getAssignment: id => assignments.find(a => a.id === id) ?? null,
+    listCourseRolesForUser: u => roles[u] ?? [],
+    ...overrides,
+  });
+}
+
+test('courseHandler graderCourses: admin gets every course', async () => {
+  const { res, get } = makeRes();
+  await makeGraderHandler().graderCourses()(makeReq({ url: '/api/grader-courses' }), res);
+  assert.deepEqual(get().body, { isAdmin: true, courseIds: [1, 2] });
+});
+
+test('courseHandler graderCourses: only TA/Teacher roles count, case-insensitively', async () => {
+  for (const [username, expected] of [['ta-user', [1]], ['teacher-user', [2]], ['nobody', []]]) {
+    const { res, get } = makeRes();
+    await makeGraderHandler().graderCourses()(makeReq({ url: '/api/grader-courses', username }), res);
+    assert.deepEqual(get().body, { isAdmin: false, courseIds: expected }, username);
+  }
+});
+
+test('courseHandler getOne: grader can read their course but not others', async () => {
+  const handler = makeGraderHandler();
+  let r = makeRes();
+  await handler.getOne()(makeReq({ url: '/api/courses/1', username: 'ta-user' }), r.res);
+  assert.equal(r.get().statusCode, 200);
+  r = makeRes();
+  await handler.getOne()(makeReq({ url: '/api/courses/2', username: 'ta-user' }), r.res);
+  assert.equal(r.get().statusCode, 403);
+});
+
+test('courseHandler listAssignments: grader sees all assignments (incl. unpublished) in their course', async () => {
+  const handler = makeGraderHandler({ listStudentAssignments: () => [] });
+  let r = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'ta-user' }), r.res);
+  assert.deepEqual(r.get().body.assignments.map(a => a.id), [10]);
+  r = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/2/assignments', username: 'ta-user' }), r.res);
+  assert.deepEqual(r.get().body.assignments, []);
+});
+
+test('courseHandler getAssignmentDetail: grader can read assignments in their course only', async () => {
+  const handler = makeGraderHandler();
+  let r = makeRes();
+  await handler.getAssignmentDetail()(makeReq({ url: '/api/assignments/10', username: 'ta-user' }), r.res);
+  assert.equal(r.get().statusCode, 200);
+  r = makeRes();
+  await handler.getAssignmentDetail()(makeReq({ url: '/api/assignments/20', username: 'ta-user' }), r.res);
+  assert.equal(r.get().statusCode, 403);
+  r = makeRes();
+  await handler.getAssignmentDetail()(makeReq({ url: '/api/assignments/999', username: 'ta-user' }), r.res);
+  assert.equal(r.get().statusCode, 403);
+});
+
+test('courseHandler: grader still cannot use admin-only endpoints', async () => {
+  const handler = makeGraderHandler();
+  const { res, get } = makeRes();
+  await handler.listPeople()(makeReq({ url: '/api/courses/1/people', username: 'ta-user' }), res);
+  assert.equal(get().statusCode, 403);
 });

@@ -1,20 +1,25 @@
 export class HwHandler {
-  constructor({ hwUrl, cookiePat, adminUsernames }) {
+  constructor({ hwUrl, cookiePat, access }) {
     this._hwUrl = hwUrl;
     this._cookiePat = cookiePat;
-    this._adminUsernames = adminUsernames;
+    this._access = access;
   }
 
   handle() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const token = this._extractToken(req);
       const pathname = new URL(req.url, 'http://localhost').pathname;
       try {
         const upstream = await fetch(`${this._hwUrl}${pathname}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const body = await upstream.text();
+        let body = await upstream.text();
+        // hw lists every course; graders only see the ones they grade.
+        if (pathname === '/api/courses' && upstream.ok && !this._access.isAdmin(req)) {
+          const ids = await this._access.graderCourseIds(req);
+          const data = JSON.parse(body);
+          body = JSON.stringify({ ...data, courses: (data.courses ?? []).filter(c => ids.has(String(c.id))) });
+        }
         res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
         res.end(body);
       } catch {
@@ -28,14 +33,5 @@ export class HwHandler {
     return (req.headers.authorization ?? '').match(/^Bearer\s+(.+)$/i)?.[1]
       ?? (req.headers.cookie ?? '').match(this._cookiePat)?.[1]
       ?? null;
-  }
-
-  _requireAdmin(req, res) {
-    if (!this._adminUsernames.has(req.user?.github_username)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'forbidden' }));
-      return false;
-    }
-    return true;
   }
 }

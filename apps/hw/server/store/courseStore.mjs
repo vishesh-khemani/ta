@@ -168,6 +168,9 @@ export function makeCourseStore(dbPath) {
   const stmtGetCoursePeople = db.prepare(
     'SELECT p.*, cp.role FROM people p JOIN course_people cp ON cp.person_id = p.id WHERE cp.course_id = ? ORDER BY p.github_user'
   );
+  const stmtListCourseRolesForUser = db.prepare(
+    'SELECT cp.course_id, cp.role FROM course_people cp JOIN people p ON p.id = cp.person_id WHERE p.github_user = ? COLLATE NOCASE ORDER BY cp.course_id'
+  );
   const stmtDeleteCoursePersonJunction = db.prepare(
     'DELETE FROM course_people WHERE course_id = ? AND person_id = ?'
   );
@@ -279,6 +282,10 @@ export function makeCourseStore(dbPath) {
 
   function getCoursePeople(course_id) {
     return stmtGetCoursePeople.all(course_id);
+  }
+
+  function listCourseRolesForUser(github_user) {
+    return stmtListCourseRolesForUser.all(github_user);
   }
 
   function addCoursePerson({ course_id, github_user, role }) {
@@ -446,5 +453,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators };
 }
