@@ -987,3 +987,24 @@ test('courseStore getAssignmentWithCourse: returns null for non-existent id', ()
     cleanup(dbPath);
   }
 });
+
+// listCourseRolesForUser
+
+test('courseStore listCourseRolesForUser: returns course roles for a user, matching case-insensitively', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, addCoursePerson, listCourseRolesForUser } = makeCourseStore(dbPath);
+    const c1 = createCourse({ github_org: 'org-1' });
+    const c2 = createCourse({ github_org: 'org-2' });
+    addCoursePerson({ course_id: c1.id, github_user: 'Alice-GH', role: 'TA' });
+    addCoursePerson({ course_id: c2.id, github_user: 'Alice-GH', role: 'Student' });
+    addCoursePerson({ course_id: c1.id, github_user: 'bob', role: 'TA' });
+    assert.deepEqual(listCourseRolesForUser('alice-gh'), [
+      { course_id: c1.id, role: 'TA' },
+      { course_id: c2.id, role: 'Student' },
+    ]);
+    assert.deepEqual(listCourseRolesForUser('nobody'), []);
+  } finally {
+    cleanup(dbPath);
+  }
+});

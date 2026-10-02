@@ -106,7 +106,7 @@ export function makeCommentStore(dbPath) {
 
   const stmtGetById = db.prepare(`
     SELECT sc.id, sc.comment_id, sc.repo, sc.line_number, sc.created_at,
-           gc.body, gc.points, gc.updated_at, gc.file_path
+           gc.body, gc.points, gc.updated_at, gc.file_path, gc.course_id, gc.assignment_id
     FROM student_comments sc
     JOIN grading_comments gc ON gc.id = sc.comment_id
     WHERE sc.id = ?

@@ -27,9 +27,12 @@ npm run dev
 
 ## Key routes
 
+Most routes are admin-only. Graders (roster role `TA` or `Teacher`, case-insensitive) may also read their own courses via `GET /api/courses/:id`, `GET /api/courses/:id/assignments` (full list, including unpublished) and `GET /api/assignments/:id`.
+
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `GET/POST` | `/api/courses` | List or create courses |
+| `GET` | `/api/grader-courses` | Course ids the caller may grade (all for admins; otherwise courses where their roster role is `TA` or `Teacher`). Used by grade |
 | `GET/PATCH` | `/api/courses/:id` | Get or update a course |
 | `GET` | `/api/courses/:id/people` | List people enrolled in course |
 | `POST` | `/api/courses/:id/people` | Add a person to a course by GitHub username |

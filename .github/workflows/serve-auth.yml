@@ -17,6 +17,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Deploys share this checkout dir with the running pm2 servers.
+          # `git clean -ffdx` (the default) would wipe every app's .env and
+          # node_modules on each run, crash-looping the other services.
+          clean: false
 
       - uses: actions/setup-node@v4
         with:
@@ -50,5 +55,5 @@ jobs:
         working-directory: ./apps/auth
         run: |
           pm2 delete auth 2>/dev/null || true
-          pm2 start "npm install && node server/main.mjs" --name auth
+          pm2 start "node server/main.mjs" --name auth
           pm2 save

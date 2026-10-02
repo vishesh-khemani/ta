@@ -26,7 +26,7 @@ class StudentController {
       // badge stays empty
     }
 
-    if (!user?.isAdmin) {
+    if (!user?.canGrade) {
       this._view.renderError('Access denied.');
       return;
     }

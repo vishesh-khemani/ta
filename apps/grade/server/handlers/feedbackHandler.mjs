@@ -89,17 +89,15 @@ export function buildFeedbackReview(allComments, newComments, filePointsMap, las
 }
 
 export class FeedbackHandler {
-  constructor({ hwUrl, githubToken, cookiePat, adminUsernames, commentStore }) {
+  constructor({ hwUrl, githubToken, cookiePat, commentStore }) {
     this._hwUrl = hwUrl;
     this._githubToken = githubToken;
     this._cookiePat = cookiePat;
-    this._adminUsernames = adminUsernames;
     this._commentStore = commentStore;
   }
 
   list() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/feedback$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -132,7 +130,6 @@ export class FeedbackHandler {
 
   getStatus() {
     return (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
       const m = new URL(req.url, 'http://localhost').pathname
         .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/feedback$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -152,7 +149,6 @@ export class FeedbackHandler {
 
   pushFeedback() {
     return async (req, res) => {
-      if (!this._requireAdmin(req, res)) return;
 
       if (!this._githubToken) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -336,15 +332,6 @@ export class FeedbackHandler {
     return (req.headers.authorization ?? '').match(/^Bearer\s+(.+)$/i)?.[1]
       ?? (req.headers.cookie ?? '').match(this._cookiePat)?.[1]
       ?? null;
-  }
-
-  _requireAdmin(req, res) {
-    if (!this._adminUsernames.has(req.user?.github_username)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'forbidden' }));
-      return false;
-    }
-    return true;
   }
 }
 
