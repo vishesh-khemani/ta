@@ -101,7 +101,7 @@ export class StudentView {
     }
     const feedbackContent = document.getElementById('feedback-row-content');
     if (feedbackContent) {
-      feedbackContent.innerHTML = `<button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button><span id="last-feedback-ts" class="last-feedback-ts"></span><span id="feedback-status" class="feedback-status"></span>`;
+      feedbackContent.innerHTML = `<button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button><label class="points-table-opt"><input type="checkbox" id="include-points-table" checked> Include points table</label><span id="last-feedback-ts" class="last-feedback-ts"></span><span id="feedback-status" class="feedback-status"></span>`;
     }
   }
 
@@ -126,7 +126,7 @@ export class StudentView {
 
   onPostFeedbackClick(handler) {
     const btn = document.getElementById('post-feedback-btn');
-    if (btn) btn.addEventListener('click', handler);
+    if (btn) btn.addEventListener('click', () => handler(document.getElementById('include-points-table')?.checked ?? true));
   }
 
   renderPostingFeedback() {

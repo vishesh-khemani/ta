@@ -164,6 +164,7 @@ export class FeedbackHandler {
       let body;
       try { body = await readBody(req); } catch { body = {}; }
       const requestedRepos = Array.isArray(body.repos) && body.repos.length > 0 ? body.repos : null;
+      const includePointsTable = body.includePointsTable !== false;
 
       const token = this._extractToken(req);
       const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
@@ -268,7 +269,7 @@ export class FeedbackHandler {
             newComments,
             filePointsMap,
             lastPushedAt,
-            filePointsMap.size > 0,
+            includePointsTable && filePointsMap.size > 0,
             diffLinesByFile
           );
 

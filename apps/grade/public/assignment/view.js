@@ -90,6 +90,7 @@ export class AssignmentView {
           <div class="action-row action-row--sep">
             <span class="action-label">Feedback</span>
             <button id="post-feedback-btn" class="action-btn post-feedback-btn">Post Feedback</button>
+            <label class="points-table-opt"><input type="checkbox" id="include-points-table" checked> Include points table</label>
             <span id="feedback-status" class="feedback-status"></span>
           </div>
           <div id="feedback-result"></div>
@@ -157,7 +158,7 @@ export class AssignmentView {
       const repos = this._selectedRepos.size > 0
         ? [...this._selectedRepos]
         : this._displayedRows.filter(r => r.repo).map(r => r.repo);
-      handler(repos);
+      handler(repos, document.getElementById('include-points-table')?.checked ?? true);
     });
   }
 

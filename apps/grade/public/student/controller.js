@@ -72,7 +72,7 @@ class StudentController {
         this._onFileClick = (filePath) => this._loadFile(courseId, assignmentId, repo, filePath);
         this._view.setClonedAt(result.cloned_at ?? null, () => this._clone(courseId, assignmentId, repo, true));
         this._view.setLastFeedbackPush(feedbackPush);
-        this._view.onPostFeedbackClick(() => this._pushFeedback(courseId, assignmentId, repo));
+        this._view.onPostFeedbackClick((includePointsTable) => this._pushFeedback(courseId, assignmentId, repo, includePointsTable));
         this._view.renderRepoExplorer(result.tree, filePointsMap,
           (filePath) => { this._loadFile(courseId, assignmentId, repo, filePath); },
           async (filePath, totalPoints) => {
@@ -149,10 +149,10 @@ class StudentController {
     }
   }
 
-  async _pushFeedback(courseId, assignmentId, repo) {
+  async _pushFeedback(courseId, assignmentId, repo, includePointsTable) {
     this._view.renderPostingFeedback();
     try {
-      const { results } = await this._model.pushFeedback(courseId, assignmentId, repo);
+      const { results } = await this._model.pushFeedback(courseId, assignmentId, repo, includePointsTable);
       const result = results[0] ?? { status: 'failed', error: 'No result' };
       this._view.renderFeedbackResult(result);
       if (result.status === 'pushed') {

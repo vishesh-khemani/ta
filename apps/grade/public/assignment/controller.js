@@ -42,7 +42,7 @@ class AssignmentController {
       this._view.renderAssignment(assignment);
       this._view.onCloneClick((force) => this._clone(courseId, assignmentId, force));
       this._view.onRunTestsClick(() => this._runTests(courseId, assignmentId));
-      this._view.onPostFeedbackClick((repos) => this._pushFeedback(courseId, assignmentId, repos));
+      this._view.onPostFeedbackClick((repos, includePointsTable) => this._pushFeedback(courseId, assignmentId, repos, includePointsTable));
       this._view.onStudentClick((repo) => {
         const params = new URLSearchParams({ courseId, assignmentId, repo });
         window.location.href = `/student/?${params}`;
@@ -71,10 +71,10 @@ class AssignmentController {
     }
   }
 
-  async _pushFeedback(courseId, assignmentId, repos) {
+  async _pushFeedback(courseId, assignmentId, repos, includePointsTable) {
     this._view.renderPostingFeedback();
     try {
-      const { results } = await this._model.pushFeedback(courseId, assignmentId, repos);
+      const { results } = await this._model.pushFeedback(courseId, assignmentId, repos, includePointsTable);
       this._view.renderFeedbackResult(results);
       this._view.mergeFeedbackPushes(results);
     } catch (err) {

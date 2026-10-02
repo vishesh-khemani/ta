@@ -84,11 +84,11 @@ export class AssignmentModel {
     return pushes;
   }
 
-  async pushFeedback(courseId, assignmentId, repos) {
+  async pushFeedback(courseId, assignmentId, repos, includePointsTable = true) {
     const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ repos: repos ?? null }),
+      body: JSON.stringify({ repos: repos ?? null, includePointsTable }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));

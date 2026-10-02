@@ -59,7 +59,7 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `GET` | `/api/courses/:cid/assignments/:aid/repos/:name/file` | Get file contents |
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/test` | Run tests on a repo |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
-| `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/feedback` | Push feedback to GitHub |
+| `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`) |
 
 ## Tests
 
