@@ -231,12 +231,9 @@ export class FeedbackHandler {
           const push = lastPushByRepo.get(repo) ?? null;
           const lastPushedAt = push?.pushed_at ?? null;
 
-          let prNumber = push?.pr_number ?? null;
+          const prNumber = await this._ensureFeedbackPR(org, repo, push?.pr_number ?? null);
           if (!prNumber) {
-            prNumber = await this._findFeedbackPR(org, repo);
-          }
-          if (!prNumber) {
-            return { repo, status: 'skipped', reason: 'no Feedback PR found' };
+            return { repo, status: 'skipped', reason: 'no Feedback PR found and none could be opened' };
           }
 
           let newComments = null;
@@ -302,6 +299,35 @@ export class FeedbackHandler {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ results }));
     };
+  }
+
+  // Returns the number of an open Feedback PR, reopening one if needed. Students
+  // have push access and sometimes merge the Feedback PR, which closes it for good,
+  // so a stored PR number is only reused while that PR is still open.
+  async _ensureFeedbackPR(org, repo, storedPrNumber) {
+    if (storedPrNumber && await this._isPROpen(org, repo, storedPrNumber)) return storedPrNumber;
+    return (await this._findFeedbackPR(org, repo)) ?? (await this._createFeedbackPR(org, repo));
+  }
+
+  async _isPROpen(org, repo, prNumber) {
+    const res = await fetch(`https://api.github.com/repos/${org}/${repo}/pulls/${prNumber}`, { headers: this._ghHeaders() });
+    if (!res.ok) return false;
+    return (await res.json()).state === 'open';
+  }
+
+  // Mirrors the PR the hw app opens at accept time: default branch -> questions.
+  // Returns null if GitHub refuses (e.g. 422 when the student has pushed nothing new).
+  async _createFeedbackPR(org, repo) {
+    const repoRes = await fetch(`https://api.github.com/repos/${org}/${repo}`, { headers: this._ghHeaders() });
+    if (!repoRes.ok) return null;
+    const { default_branch: head } = await repoRes.json();
+    const res = await fetch(`https://api.github.com/repos/${org}/${repo}/pulls`, {
+      method: 'POST',
+      headers: { ...this._ghHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Feedback', head, base: 'questions', body: 'Submission PR for instructor and TA review.' }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()).number;
   }
 
   async _findFeedbackPR(org, repo) {

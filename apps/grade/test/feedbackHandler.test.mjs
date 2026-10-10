@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFeedbackReview, parseDiffRightLines } from '../server/handlers/feedbackHandler.mjs';
+import { buildFeedbackReview, parseDiffRightLines, FeedbackHandler } from '../server/handlers/feedbackHandler.mjs';
 
 // ── parseDiffRightLines ────────────────────────────────────────────────────────
 
@@ -168,4 +168,55 @@ test('buildFeedbackReview: section labelled "Additional Comments" when mix of in
   const { body, inlineComments } = buildFeedbackReview(allComments, null, new Map(), null, false, diffLines);
   assert.equal(inlineComments.length, 1);
   assert.match(body, /Additional Comments/);
+});
+
+// ── _ensureFeedbackPR ──────────────────────────────────────────────────────────
+
+// routes: { 'METHOD path': responseBody | (body) => responseBody }; unmatched requests 404.
+function mockGithub(t, routes) {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts = {}) => {
+    const key = `${opts.method ?? 'GET'} ${new URL(url).pathname}${new URL(url).search}`;
+    calls.push({ key, body: opts.body ? JSON.parse(opts.body) : undefined });
+    const match = Object.keys(routes).find(k => key.startsWith(k));
+    if (!match) return new Response('{}', { status: 404 });
+    const r = routes[match];
+    return Response.json(typeof r === 'function' ? r(JSON.parse(opts.body ?? 'null')) : r);
+  });
+  return calls;
+}
+
+const handler = () => new FeedbackHandler({ hwUrl: '', githubToken: 't', cookiePat: /x/, commentStore: null });
+
+test('_ensureFeedbackPR: reuses stored PR while it is open', async (t) => {
+  const calls = mockGithub(t, { 'GET /repos/o/r/pulls/1': { state: 'open' } });
+  assert.equal(await handler()._ensureFeedbackPR('o', 'r', 1), 1);
+  assert.equal(calls.length, 1);
+});
+
+test('_ensureFeedbackPR: falls back to another open Feedback PR when stored one was merged', async (t) => {
+  mockGithub(t, {
+    'GET /repos/o/r/pulls/1': { state: 'closed' },
+    'GET /repos/o/r/pulls?state=open': [{ number: 2, title: 'Feedback' }],
+  });
+  assert.equal(await handler()._ensureFeedbackPR('o', 'r', 1), 2);
+});
+
+test('_ensureFeedbackPR: opens a new Feedback PR from default branch into questions', async (t) => {
+  const calls = mockGithub(t, {
+    'GET /repos/o/r/pulls?state=open': [],
+    'GET /repos/o/r': { default_branch: 'main' },
+    'POST /repos/o/r/pulls': { number: 3 },
+  });
+  assert.equal(await handler()._ensureFeedbackPR('o', 'r', null), 3);
+  const post = calls.find(c => c.key.startsWith('POST'));
+  assert.deepEqual({ ...post.body, body: undefined }, { title: 'Feedback', head: 'main', base: 'questions', body: undefined });
+});
+
+test('_ensureFeedbackPR: returns null when GitHub refuses to open a PR', async (t) => {
+  mockGithub(t, {
+    'GET /repos/o/r/pulls?state=open': [],
+    'GET /repos/o/r': { default_branch: 'main' },
+  });
+  assert.equal(await handler()._ensureFeedbackPR('o', 'r', null), null);
 });
