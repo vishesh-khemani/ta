@@ -2,6 +2,7 @@ import { mkdirSync, existsSync, rmSync, readdirSync, readFileSync, statSync } fr
 import { join, resolve } from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { startNdjson } from '../ndjson.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -61,50 +62,37 @@ export class CloneHandler {
         return;
       }
 
+      let matching;
       try {
         const allRepos = await this._listOrgRepos(github_org);
-        const matching = allRepos.filter(r => r.name.startsWith(repo_prefix));
-
-        const destBase = join(this._reposDir, courseId, assignmentId);
-        mkdirSync(destBase, { recursive: true });
-
-        const results = [];
-        for (const repo of matching) {
-          const dest = join(destBase, repo.name);
-          if (existsSync(dest)) {
-            if (!force) {
-              results.push({ repo: repo.name, status: 'skipped' });
-              continue;
-            }
-            rmSync(dest, { recursive: true, force: true });
-          }
-          try {
-            const cloneUrl = `https://x-access-token:${this._githubToken}@github.com/${github_org}/${repo.name}`;
-            await execFileAsync('git', ['clone', '--quiet', cloneUrl, dest]);
-            results.push({ repo: repo.name, status: 'cloned' });
-          } catch (err) {
-            results.push({ repo: repo.name, status: 'error', message: err.message.replaceAll(this._githubToken, '***') });
-          }
-        }
-
-        const justCloned = results.filter(r => r.status === 'cloned').map(r => r.repo);
-        if (justCloned.length > 0) {
-          this._store.recordCloned(courseId, assignmentId, justCloned);
-        }
-
-        const timestamps = Object.fromEntries(
-          this._store.listCloned(courseId, assignmentId).map(r => [r.repo, r.cloned_at])
-        );
-        const resultsWithTs = results.map(r => ({
-          ...r,
-          cloned_at: timestamps[r.repo] ?? null,
-        }));
-
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ results: resultsWithTs, reposDir: destBase }));
+        matching = allRepos.filter(r => r.name.startsWith(repo_prefix));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
+        return;
+      }
+
+      // Stream NDJSON from here on: start, then progress/result per repo, then done.
+      const stream = startNdjson(res);
+      try {
+        const destBase = join(this._reposDir, courseId, assignmentId);
+        mkdirSync(destBase, { recursive: true });
+
+        stream.send({ type: 'start', total: matching.length });
+        const results = [];
+        for (const [index, repo] of matching.entries()) {
+          stream.send({ type: 'progress', index, repo: repo.name });
+          const result = await this._cloneInto(github_org, repo.name, join(destBase, repo.name), force);
+          if (result.status === 'cloned') this._store.recordCloned(courseId, assignmentId, [repo.name]);
+          const record = this._store.listCloned(courseId, assignmentId).find(r => r.repo === repo.name);
+          const withTs = { ...result, cloned_at: record?.cloned_at ?? null };
+          results.push(withTs);
+          stream.send({ type: 'result', result: withTs });
+        }
+
+        stream.end({ type: 'done', results, reposDir: destBase });
+      } catch (err) {
+        stream.end({ type: 'error', error: err.message });
       }
     };
   }
@@ -136,6 +124,20 @@ export class CloneHandler {
         res.end(JSON.stringify({ error: err.message }));
       }
     };
+  }
+
+  async _cloneInto(org, repo, dest, force) {
+    if (existsSync(dest)) {
+      if (!force) return { repo, status: 'skipped' };
+      rmSync(dest, { recursive: true, force: true });
+    }
+    try {
+      const cloneUrl = `https://x-access-token:${this._githubToken}@github.com/${org}/${repo}`;
+      await execFileAsync('git', ['clone', '--quiet', cloneUrl, dest]);
+      return { repo, status: 'cloned' };
+    } catch (err) {
+      return { repo, status: 'error', message: err.message.replaceAll(this._githubToken, '***') };
+    }
   }
 
   async _listOrgRepos(org) {

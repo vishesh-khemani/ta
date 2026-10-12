@@ -54,12 +54,15 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | ------ | ---- | ----------- |
 | `GET` | `/api/courses` | List courses (proxied from hw) |
 | `GET` | `/api/courses/:id/assignments` | List assignments (proxied from hw) |
-| `POST` | `/api/courses/:cid/assignments/:aid/clone` | Clone all student repos |
+| `POST` | `/api/courses/:cid/assignments/:aid/clone` | Clone all student repos (streams progress, see below) |
 | `GET` | `/api/courses/:cid/assignments/:aid/repos/:name/tree` | File tree for a cloned repo |
 | `GET` | `/api/courses/:cid/assignments/:aid/repos/:name/file` | Get file contents |
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/test` | Run tests on a repo |
+| `POST` | `/api/courses/:cid/assignments/:aid/tests/run` | Run tests on all cloned repos (streams progress, see below) |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
 | `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`) |
+
+The bulk clone and test-run endpoints respond with newline-delimited JSON (`application/x-ndjson`) so the UI can show progress: `{type:"start", total}`, then for each repo `{type:"progress", index, repo}` and `{type:"result", result}`, then a final `{type:"done", results}` (or `{type:"error", error}`). Errors found before work starts (bad assignment, GitHub listing failure) are still plain JSON with a non-200 status.
 
 ## Tests
 

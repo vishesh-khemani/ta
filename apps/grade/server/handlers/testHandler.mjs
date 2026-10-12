@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { runTests } from '../testRunner.mjs';
+import { startNdjson } from '../ndjson.mjs';
 
 export class TestHandler {
   constructor({ reposDir, cookiePat, testStore, cloneStore }) {
@@ -64,15 +65,23 @@ export class TestHandler {
       const cloned = this._cloneStore.listCloned(courseId, assignmentId);
       const results = [];
 
-      for (const { repo } of cloned) {
-        const repoDir = join(this._reposDir, courseId, assignmentId, repo);
-        const result = await runTests(repoDir);
-        this._testStore.recordResult(courseId, assignmentId, repo, result);
-        results.push(this._testStore.getResult(courseId, assignmentId, repo));
+      // Stream NDJSON: start, then progress/result per repo, then done.
+      const stream = startNdjson(res);
+      try {
+        stream.send({ type: 'start', total: cloned.length });
+        for (const [index, { repo }] of cloned.entries()) {
+          stream.send({ type: 'progress', index, repo });
+          const repoDir = join(this._reposDir, courseId, assignmentId, repo);
+          const result = await runTests(repoDir);
+          this._testStore.recordResult(courseId, assignmentId, repo, result);
+          const stored = this._testStore.getResult(courseId, assignmentId, repo);
+          results.push(stored);
+          stream.send({ type: 'result', result: stored });
+        }
+        stream.end({ type: 'done', results });
+      } catch (err) {
+        stream.end({ type: 'error', error: err.message });
       }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ results }));
     };
   }
 }

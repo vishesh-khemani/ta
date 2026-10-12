@@ -64,7 +64,9 @@ class AssignmentController {
   async _runTests(courseId, assignmentId) {
     this._view.renderRunningTests();
     try {
-      const { results } = await this._model.runTests(courseId, assignmentId);
+      const { results } = await this._model.runTests(courseId, assignmentId, (event) => {
+        this._view.renderTestProgress(event);
+      });
       this._view.renderTestRunResult(results);
     } catch (err) {
       this._view.renderTestRunError(err.message);
@@ -85,7 +87,9 @@ class AssignmentController {
   async _clone(courseId, assignmentId, force) {
     this._view.renderCloning();
     try {
-      const result = await this._model.cloneRepos(courseId, assignmentId, force);
+      const result = await this._model.cloneRepos(courseId, assignmentId, force, (event) => {
+        this._view.renderCloneProgress(event);
+      });
       this._view.renderCloneResult(result);
     } catch (err) {
       this._view.renderCloneError(err.message);

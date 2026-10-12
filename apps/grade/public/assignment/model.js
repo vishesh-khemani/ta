@@ -68,13 +68,13 @@ export class AssignmentModel {
     return { scores, commentCounts, reusedComments };
   }
 
-  async runTests(courseId, assignmentId) {
+  async runTests(courseId, assignmentId, onEvent) {
     const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/tests/run`, { method: 'POST' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw Object.assign(new Error(data.error ?? 'Test run failed'), { status: res.status });
     }
-    return res.json();
+    return readNdjson(res, onEvent);
   }
 
   async getFeedbackPushes(courseId, assignmentId) {
@@ -97,13 +97,34 @@ export class AssignmentModel {
     return res.json();
   }
 
-  async cloneRepos(courseId, assignmentId, force = false) {
+  async cloneRepos(courseId, assignmentId, force = false, onEvent) {
     const url = `/api/courses/${courseId}/assignments/${assignmentId}/clone${force ? '?force=true' : ''}`;
     const res = await fetch(url, { method: 'POST' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw Object.assign(new Error(data.error ?? 'Clone failed'), { status: res.status });
     }
-    return res.json();
+    return readNdjson(res, onEvent);
+  }
+}
+
+// Reads a streamed NDJSON response (start / progress / result events), passing
+// each event to onEvent, and resolves with the final `done` event's payload.
+async function readNdjson(res, onEvent = () => {}) {
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value) buf += value;
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line);
+      if (event.type === 'error') throw new Error(event.error);
+      if (event.type === 'done') return event;
+      onEvent(event);
+    }
+    if (done) throw new Error('Connection closed before the run finished');
   }
 }

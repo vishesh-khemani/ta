@@ -230,6 +230,19 @@ export class AssignmentView {
     if (status) status.textContent = '';
   }
 
+  renderTestProgress(event) {
+    const status = document.getElementById('test-run-status');
+    if (event.type === 'start') {
+      this._testProgress = { done: 0, total: event.total };
+    } else if (event.type === 'progress' && status) {
+      const { done, total } = this._testProgress;
+      status.textContent = `Running tests ${done + 1} / ${total} \u2014 ${this._stripPrefix(event.repo)}`;
+    } else if (event.type === 'result') {
+      this._testProgress.done++;
+      this.mergeTestResults([event.result]);
+    }
+  }
+
   renderTestRunResult(results) {
     const btn = document.getElementById('run-tests-btn');
     if (btn) { btn.disabled = false; btn.textContent = 'Run Tests'; }
@@ -269,6 +282,20 @@ export class AssignmentView {
   renderCloning() {
     const btn = document.getElementById('clone-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Cloning...'; }
+    const el = document.getElementById('clone-result');
+    if (el) el.innerHTML = '<p class="clone-summary">Listing repos\u2026</p>';
+  }
+
+  renderCloneProgress(event) {
+    const el = document.getElementById('clone-result');
+    if (event.type === 'start') {
+      this._cloneProgress = { done: 0, total: event.total };
+    } else if (event.type === 'progress' && el) {
+      const { done, total } = this._cloneProgress;
+      el.innerHTML = `<p class="clone-summary">Cloning ${done + 1} / ${total} \u2014 ${escapeHtml(this._stripPrefix(event.repo))}</p>`;
+    } else if (event.type === 'result') {
+      this._cloneProgress.done++;
+    }
   }
 
   renderStudentTable(people, repos, testResults = [], filePoints = [], scores = [], { courseId, assignmentId } = {}, feedbackPushes = [], commentCounts = [], reusedComments = []) {
