@@ -85,7 +85,11 @@ async function runOneProject(repoDir, projectDir) {
       return { run_error: `No *_test.cpp/*_test.cc files found under ${projectRelPath}` };
     }
 
-    const compileFiles = sourceFiles.map(f => relative(scratchDir, f));
+    // Standalone programs (e.g. q1_main.cpp) each define main(), which would
+    // clash with gtest_main and with each other, so leave them out.
+    const compileFiles = sourceFiles
+      .filter(f => isTestFile(f) || !definesMain(readFileSync(f, 'utf8')))
+      .map(f => relative(scratchDir, f));
     const buildAndRun = [
       'mkdir -p .grade-build .grade-results',
       `g++ -std=c++17 -I/opt/gtest/include ${compileFiles.map(shQuote).join(' ')} ` +
@@ -139,6 +143,11 @@ function collectSourceFiles(dir, results) {
 
 function isTestFile(path) {
   return /_test\.(cpp|cc)$/.test(path);
+}
+
+export function definesMain(source) {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  return /^\s*int\s+main\s*\(/m.test(code);
 }
 
 function shQuote(path) {

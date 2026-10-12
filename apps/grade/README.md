@@ -41,7 +41,7 @@ npm run dev
 
 - **Java**: any `pom.xml` in the repo marks a Maven project. Tests run via `mvn test` directly on the host (no sandbox, 5-minute timeout); results come from the generated Surefire XML reports.
 - **C++**: any `CMakeLists.txt` marks a C++ project. `CMakeLists.txt` is used only as a detection marker — its contents are never executed by the grader. Instead:
-  - Test files must be named `*_test.cpp` / `*_test.cc`; all other `.cpp`/`.cc` files under the same `CMakeLists.txt` root are compiled alongside them.
+  - Test files must be named `*_test.cpp` / `*_test.cc`; all other `.cpp`/`.cc` files under the same `CMakeLists.txt` root are compiled alongside them, except non-test files that define `main()` (standalone programs like `q1_main.cpp`), which are skipped.
   - Test files must not define `main()` — GoogleTest's `-lgtest_main` supplies it.
   - Compilation and execution happen inside a locked-down Docker container (`gcc:13`, no network, capped memory/cpu/pids, read-only root filesystem — the same sandbox `apps/code` uses), linked against a vendored copy of GoogleTest at `server/vendor/gtest/` (see `server/vendor/build-gtest.sh` to rebuild it, e.g. after bumping the `gcc:13` image).
   - Results come from GoogleTest's `--gtest_output=xml` report.

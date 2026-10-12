@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { findCMakeRoots, parseGTestReport, runGTestTests } from '../server/cppTestRunner.mjs';
+import { definesMain, findCMakeRoots, parseGTestReport, runGTestTests } from '../server/cppTestRunner.mjs';
 
 function tmpDir() {
   const d = path.join(os.tmpdir(), `cpp-runner-test-${Math.random().toString(36).slice(2)}`);
@@ -85,6 +85,18 @@ test('findCMakeRoots: finds multiple independent roots', () => {
       path.join(d, 'problem2', 'CMakeLists.txt'),
     ].sort());
   } finally { cleanup(d); }
+});
+
+// ── definesMain ────────────────────────────────────────────────────────────────
+
+test('definesMain: detects main with and without argc/argv', () => {
+  assert.equal(definesMain('#include "x.h"\n\nint main() {\n  return 0;\n}\n'), true);
+  assert.equal(definesMain('int main(int argc, char* argv[]) {\n  return hw::run(argc, argv);\n}\n'), true);
+});
+
+test('definesMain: ignores library code and commented-out main', () => {
+  assert.equal(definesMain('namespace hw {\nint runVoltageDivider(int argc, char* argv[]) {\n  return 0;\n}\n}\n'), false);
+  assert.equal(definesMain('// int main() {}\n/*\nint main() {}\n*/\nint domain(int x);\n'), false);
 });
 
 // ── parseGTestReport ───────────────────────────────────────────────────────────
