@@ -51,6 +51,8 @@
     .col-picker-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; background: #fff; border: 1px solid #d1d5db; border-radius: 5px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 6px 0; min-width: 180px; max-height: 60vh; overflow-y: auto; }
     .col-picker-item { display: flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 0.85rem; color: #374151; cursor: pointer; white-space: nowrap; }
     .col-picker-item:hover { background: #f3f4f6; }
+    .student-table-scroll { overflow-x: auto; }
+    .selection-bar[hidden] { display: none; }
     .selection-bar { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; font-size: 0.85rem; }
     .sel-count { color: #374151; font-weight: 500; min-width: 6em; }
     .sel-btn { padding: 4px 10px; font-size: 0.82rem; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #374151; cursor: pointer; }
@@ -79,6 +81,12 @@
     .student-table { border-collapse: collapse; font-size: 0.875rem; width: 100%; }
     .student-table th, .student-table td { padding: 7px 14px; text-align: left; border-bottom: 1px solid #e5e7eb; }
     .student-table thead th { background: #f9fafb; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: #374151; }
+    .student-table thead th { position: relative; }
+    .col-resizer { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 1; }
+    .col-resizer:hover, .col-resizing .col-resizer:hover { background: #bfdbfe; }
+    .col-resizing, .col-resizing * { cursor: col-resize !important; user-select: none !important; }
+    .student-table.cols-fixed { table-layout: fixed; }
+    .student-table.cols-fixed th, .student-table.cols-fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: none; }
     .sortable { cursor: pointer; user-select: none; white-space: nowrap; }
     .sortable:hover { background: #f3f4f6; }
     .sort-active { color: #1a56db; }

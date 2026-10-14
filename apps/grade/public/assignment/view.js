@@ -7,6 +7,8 @@ const STATUS_LABELS = {
 };
 
 const HIDDEN_COLS_KEY = 'grade.assignment.hiddenCols';
+const COL_WIDTHS_KEY = 'grade.assignment.colWidths';
+const MIN_COL_WIDTH = 40;
 
 export class AssignmentView {
   constructor() {
@@ -31,6 +33,7 @@ export class AssignmentView {
     this._assignmentId = null;
     this._displayedRows = [];
     this._hiddenCols = loadHiddenColumns();
+    this._colWidths = loadColumnWidths();
   }
 
   showUser(user) {
@@ -130,11 +133,12 @@ export class AssignmentView {
           <button id="sel-hide-btn" class="sel-btn">Hide selected</button>
           <button id="sel-clear-btn" class="sel-btn">Clear</button>
         </div>
+        <div class="student-table-scroll">
         <table class="student-table">
           <thead>
             <tr>
               <th class="col-select"><input type="checkbox" id="select-all-cb"></th>
-              <th class="sortable" data-col="github_user">GitHub <span class="sort-icon">⇅</span></th>
+              <th class="sortable" data-col="github_user" data-ck="github">GitHub <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="role" data-ck="role">Role <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="accepted" data-ck="accepted">Accepted <span class="sort-icon">⇅</span></th>
               <th class="sortable sort-active" data-col="clonedAt" data-ck="clonedAt">Cloned At <span class="sort-icon">↓</span></th>
@@ -146,9 +150,11 @@ export class AssignmentView {
             <tr><td colspan="7" class="table-empty">Loading...</td></tr>
           </tbody>
         </table>
+        </div>
       </div>
     `;
     this._setupTableListeners();
+    this._addColumnResizers();
   }
 
   onStudentClick(handler) {
@@ -368,6 +374,7 @@ export class AssignmentView {
     this._refreshSecondaryFilters();
     this._refreshTableBody();
     this._updateSortHeaders();
+    this._applyColumnWidths();
   }
 
   renderCloneResult(result) {
@@ -556,6 +563,7 @@ export class AssignmentView {
         else this._hiddenCols.add(key);
         this._saveHiddenColumns();
         this._applyHiddenColumns();
+        this._applyColumnWidths();
       });
       document.addEventListener('click', e => {
         if (colPicker.open && !colPicker.contains(e.target)) colPicker.open = false;
@@ -624,7 +632,19 @@ export class AssignmentView {
     }
     const thead = document.querySelector('.student-table thead');
     if (thead) {
+      thead.addEventListener('mousedown', e => {
+        const handle = e.target.closest('.col-resizer');
+        if (handle) this._startColumnResize(e, handle.closest('th'));
+      });
+      thead.addEventListener('dblclick', e => {
+        const handle = e.target.closest('.col-resizer');
+        if (!handle) return;
+        this._colWidths.delete(handle.closest('th').dataset.ck);
+        this._saveColumnWidths();
+        this._applyColumnWidths();
+      });
       thead.addEventListener('click', e => {
+        if (e.target.closest('.col-resizer')) return;
         if (e.target.closest('.file-col-link')) {
           e.preventDefault();
           if (e.target.closest('.comments-link')) {
@@ -687,6 +707,70 @@ export class AssignmentView {
       thead.appendChild(th);
     }
     this._renderColumnPicker();
+    this._addColumnResizers();
+  }
+
+  _addColumnResizers() {
+    document.querySelectorAll('.student-table thead th[data-ck]').forEach(th => {
+      if (th.querySelector('.col-resizer')) return;
+      const handle = document.createElement('span');
+      handle.className = 'col-resizer';
+      handle.title = 'Drag to resize, double-click to reset';
+      th.appendChild(handle);
+    });
+  }
+
+  _visibleHeaderCells() {
+    return [...document.querySelectorAll('.student-table thead th')].filter(th => th.offsetParent !== null);
+  }
+
+  // Measures natural widths, overrides with saved ones, and pins them with a fixed layout.
+  _applyColumnWidths() {
+    const table = document.querySelector('.student-table');
+    if (!table) return;
+    const ths = [...table.querySelectorAll('thead th')];
+    table.classList.remove('cols-fixed');
+    table.style.width = '';
+    ths.forEach(th => { th.style.width = ''; });
+    if (this._colWidths.size === 0) return;
+    const visible = this._visibleHeaderCells();
+    const widths = visible.map(th => this._colWidths.get(th.dataset.ck) ?? th.offsetWidth);
+    visible.forEach((th, i) => { th.style.width = `${widths[i]}px`; });
+    table.style.width = `${widths.reduce((a, b) => a + b, 0)}px`;
+    table.classList.add('cols-fixed');
+  }
+
+  _startColumnResize(e, th) {
+    e.preventDefault();
+    e.stopPropagation();
+    const table = th.closest('table');
+    // Freeze current widths so only the dragged column changes.
+    const visible = this._visibleHeaderCells();
+    const widths = new Map(visible.map(h => [h, h.offsetWidth]));
+    visible.forEach(h => { h.style.width = `${widths.get(h)}px`; });
+    table.classList.add('cols-fixed');
+    const startX = e.clientX;
+    const startW = widths.get(th);
+    const onMove = ev => {
+      widths.set(th, Math.max(MIN_COL_WIDTH, startW + ev.clientX - startX));
+      th.style.width = `${widths.get(th)}px`;
+      table.style.width = `${[...widths.values()].reduce((a, b) => a + b, 0)}px`;
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.classList.remove('col-resizing');
+      this._colWidths.set(th.dataset.ck, widths.get(th));
+      this._saveColumnWidths();
+    };
+    document.body.classList.add('col-resizing');
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    onMove(e);
+  }
+
+  _saveColumnWidths() {
+    try { localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(Object.fromEntries(this._colWidths))); } catch {}
   }
 
   _hideableColumns() {
@@ -834,7 +918,7 @@ export class AssignmentView {
         : `<td class="col-select"></td>`;
       return `<tr ${rowAttrs}>
         ${selectCell}
-        <td class="col-github">${githubDisplay}</td>
+        <td class="col-github" data-ck="github">${githubDisplay}</td>
         <td class="col-role" data-ck="role">${roleDisplay}</td>
         <td class="col-accepted" data-ck="accepted">${acceptedDisplay}</td>
         <td class="col-cloned-at" data-ck="clonedAt">${tsDisplay}</td>
@@ -907,6 +991,15 @@ function loadSort() {
 
 function saveSort(col, dir) {
   try { localStorage.setItem(sortStorageKey(), JSON.stringify({ col, dir })); } catch {}
+}
+
+function loadColumnWidths() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(COL_WIDTHS_KEY) ?? '{}');
+    return new Map(Object.entries(obj ?? {}).filter(([, w]) => Number.isFinite(w) && w >= MIN_COL_WIDTH));
+  } catch {
+    return new Map();
+  }
 }
 
 function allSuites(tr) {
