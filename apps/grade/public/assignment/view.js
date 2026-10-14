@@ -6,6 +6,7 @@ const STATUS_LABELS = {
   SOLUTION: 'Solution',
 };
 
+const HIDDEN_COLS_KEY = 'grade.assignment.hiddenCols';
 
 export class AssignmentView {
   constructor() {
@@ -29,6 +30,7 @@ export class AssignmentView {
     this._courseId = null;
     this._assignmentId = null;
     this._displayedRows = [];
+    this._hiddenCols = loadHiddenColumns();
   }
 
   showUser(user) {
@@ -62,8 +64,10 @@ export class AssignmentView {
     this._testFilter = p.get('testFilter') ?? '';
     this._suiteFilter = this._testFilter === 'suite' ? (p.get('suiteFilter') ?? null) : null;
     this._caseFilter = (this._testFilter === 'suite' && this._suiteFilter) ? (p.get('caseFilter') ?? null) : null;
-    this._sortCol = p.get('sortCol') ?? 'clonedAt';
-    this._sortDir = p.get('sortDir') ?? 'desc';
+    const savedSort = (p.has('sortCol') || p.has('sortDir')) ? {} : loadSort();
+    this._sortCol = p.get('sortCol') ?? savedSort.col ?? 'clonedAt';
+    this._sortDir = p.get('sortDir') ?? savedSort.dir ?? 'desc';
+    if (savedSort.col || savedSort.dir) this._syncToUrl();
     const statusLabel = STATUS_LABELS[assignment.status] ?? assignment.status;
     const templateHtml = assignment.template_repo
       ? `<a href="https://github.com/${escapeHtml(assignment.template_repo)}" target="_blank" rel="noreferrer">${escapeHtml(assignment.template_repo)}</a>`
@@ -115,6 +119,10 @@ export class AssignmentView {
             <option value="none">No results</option>
             <option value="suite">Specific suite...</option>
           </select>
+          <details id="col-picker" class="col-picker">
+            <summary class="col-picker-btn">Columns</summary>
+            <div id="col-picker-menu" class="col-picker-menu"></div>
+          </details>
         </div>
         <div id="selection-bar" class="selection-bar" hidden>
           <span id="sel-count" class="sel-count"></span>
@@ -127,11 +135,11 @@ export class AssignmentView {
             <tr>
               <th class="col-select"><input type="checkbox" id="select-all-cb"></th>
               <th class="sortable" data-col="github_user">GitHub <span class="sort-icon">⇅</span></th>
-              <th class="sortable" data-col="role">Role <span class="sort-icon">⇅</span></th>
-              <th class="sortable" data-col="accepted">Accepted <span class="sort-icon">⇅</span></th>
-              <th class="sortable sort-active" data-col="clonedAt">Cloned At <span class="sort-icon">↓</span></th>
-              <th class="sortable" data-col="testStatus">Tests <span class="sort-icon">⇅</span></th>
-              <th class="sortable" data-col="feedbackAt"><a class="comments-link file-col-link" href="#">Feedback</a> <span class="sort-icon">⇅</span></th>
+              <th class="sortable" data-col="role" data-ck="role">Role <span class="sort-icon">⇅</span></th>
+              <th class="sortable" data-col="accepted" data-ck="accepted">Accepted <span class="sort-icon">⇅</span></th>
+              <th class="sortable sort-active" data-col="clonedAt" data-ck="clonedAt">Cloned At <span class="sort-icon">↓</span></th>
+              <th class="sortable" data-col="testStatus" data-ck="testStatus">Tests <span class="sort-icon">⇅</span></th>
+              <th class="sortable" data-col="feedbackAt" data-ck="feedbackAt"><a class="comments-link file-col-link" href="#">Feedback</a> <span class="sort-icon">⇅</span></th>
             </tr>
           </thead>
           <tbody id="student-tbody">
@@ -539,6 +547,21 @@ export class AssignmentView {
         this._refreshTableBody();
       });
     }
+    const colPicker = document.getElementById('col-picker');
+    if (colPicker) {
+      colPicker.addEventListener('change', e => {
+        const key = e.target.dataset?.ck;
+        if (!key) return;
+        if (e.target.checked) this._hiddenCols.delete(key);
+        else this._hiddenCols.add(key);
+        this._saveHiddenColumns();
+        this._applyHiddenColumns();
+      });
+      document.addEventListener('click', e => {
+        if (colPicker.open && !colPicker.contains(e.target)) colPicker.open = false;
+      });
+      this._renderColumnPicker();
+    }
     const tbody = document.getElementById('student-tbody');
     if (tbody) {
       tbody.addEventListener('click', e => {
@@ -629,6 +652,7 @@ export class AssignmentView {
           this._sortCol = col;
           this._sortDir = 'asc';
         }
+        saveSort(this._sortCol, this._sortDir);
         this._syncToUrl();
         this._updateSortHeaders();
         this._refreshTableBody();
@@ -645,6 +669,7 @@ export class AssignmentView {
       th.className = 'col-file-pts sortable';
       th.dataset.col = `fileScore_${i}`;
       th.dataset.filePath = file_path;
+      th.dataset.ck = fileColKey(file_path);
       if (this._courseId && this._assignmentId) {
         th.innerHTML = `<a href="#" class="file-col-link" title="${escapeHtml(file_path)}">${escapeHtml(file_path.split('/').pop())} (${total_points})</a> <span class="sort-icon">⇅</span>`;
       } else {
@@ -657,9 +682,50 @@ export class AssignmentView {
       const th = document.createElement('th');
       th.className = 'col-total-score sortable';
       th.dataset.col = 'totalScore';
+      th.dataset.ck = 'totalScore';
       th.innerHTML = `Total <span class="sort-icon">⇅</span>`;
       thead.appendChild(th);
     }
+    this._renderColumnPicker();
+  }
+
+  _hideableColumns() {
+    return [
+      { key: 'role', label: 'Role' },
+      { key: 'accepted', label: 'Accepted' },
+      { key: 'clonedAt', label: 'Cloned At' },
+      { key: 'testStatus', label: 'Tests' },
+      { key: 'feedbackAt', label: 'Feedback' },
+      ...this._filePoints.map(({ file_path }) => ({ key: fileColKey(file_path), label: file_path.split('/').pop(), title: file_path })),
+      ...(this._filePoints.length > 0 ? [{ key: 'totalScore', label: 'Total' }] : []),
+    ];
+  }
+
+  _renderColumnPicker() {
+    const menu = document.getElementById('col-picker-menu');
+    if (!menu) return;
+    menu.innerHTML = this._hideableColumns().map(({ key, label, title }) =>
+      `<label class="col-picker-item"${title ? ` title="${escapeHtml(title)}"` : ''}><input type="checkbox" data-ck="${escapeHtml(key)}"${this._hiddenCols.has(key) ? '' : ' checked'}> ${escapeHtml(label)}</label>`
+    ).join('');
+    this._applyHiddenColumns();
+  }
+
+  _applyHiddenColumns() {
+    let style = document.getElementById('hidden-cols-style');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'hidden-cols-style';
+      document.head.appendChild(style);
+    }
+    style.textContent = [...this._hiddenCols]
+      .map(key => `.student-table [data-ck="${CSS.escape(key)}"] { display: none; }`)
+      .join('\n');
+    const summary = document.querySelector('#col-picker .col-picker-btn');
+    if (summary) summary.textContent = this._hiddenCols.size ? `Columns (${this._hiddenCols.size} hidden)` : 'Columns';
+  }
+
+  _saveHiddenColumns() {
+    try { localStorage.setItem(HIDDEN_COLS_KEY, JSON.stringify([...this._hiddenCols])); } catch {}
   }
 
   _refreshTableBody() {
@@ -747,17 +813,18 @@ export class AssignmentView {
         const href = r.repo && this._courseId && this._assignmentId
           ? `/student/?courseId=${encodeURIComponent(this._courseId)}&assignmentId=${encodeURIComponent(this._assignmentId)}&repo=${encodeURIComponent(r.repo)}&file=${encodeURIComponent(file_path)}`
           : null;
-        if (score == null) return `<td class="col-file-pts">${dot || '<span class="ts-none">-</span>'}</td>`;
+        const ck = escapeHtml(fileColKey(file_path));
+        if (score == null) return `<td class="col-file-pts" data-ck="${ck}">${dot || '<span class="ts-none">-</span>'}</td>`;
         const cls = score < total_points ? 'file-score-neg' : score > total_points ? 'file-score-pos' : '';
         const scoreDisplay = href ? `<a href="${escapeHtml(href)}" class="file-score-link">${score}</a>` : score;
-        return `<td class="col-file-pts${cls ? ` ${cls}` : ''}">${scoreDisplay}${dot}</td>`;
+        return `<td class="col-file-pts${cls ? ` ${cls}` : ''}" data-ck="${ck}">${scoreDisplay}${dot}</td>`;
       }).join('');
       const totalScoreCell = (() => {
         if (this._filePoints.length === 0) return '';
-        if (r.totalScore == null) return '<td class="col-total-score"><span class="ts-none">-</span></td>';
+        if (r.totalScore == null) return '<td class="col-total-score" data-ck="totalScore"><span class="ts-none">-</span></td>';
         const max = this._filePoints.reduce((sum, { total_points }) => sum + total_points, 0);
         const cls = r.totalScore < max ? 'file-score-neg' : r.totalScore > max ? 'file-score-pos' : '';
-        return `<td class="col-total-score${cls ? ` ${cls}` : ''}">${r.totalScore} / ${max}</td>`;
+        return `<td class="col-total-score${cls ? ` ${cls}` : ''}" data-ck="totalScore">${r.totalScore} / ${max}</td>`;
       })();
       const rowAttrs = r.repo
         ? `class="student-row" data-repo="${escapeHtml(r.repo)}"`
@@ -768,11 +835,11 @@ export class AssignmentView {
       return `<tr ${rowAttrs}>
         ${selectCell}
         <td class="col-github">${githubDisplay}</td>
-        <td class="col-role">${roleDisplay}</td>
-        <td class="col-accepted">${acceptedDisplay}</td>
-        <td class="col-cloned-at">${tsDisplay}</td>
-        <td class="col-tests">${testDisplay}</td>
-        <td class="col-feedback-at">${feedbackDisplay}</td>
+        <td class="col-role" data-ck="role">${roleDisplay}</td>
+        <td class="col-accepted" data-ck="accepted">${acceptedDisplay}</td>
+        <td class="col-cloned-at" data-ck="clonedAt">${tsDisplay}</td>
+        <td class="col-tests" data-ck="testStatus">${testDisplay}</td>
+        <td class="col-feedback-at" data-ck="feedbackAt">${feedbackDisplay}</td>
         ${fileScoreCells}
         ${totalScoreCell}
       </tr>`;
@@ -805,6 +872,41 @@ export class AssignmentView {
       }
     });
   }
+}
+
+function fileColKey(filePath) {
+  return `file:${filePath}`;
+}
+
+function loadHiddenColumns() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) ?? '[]');
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+// Keyed per assignment because file-score sort columns are positional (fileScore_0, ...).
+function sortStorageKey() {
+  const p = new URLSearchParams(window.location.search);
+  return `grade.assignment.sort.${p.get('courseId')}.${p.get('id')}`;
+}
+
+function loadSort() {
+  try {
+    const { col, dir } = JSON.parse(localStorage.getItem(sortStorageKey()) ?? '{}');
+    return {
+      col: typeof col === 'string' ? col : undefined,
+      dir: dir === 'asc' || dir === 'desc' ? dir : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function saveSort(col, dir) {
+  try { localStorage.setItem(sortStorageKey(), JSON.stringify({ col, dir })); } catch {}
 }
 
 function allSuites(tr) {

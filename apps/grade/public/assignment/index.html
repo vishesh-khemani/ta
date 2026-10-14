@@ -43,6 +43,14 @@
     .student-filter:focus { border-color: #1a56db; outline: 2px solid #bfdbfe; }
     .test-filter-select { padding: 6px 8px; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 5px; outline-offset: 2px; }
     .test-filter-select:focus { border-color: #1a56db; outline: 2px solid #bfdbfe; }
+    .col-picker { position: relative; margin-left: auto; }
+    .col-picker-btn { padding: 6px 10px; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: #374151; cursor: pointer; list-style: none; user-select: none; }
+    .col-picker-btn::-webkit-details-marker { display: none; }
+    .col-picker-btn::after { content: ' \25BE'; font-size: 0.75rem; }
+    .col-picker-btn:hover { background: #f3f4f6; }
+    .col-picker-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; background: #fff; border: 1px solid #d1d5db; border-radius: 5px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 6px 0; min-width: 180px; max-height: 60vh; overflow-y: auto; }
+    .col-picker-item { display: flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 0.85rem; color: #374151; cursor: pointer; white-space: nowrap; }
+    .col-picker-item:hover { background: #f3f4f6; }
     .selection-bar { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; font-size: 0.85rem; }
     .sel-count { color: #374151; font-weight: 500; min-width: 6em; }
     .sel-btn { padding: 4px 10px; font-size: 0.82rem; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; color: #374151; cursor: pointer; }
