@@ -254,7 +254,8 @@ export class AssignmentDetailView {
       ? 'All repos already up to date.'
       : `Updated ${pushed} repo(s): ${autoMerged} auto-merged${prCount > 0 ? `, ${prCount} PR(s) opened` : ''}.`;
     if (failed.length) {
-      msg += ` ${failed.length} failed.`;
+      const reasons = [...new Set(failed.map(f => f.error))];
+      msg += ` ${failed.length} failed: ${reasons.join('; ')}`;
     }
     const cls = failed.length ? 'update-stale-repos-result result-failed' : 'update-stale-repos-result';
     btn.insertAdjacentHTML('afterend', `<span class="${cls}">${escapeHtml(msg)}</span>`);

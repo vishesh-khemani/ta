@@ -11,6 +11,12 @@ export function makeGithubClient({ token }) {
     return err;
   }
 
+  // Like apiError, but appends GitHub's own error message from the response body.
+  async function responseError(res, message) {
+    const body = await res.json().catch(() => null);
+    return apiError(res.status, body?.message ? `${message}: ${body.message}` : message);
+  }
+
   async function listOrgRepos(org, { templatesOnly = false } = {}) {
     const repos = [];
     let url = `https://api.github.com/orgs/${org}/repos?per_page=100`;
@@ -128,7 +134,7 @@ export function makeGithubClient({ token }) {
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message, tree, parents }),
     });
-    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} creating commit in ${owner}/${repo}`);
+    if (!res.ok) throw await responseError(res, `GitHub API ${res.status} creating commit in ${owner}/${repo}`);
     return res.json();
   }
 
@@ -138,7 +144,7 @@ export function makeGithubClient({ token }) {
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ sha }),
     });
-    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} updating ref ${ref} in ${owner}/${repo}`);
+    if (!res.ok) throw await responseError(res, `GitHub API ${res.status} updating ref ${ref} in ${owner}/${repo}`);
     return res.json();
   }
 
@@ -185,7 +191,7 @@ export function makeGithubClient({ token }) {
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ content, encoding }),
     });
-    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} creating blob in ${owner}/${repo}`);
+    if (!res.ok) throw await responseError(res, `GitHub API ${res.status} creating blob in ${owner}/${repo}`);
     return res.json();
   }
 
@@ -195,7 +201,7 @@ export function makeGithubClient({ token }) {
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ tree }),
     });
-    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} creating tree in ${owner}/${repo}`);
+    if (!res.ok) throw await responseError(res, `GitHub API ${res.status} creating tree in ${owner}/${repo}`);
     return res.json();
   }
 
@@ -206,7 +212,7 @@ export function makeGithubClient({ token }) {
       body: JSON.stringify({ base, head, commit_message: commitMessage }),
     });
     if (res.status === 204) return { status: 204 };
-    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} merging ${head} into ${base} in ${owner}/${repo}`);
+    if (!res.ok) throw await responseError(res, `GitHub API ${res.status} merging ${head} into ${base} in ${owner}/${repo}`);
     return res.json();
   }
 
