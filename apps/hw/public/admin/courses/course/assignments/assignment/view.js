@@ -307,7 +307,9 @@ export class AssignmentDetailView {
         latestCommit = info.latest_commit_at
           ? escapeHtml(formatDate(info.latest_commit_at))
           : '<span class="none">-</span>';
-        if (info.questions_stale === true) {
+        if (info.questions_modified === true) {
+          questionsStale = '<span class="stale-modified" title="Student committed to the questions branch; template updates will skip this repo">Student commits</span>';
+        } else if (info.questions_stale === true) {
           questionsStale = '<span class="stale-yes">Stale</span>';
         } else if (info.questions_stale === false) {
           questionsStale = '<span class="stale-no">Up to date</span>';

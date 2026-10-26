@@ -1675,6 +1675,98 @@ test('courseHandler updateStaleRepos: invalidates repoInfoCache after update', a
   assert.equal(postGet().body.cached, undefined);
 });
 
+test('courseHandler getAssignmentRepoInfo: questions_modified is true when questions head is a student commit', async () => {
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? UPDATE_STALE_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? UPDATE_STALE_COURSE : null,
+    getAssignmentPeople: () => UPDATE_STALE_PEOPLE,
+    githubClient: makeRepoInfoGithubClient({
+      getRef: async (owner, repo, ref) => ({ object: { sha: ref === 'heads/questions' ? 'student-sha' : 'tmpl-sha' } }),
+      getCommit: async (owner, repo, sha) => sha === 'student-sha'
+        ? { tree: { sha: 'student-tree' }, parents: [{ sha: 'init-sha' }], message: 'Update Q1.java' }
+        : { tree: { sha: 'tmpl-tree' }, parents: [] },
+      listCommits: async () => [],
+    }),
+  });
+  const { res, get } = makeRes();
+  await handler.getAssignmentRepoInfo()(makeReq({ url: '/api/assignments/5/repo-info' }), res);
+  assert.equal(get().body.repoInfo[0].questions_modified, true);
+});
+
+test('courseHandler getAssignmentRepoInfo: questions_modified is false when questions head is a template update commit', async () => {
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? UPDATE_STALE_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? UPDATE_STALE_COURSE : null,
+    getAssignmentPeople: () => UPDATE_STALE_PEOPLE,
+    githubClient: makeRepoInfoGithubClient({
+      getRef: async (owner, repo, ref) => ({ object: { sha: ref === 'heads/questions' ? 'q-sha' : 'tmpl-sha' } }),
+      getCommit: async (owner, repo, sha) => sha === 'q-sha'
+        ? { tree: { sha: 'old-tree' }, parents: [{ sha: 'init-sha' }], message: 'Push template update' }
+        : { tree: { sha: 'tmpl-tree' }, parents: [] },
+      listCommits: async () => [],
+    }),
+  });
+  const { res, get } = makeRes();
+  await handler.getAssignmentRepoInfo()(makeReq({ url: '/api/assignments/5/repo-info' }), res);
+  assert.equal(get().body.repoInfo[0].questions_modified, false);
+  assert.equal(get().body.repoInfo[0].questions_stale, true);
+});
+
+test('courseHandler updateStaleRepos: skips repos whose questions branch has student commits', async () => {
+  let pushed = false;
+  const client = makeRepoInfoGithubClient({
+    getRef: async (owner, repo, ref) => ({ object: { sha: ref === 'heads/questions' ? 'student-sha' : 'tmpl-sha' } }),
+    getCommit: async (owner, repo, sha) => sha === 'student-sha'
+      ? { tree: { sha: 'student-tree' }, parents: [{ sha: 'init-sha' }], message: 'Update Q1.java' }
+      : { tree: { sha: 'tmpl-tree' }, parents: [] },
+    listCommits: async () => [],
+    updateRef: async () => { pushed = true; },
+  });
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? UPDATE_STALE_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? UPDATE_STALE_COURSE : null,
+    getAssignmentPeople: () => UPDATE_STALE_PEOPLE,
+    githubClient: client,
+  });
+  await seedRepoInfoCache(handler);
+  const { res, get } = makeRes();
+  await handler.updateStaleRepos()(makeReq({ method: 'POST', url: '/api/assignments/5/update-stale-repos' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.pushed, 0);
+  assert.equal(pushed, false);
+});
+
+test('courseHandler updateStaleRepos: refuses to overwrite a student commit made after repo info was cached', async () => {
+  const repoInfoClient = makeRepoInfoGithubClient({
+    getRef: async (owner, repo, ref) => ({ object: { sha: ref === 'heads/questions' ? 'stale-sha' : 'tmpl-sha' } }),
+    getCommit: async (owner, repo, sha) => ({ tree: { sha: sha === 'stale-sha' ? 'stale-tree' : 'tmpl-tree' } }),
+    listCommits: async () => [],
+  });
+  let refUpdated = false;
+  const updateClient = makeUpdateStaleReposGithubClient({
+    getRef: async (owner, repo, ref) => ({ object: { sha: ref === 'heads/questions' ? 'student-sha' : 'tmpl-sha' } }),
+    getCommit: async (owner, repo, sha) => sha === 'student-sha'
+      ? { tree: { sha: 'student-tree' }, parents: [{ sha: 'stale-sha' }], message: 'Update Q1.java' }
+      : { tree: { sha: 'tmpl-tree' }, parents: [] },
+    updateRef: async () => { refUpdated = true; },
+  });
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? UPDATE_STALE_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? UPDATE_STALE_COURSE : null,
+    getAssignmentPeople: () => UPDATE_STALE_PEOPLE,
+    githubClient: repoInfoClient,
+  });
+  await seedRepoInfoCache(handler);
+  handler._githubClient = updateClient;
+
+  const { res, get } = makeRes();
+  await handler.updateStaleRepos()(makeReq({ method: 'POST', url: '/api/assignments/5/update-stale-repos' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(refUpdated, false);
+  assert.equal(get().body.failed.length, 1);
+  assert.match(get().body.failed[0].error, /non-template commits/);
+});
+
 // lockAssignment
 
 const LOCK_ASSIGNMENT = { id: 5, course_id: 1, template_repo: 'hw1', repo_prefix: 'hw1', status: 'PUBLISHED', created_at: '2026-06-07 12:00:00' };

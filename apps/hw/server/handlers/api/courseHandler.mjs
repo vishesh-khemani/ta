@@ -8,6 +8,15 @@ function parseCollaborators(value) {
 // Roster roles (case-insensitive) that may grade a course in the grade app.
 const GRADER_ROLES = new Set(['ta', 'teacher']);
 
+const TEMPLATE_UPDATE_MESSAGE = 'Push template update';
+
+// The questions branch should only ever hold the template's initial commit and
+// our own template-update commits. Anything else (e.g. a student committing to
+// questions instead of main) must not be overwritten by a template push.
+function isTemplateOwnedCommit(commit) {
+  return !commit.parents?.length || commit.message === TEMPLATE_UPDATE_MESSAGE;
+}
+
 const ALLOWED_TRANSITIONS = {
   UNPUBLISHED: new Set(['PUBLISHED']),
   PUBLISHED: new Set(['UNPUBLISHED', 'LOCKED']),
@@ -374,12 +383,15 @@ export class CourseHandler {
         : null;
 
       let questionsStale = null;
-      if (questionsRefResult.status === 'fulfilled' && templateHeadTreeSha) {
+      let questionsModified = null;
+      if (questionsRefResult.status === 'fulfilled') {
         try {
           const questionsCommit = await this._githubClient.getCommit(owner, repo, questionsRefResult.value.object.sha);
-          questionsStale = questionsCommit.tree.sha !== templateHeadTreeSha;
+          questionsModified = !isTemplateOwnedCommit(questionsCommit);
+          if (templateHeadTreeSha) questionsStale = questionsCommit.tree.sha !== templateHeadTreeSha;
         } catch {
           questionsStale = null;
+          questionsModified = null;
         }
       }
 
@@ -393,6 +405,7 @@ export class CourseHandler {
         commit_count: commitCount,
         latest_commit_at: latestCommitAt,
         questions_stale: questionsStale,
+        questions_modified: questionsModified,
         ...(errors.length ? { errors } : {}),
       };
     }));
@@ -433,7 +446,7 @@ export class CourseHandler {
       return res.end(JSON.stringify({ error: 'Repo info not loaded; refresh first.' }));
     }
 
-    const staleGithubUsers = new Set(cached.data.filter(r => r.questions_stale === true).map(r => r.github_user));
+    const staleGithubUsers = new Set(cached.data.filter(r => r.questions_stale === true && r.questions_modified !== true).map(r => r.github_user));
     const people = this._getAssignmentPeople(id);
     const students = people.filter(p => p.repo_url && p.github_user && staleGithubUsers.has(p.github_user));
 
@@ -463,6 +476,11 @@ export class CourseHandler {
 
       const qRef = await this._githubClient.getRef(owner, repo, 'heads/questions');
       const qRefSha = qRef.object.sha;
+      // Re-check right before pushing: the cached repo info may predate a student commit.
+      const qCommit = await this._githubClient.getCommit(owner, repo, qRefSha);
+      if (!isTemplateOwnedCommit(qCommit)) {
+        throw new Error('questions branch has non-template commits; not overwriting');
+      }
 
       const blobEntries = await Promise.all(
         templateBlobs.map(async ({ path, mode, content, encoding }) => {
@@ -472,7 +490,7 @@ export class CourseHandler {
       );
       const newTree = await this._githubClient.createTree(owner, repo, { tree: blobEntries });
       const newCommit = await this._githubClient.createCommit(owner, repo, {
-        message: 'Push template update',
+        message: TEMPLATE_UPDATE_MESSAGE,
         tree: newTree.sha,
         parents: [qRefSha],
       });
