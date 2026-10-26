@@ -142,12 +142,13 @@ export class AssignmentView {
               <th class="sortable" data-col="role" data-ck="role">Role <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="accepted" data-ck="accepted">Accepted <span class="sort-icon">⇅</span></th>
               <th class="sortable sort-active" data-col="clonedAt" data-ck="clonedAt">Cloned At <span class="sort-icon">↓</span></th>
+              <th class="sortable" data-col="lastCommitAt" data-ck="lastCommitAt">Last Commit <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="testStatus" data-ck="testStatus">Tests <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="feedbackAt" data-ck="feedbackAt"><a class="comments-link file-col-link" href="#">Feedback</a> <span class="sort-icon">⇅</span></th>
             </tr>
           </thead>
           <tbody id="student-tbody">
-            <tr><td colspan="7" class="table-empty">Loading...</td></tr>
+            <tr><td colspan="8" class="table-empty">Loading...</td></tr>
           </tbody>
         </table>
         </div>
@@ -314,6 +315,7 @@ export class AssignmentView {
 
   renderStudentTable(people, repos, testResults = [], filePoints = [], scores = [], { courseId, assignmentId } = {}, feedbackPushes = [], commentCounts = [], reusedComments = []) {
     const cloneMap = new Map(repos.map(r => [r.repo, r.cloned_at]));
+    const lastCommitMap = new Map(repos.map(r => [r.repo, r.last_commit_at ?? null]));
     const testMap = new Map(testResults.map(r => [r.repo, r]));
     const feedbackMap = new Map(feedbackPushes.map(p => [p.repo, p]));
     this._filePoints = filePoints;
@@ -362,6 +364,7 @@ export class AssignmentView {
         role: formatRole(p.role ?? null),
         accepted: p.accepted ?? false,
         clonedAt: repo ? (cloneMap.get(repo) ?? null) : null,
+        lastCommitAt: repo ? (lastCommitMap.get(repo) ?? null) : null,
         testResult: repo ? (testMap.get(repo) ?? null) : null,
         testStatus: testStatusKey(repo ? (testMap.get(repo) ?? null) : null),
         feedbackAt: repo ? (feedbackMap.get(repo)?.pushed_at ?? null) : null,
@@ -401,7 +404,7 @@ export class AssignmentView {
       if (!r.repo) return r;
       const cr = cloneByRepo.get(r.repo);
       if (!cr) return r;
-      return { ...r, clonedAt: cr.cloned_at ?? r.clonedAt };
+      return { ...r, clonedAt: cr.cloned_at ?? r.clonedAt, lastCommitAt: cr.last_commit_at ?? r.lastCommitAt };
     });
     // Add repos from results not in the people list
     const existingRepos = new Set(this._rows.map(r => r.repo).filter(Boolean));
@@ -413,6 +416,7 @@ export class AssignmentView {
           github_user: this._stripPrefix(r.repo),
           accepted: false,
           clonedAt: r.cloned_at ?? null,
+          lastCommitAt: r.last_commit_at ?? null,
         });
       }
     }
@@ -778,6 +782,7 @@ export class AssignmentView {
       { key: 'role', label: 'Role' },
       { key: 'accepted', label: 'Accepted' },
       { key: 'clonedAt', label: 'Cloned At' },
+      { key: 'lastCommitAt', label: 'Last Commit' },
       { key: 'testStatus', label: 'Tests' },
       { key: 'feedbackAt', label: 'Feedback' },
       ...this._filePoints.map(({ file_path }) => ({ key: fileColKey(file_path), label: file_path.split('/').pop(), title: file_path })),
@@ -866,7 +871,7 @@ export class AssignmentView {
     });
     this._displayedRows = filtered;
 
-    const totalCols = 7 + this._filePoints.length + (this._filePoints.length > 0 ? 1 : 0);
+    const totalCols = 8 + this._filePoints.length + (this._filePoints.length > 0 ? 1 : 0);
     if (filtered.length === 0) {
       const msg = this._rows.length === 0 ? 'No students found.' : 'No matching students.';
       tbody.innerHTML = `<tr><td colspan="${totalCols}" class="table-empty">${msg}</td></tr>`;
@@ -882,6 +887,7 @@ export class AssignmentView {
         ? '<span class="accepted-check">✓</span>'
         : '<span class="ts-none">-</span>';
       const tsDisplay = r.clonedAt ? formatTimestamp(r.clonedAt) : '<span class="ts-none">-</span>';
+      const lastCommitDisplay = r.lastCommitAt ? formatTimestamp(r.lastCommitAt) : '<span class="ts-none">-</span>';
       const testDisplay = formatTestResult(r.testResult);
       const feedbackDisplay = (() => {
         if (r.feedbackUnposted) {
@@ -922,6 +928,7 @@ export class AssignmentView {
         <td class="col-role" data-ck="role">${roleDisplay}</td>
         <td class="col-accepted" data-ck="accepted">${acceptedDisplay}</td>
         <td class="col-cloned-at" data-ck="clonedAt">${tsDisplay}</td>
+        <td class="col-cloned-at" data-ck="lastCommitAt">${lastCommitDisplay}</td>
         <td class="col-tests" data-ck="testStatus">${testDisplay}</td>
         <td class="col-feedback-at" data-ck="feedbackAt">${feedbackDisplay}</td>
         ${fileScoreCells}

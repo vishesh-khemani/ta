@@ -85,7 +85,8 @@ export class CloneHandler {
           const result = await this._cloneInto(github_org, repo.name, join(destBase, repo.name), force);
           if (result.status === 'cloned') this._store.recordCloned(courseId, assignmentId, [repo.name]);
           const record = this._store.listCloned(courseId, assignmentId).find(r => r.repo === repo.name);
-          const withTs = { ...result, cloned_at: record?.cloned_at ?? null };
+          const last_commit_at = result.status === 'error' ? null : await this._lastCommitAt(join(destBase, repo.name));
+          const withTs = { ...result, cloned_at: record?.cloned_at ?? null, last_commit_at };
           results.push(withTs);
           stream.send({ type: 'result', result: withTs });
         }
@@ -98,7 +99,7 @@ export class CloneHandler {
   }
 
   count() {
-    return (req, res) => {
+    return async (req, res) => {
       const pathname = new URL(req.url, 'http://localhost').pathname;
       const [, courseId, assignmentId] = pathname.match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/clone$/);
       const destBase = join(this._reposDir, courseId, assignmentId);
@@ -112,6 +113,7 @@ export class CloneHandler {
         const onDiskOnly = [...repoNames].filter(n => !stored.some(r => r.repo === n));
         for (const repo of onDiskOnly) repos.push({ repo, cloned_at: null });
         repos.sort((a, b) => a.repo < b.repo ? -1 : a.repo > b.repo ? 1 : 0);
+        await Promise.all(repos.map(async r => { r.last_commit_at = await this._lastCommitAt(join(destBase, r.repo)); }));
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ count: repos.length, repos }));
       } catch (err) {
@@ -137,6 +139,17 @@ export class CloneHandler {
       return { repo, status: 'cloned' };
     } catch (err) {
       return { repo, status: 'error', message: err.message.replaceAll(this._githubToken, '***') };
+    }
+  }
+
+  // ISO timestamp (UTC) of the newest commit in a cloned repo, or null if unavailable.
+  async _lastCommitAt(dir) {
+    try {
+      const { stdout } = await execFileAsync('git', ['-C', dir, 'log', '-1', '--format=%ct']);
+      const secs = Number(stdout.trim());
+      return secs ? new Date(secs * 1000).toISOString() : null;
+    } catch {
+      return null;
     }
   }
 
