@@ -77,3 +77,13 @@ test('editor keeps edited code when the language changes', async ({ page, contex
   await page.locator('#language-select').selectOption('cpp');
   expect(await editorValue(page)).toContain('System.out.println(1);');
 });
+
+test('editor auto-closes and highlights matching brackets', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  await page.locator('#language-select').selectOption('python');
+  await page.locator('.CodeMirror').click();
+  await page.keyboard.type('print(');
+  expect(await editorValue(page)).toBe('print()');
+  await expect(page.locator('.CodeMirror-matchingbracket')).toHaveCount(2);
+});
