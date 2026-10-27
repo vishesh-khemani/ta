@@ -19,6 +19,12 @@ test('finish trims and concatenates stdout+stderr on success', () => {
   assert.equal(exitCode, 0);
 });
 
+test('finish keeps stdout and stderr apart, trimming trailing whitespace', () => {
+  const { stdout, stderr } = finish(null, '  hello\n', 'oops\n');
+  assert.equal(stdout, '  hello');
+  assert.equal(stderr, 'oops');
+});
+
 test('finish reports "(no output)" when both streams are empty', () => {
   const { output } = finish(null, '', '');
   assert.equal(output, '(no output)');

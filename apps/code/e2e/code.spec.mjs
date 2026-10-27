@@ -140,6 +140,95 @@ test('files are written next to the program so it can open them', async ({ page,
   await expect(page.locator('#output-text')).toHaveText('ava 4', { timeout: 15_000 });
 });
 
+// --- inputs section ---
+
+test('inputs section collapses and stays collapsed after reload', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python');
+  await expect(page.locator('#user-badge')).toHaveText('test-student');
+  await expect(page.locator('#stdin-input')).toBeVisible();
+  await page.click('#inputs-section > summary');
+  await expect(page.locator('#inputs-section')).not.toHaveAttribute('open');
+  await expect(page.locator('#stdin-input')).toBeHidden();
+  // The toggle event that saves the state fires after the click; wait for it before reloading.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('runner.inputsOpen'))).toBe('false');
+  await page.reload();
+  await expect(page.locator('#stdin-input')).toBeHidden();
+  await page.click('#inputs-section > summary');
+  await expect(page.locator('#stdin-input')).toBeVisible();
+});
+
+test('collapsed inputs are still sent with the run', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('print(input())'));
+  await page.locator('#stdin-input').fill('hi');
+  await page.click('#inputs-section > summary');
+  await page.click('#run-btn');
+  await expect(page.locator('#output-text')).toHaveText('hi', { timeout: 15_000 });
+});
+
+test('inputs section is hidden for languages without program input', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=mips');
+  await expect(page.locator('#inputs-section')).toBeHidden();
+});
+
+// --- working directory files ---
+
+test('a file the program writes can be viewed by name after the run', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('open("results.txt", "w").write("ava 4\\n")'));
+  await page.click('#run-btn');
+  await expect(page.locator('.workdir-chip')).toHaveText(['results.txt'], { timeout: 15_000 });
+  await expect(page.locator('#view-file-text')).toBeHidden();
+  await page.locator('#view-file-input').fill('results.txt');
+  await expect(page.locator('#view-file-text')).toHaveText('ava 4');
+});
+
+test('clicking a listed file shows it, and a typed name survives a rerun', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('open("a.txt", "w").write("one")'));
+  await page.click('#run-btn');
+  await page.locator('.workdir-chip', { hasText: 'a.txt' }).click({ timeout: 15_000 });
+  await expect(page.locator('#view-file-input')).toHaveValue('a.txt');
+  await expect(page.locator('#view-file-text')).toHaveText('one');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('open("a.txt", "w").write("two")'));
+  await page.click('#run-btn');
+  await expect(page.locator('#view-file-text')).toHaveText('two', { timeout: 15_000 });
+});
+
+test('naming a file that does not exist says so', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('print(1)'));
+  await page.click('#run-btn');
+  await expect(page.locator('#workdir-files-hint')).toHaveText(/No text files/, { timeout: 15_000 });
+  await page.locator('#view-file-input').fill('nope.txt');
+  await expect(page.locator('#view-file-text')).toHaveText(/No file named nope\.txt/);
+});
+
+// --- output streams ---
+
+test('stdout and stderr are shown in separate panes', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('import sys\nprint("out")\nprint("err", file=sys.stderr)'));
+  await page.click('#run-btn');
+  await expect(page.locator('#output-text')).toHaveText('out', { timeout: 15_000 });
+  await expect(page.locator('#stderr-text')).toHaveText('err');
+  await expect(page.locator('#stdout-label')).toHaveText('stdout');
+});
+
+test('Java labels the streams System.out and System.err', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=java');
+  await expect(page.locator('#stdout-label')).toHaveText('System.out');
+  await expect(page.locator('#stderr-label')).toHaveText('System.err');
+});
+
 test('removing a file entry drops it from the run', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/');

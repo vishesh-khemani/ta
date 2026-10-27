@@ -6,7 +6,7 @@
   <title>Code Runner</title>
   <link rel="stylesheet" href="/common.css">
   <link rel="stylesheet" href="/codeEditor.css">
-  <link rel="stylesheet" href="./style.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=8">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.css">
 </head>
@@ -35,6 +35,9 @@
       <textarea id="code-input" rows="16" spellcheck="false"></textarea>
     </div>
 
+    <details id="inputs-section" class="inputs-section" open>
+      <summary>Inputs</summary>
+
     <div id="args-field" class="field">
       <label for="args-input">Command-line args</label>
       <input id="args-input" type="text" placeholder="e.g. foo bar 42" spellcheck="false">
@@ -52,6 +55,7 @@
       </div>
       <div id="file-list" class="file-list"></div>
     </div>
+    </details>
 
     <div class="form-actions">
       <button id="run-btn" type="button" class="btn-primary">Run</button>
@@ -63,8 +67,24 @@
         <span class="output-label">Output</span>
         <span id="exit-badge" class="exit-badge"></span>
       </div>
-      <pre id="output-text" class="output-text"></pre>
-      <div id="stdin-used-block" class="stdin-used-block hidden">
+      <div class="output-block">
+        <span id="stdout-label" class="output-label">System.out</span>
+        <pre id="output-text" class="output-text"></pre>
+      </div>
+      <div class="output-block">
+        <span id="stderr-label" class="output-label">System.err</span>
+        <pre id="stderr-text" class="output-text stderr-text"></pre>
+      </div>
+      <div class="output-block workdir-block">
+        <div class="workdir-header">
+          <label for="view-file-input" class="output-label">File</label>
+          <input id="view-file-input" type="text" list="workdir-files" placeholder="Name of a file in the working directory, e.g. results.txt" spellcheck="false" autocomplete="off">
+        </div>
+        <datalist id="workdir-files"></datalist>
+        <div id="workdir-files-hint" class="workdir-hint"></div>
+        <pre id="view-file-text" class="output-text hidden"></pre>
+      </div>
+      <div id="stdin-used-block" class="output-block stdin-used-block hidden">
         <span class="output-label">Stdin used</span>
         <pre id="stdin-used-text" class="output-text"></pre>
       </div>
@@ -87,6 +107,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
-  <script type="module" src="./controller.js?v=7"></script>
+  <script type="module" src="./controller.js?v=10"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rm, readdir, readFile } from 'node:fs/promises';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -200,10 +200,39 @@ export const RUNNERS = {
   }),
 };
 
+const MAX_WORKDIR_FILES = 20;
+const MAX_WORKDIR_FILE_BYTES = 64 * 1024;
+
+// Errors raised before the program runs are reported on stderr.
+function failure(message) {
+  return { output: message, stdout: '', stderr: message, exitCode: 1, files: [] };
+}
+
+// Text files left in the working directory after the run, so the runner page can
+// show what the program wrote. Skips the source file, dotfiles, subdirectories and
+// binaries (compiled classes, executables); large files are cut off.
+export async function collectWorkdirFiles(tmpDir, sourceName) {
+  const entries = await readdir(tmpDir, { withFileTypes: true });
+  const names = entries
+    .filter(e => e.isFile() && e.name !== sourceName && !e.name.startsWith('.'))
+    .map(e => e.name)
+    .sort()
+    .slice(0, MAX_WORKDIR_FILES);
+  const files = [];
+  for (const name of names) {
+    const buf = await readFile(join(tmpDir, name));
+    if (buf.includes(0)) continue;
+    const truncated = buf.length > MAX_WORKDIR_FILE_BYTES;
+    files.push({ name, content: buf.subarray(0, MAX_WORKDIR_FILE_BYTES).toString('utf8'), truncated });
+  }
+  return files;
+}
+
 // `files` ([{ name, content }], names already validated by the handler) are
-// written next to the source file, so the program can open them by name.
+// written next to the source file, so the program can open them by name. The
+// result's `files` holds the working directory's text files after the run.
 export async function run(language, code, args = [], stdin = '', files = []) {
-  if (!(language in RUNNERS)) return { output: `Unsupported language: ${language}`, exitCode: 1 };
+  if (!(language in RUNNERS)) return failure(`Unsupported language: ${language}`);
   const tag = `runner_${Date.now()}_${randomBytes(4).toString('hex')}`;
   const tmpDir = join(tmpdir(), tag);
   const cleanup = () => rm(tmpDir, { recursive: true, force: true }).catch(() => {});
@@ -211,12 +240,13 @@ export async function run(language, code, args = [], stdin = '', files = []) {
     await mkdir(tmpDir);
     const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir, args);
     const clash = files.find(f => f.name === basename(file));
-    if (clash) return { output: `File name ${clash.name} is reserved for the program's source`, exitCode: 1 };
+    if (clash) return failure(`File name ${clash.name} is reserved for the program's source`);
     for (const f of files) await writeFile(join(tmpDir, f.name), f.content, 'utf8');
     await writeFile(file, content, 'utf8');
-    return await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin);
+    const result = await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin);
+    return { ...result, files: await collectWorkdirFiles(tmpDir, basename(file)) };
   } catch (err) {
-    return { output: err.message ?? 'Internal error', exitCode: 1 };
+    return failure(err.message ?? 'Internal error');
   } finally {
     cleanup();
   }

@@ -61,10 +61,12 @@ export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFla
   });
 }
 
+// `output` is both streams combined; `stdout`/`stderr` keep them apart for
+// callers that show them separately.
 export function finish(err, stdout, stderr) {
   const output = ((stdout || '') + (stderr || '')).trim() || '(no output)';
   const exitCode = err ? (err.killed ? 124 : (err.code || 1)) : 0;
-  return { output, exitCode };
+  return { output, stdout: (stdout || '').trimEnd(), stderr: (stderr || '').trimEnd(), exitCode };
 }
 
 // For `sh -c '<script> "$@"'` invocations, args must ride in as execFile array

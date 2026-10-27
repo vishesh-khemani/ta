@@ -69,6 +69,27 @@ body {
   justify-content: space-between;
 }
 
+.inputs-section {
+  margin-bottom: 20px;
+}
+
+.inputs-section > summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 12px;
+  user-select: none;
+}
+
+.inputs-section:not([open]) > summary {
+  margin-bottom: 0;
+}
+
+.inputs-section > .field:last-child {
+  margin-bottom: 0;
+}
+
 label {
   font-size: 0.875rem;
   font-weight: 500;
@@ -245,16 +266,75 @@ input[type="text"]:focus {
   border-bottom-right-radius: var(--radius);
 }
 
-.stdin-used-block {
+.output-block + .output-block {
   border-top: 1px solid var(--border);
 }
 
-.stdin-used-block .output-label {
+.output-block .output-label {
   display: block;
-  padding: 8px 12px 0;
+  padding: 8px 12px;
+}
+
+/* Only the last visible block keeps the panel's rounded bottom corners. */
+.output-block:has(~ .output-block:not(.hidden)) .output-text {
+  border-radius: 0;
+}
+
+.stderr-text {
+  color: #fca5a5;
+  min-height: 40px;
 }
 
 .stdin-used-block .output-text {
+  min-height: 0;
+  color: #a8a8a8;
+}
+
+.workdir-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.workdir-header .output-label {
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.workdir-header input {
+  flex: 1;
+  min-width: 0;
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.875rem;
+}
+
+.workdir-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.workdir-chip {
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.workdir-chip:hover {
+  border-color: var(--muted);
+}
+
+.workdir-missing {
   min-height: 0;
   color: #a8a8a8;
 }

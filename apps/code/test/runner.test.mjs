@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RUNNERS, run } from '../server/runner.mjs';
+import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { RUNNERS, run, collectWorkdirFiles } from '../server/runner.mjs';
 
 test('mips runner writes an .asm file', () => {
   const { file } = RUNNERS.mips('addi $t0, $zero, 1', '/tmp/some-dir');
@@ -106,4 +109,33 @@ test('run rejects a file named like the program source', async () => {
   const result = await run('python', 'print(1)', [], '', [{ name: 'code.py', content: '' }]);
   assert.equal(result.exitCode, 1);
   assert.match(result.output, /code\.py is reserved/);
+  assert.match(result.stderr, /code\.py is reserved/);
+  assert.equal(result.stdout, '');
+});
+
+test('collectWorkdirFiles returns text files, skipping the source, dotfiles, dirs and binaries', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'workdir-test-'));
+  try {
+    await writeFile(join(dir, 'Main.java'), 'class Main {}');
+    await writeFile(join(dir, 'out.txt'), 'hello\n');
+    await writeFile(join(dir, '.hidden'), 'x');
+    await writeFile(join(dir, 'Main.class'), Buffer.from([0xca, 0xfe, 0x00, 0x01]));
+    await mkdir(join(dir, '__pycache__'));
+    const files = await collectWorkdirFiles(dir, 'Main.java');
+    assert.deepEqual(files, [{ name: 'out.txt', content: 'hello\n', truncated: false }]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('collectWorkdirFiles cuts off large files and marks them truncated', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'workdir-test-'));
+  try {
+    await writeFile(join(dir, 'big.txt'), 'a'.repeat(70 * 1024));
+    const [file] = await collectWorkdirFiles(dir, 'code.py');
+    assert.equal(file.truncated, true);
+    assert.equal(file.content.length, 64 * 1024);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

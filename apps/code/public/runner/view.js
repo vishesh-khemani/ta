@@ -1,10 +1,19 @@
 import { CodeEditor } from '/codeEditor.js';
 
+const INPUTS_OPEN_KEY = 'runner.inputsOpen';
+
 const NO_INPUT_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript']);
+
+// Java programs see the streams as System.out/System.err; others get the generic names.
+const STREAM_LABELS = {
+  java:    { stdout: 'System.out', stderr: 'System.err' },
+  default: { stdout: 'stdout',     stderr: 'stderr' },
+};
 
 export class RunnerView {
   constructor() {
     this._languageSelect = document.getElementById('language-select');
+    this._inputsSection  = document.getElementById('inputs-section');
     this._argsField      = document.getElementById('args-field');
     this._argsInput      = document.getElementById('args-input');
     this._stdinField     = document.getElementById('stdin-field');
@@ -15,6 +24,14 @@ export class RunnerView {
     this._outputPanel    = document.getElementById('output-panel');
     this._exitBadge      = document.getElementById('exit-badge');
     this._outputText     = document.getElementById('output-text');
+    this._stderrText     = document.getElementById('stderr-text');
+    this._stdoutLabel    = document.getElementById('stdout-label');
+    this._stderrLabel    = document.getElementById('stderr-label');
+    this._viewFileInput  = document.getElementById('view-file-input');
+    this._viewFileText   = document.getElementById('view-file-text');
+    this._workdirList    = document.getElementById('workdir-files');
+    this._workdirHint    = document.getElementById('workdir-files-hint');
+    this._workdirFiles   = [];
     this._stdinUsedBlock = document.getElementById('stdin-used-block');
     this._stdinUsedText  = document.getElementById('stdin-used-text');
     this._userInfo       = document.getElementById('user-info');
@@ -31,6 +48,18 @@ export class RunnerView {
 
     this._languageSelect.addEventListener('change', () => this._updateMode());
     document.getElementById('add-file-btn').addEventListener('click', () => this._addFile());
+    this._initInputsToggle();
+    this._viewFileInput.addEventListener('input', () => this._showWorkdirFile());
+  }
+
+  // Remembers whether the viewer collapsed the inputs section; storage may be unavailable.
+  _initInputsToggle() {
+    try {
+      if (localStorage.getItem(INPUTS_OPEN_KEY) === 'false') this._inputsSection.open = false;
+    } catch {}
+    this._inputsSection.addEventListener('toggle', () => {
+      try { localStorage.setItem(INPUTS_OPEN_KEY, String(this._inputsSection.open)); } catch {}
+    });
   }
 
   _updateMode() {
@@ -40,6 +69,10 @@ export class RunnerView {
     this._argsField.classList.toggle('hidden', hideInputs);
     this._stdinField.classList.toggle('hidden', hideInputs);
     this._filesField.classList.toggle('hidden', hideInputs);
+    this._inputsSection.classList.toggle('hidden', hideInputs);
+    const labels = STREAM_LABELS[lang] ?? STREAM_LABELS.default;
+    this._stdoutLabel.textContent = labels.stdout;
+    this._stderrLabel.textContent = labels.stderr;
   }
 
   // One editable file (name + contents) written into the program's working directory.
@@ -117,21 +150,69 @@ export class RunnerView {
     this._runBtn.textContent = loading ? 'Running…' : 'Run';
   }
 
-  showOutput(output, exitCode, stdinUsed = '') {
+  showOutput(stdout, stderr, exitCode, stdinUsed = '', files = []) {
     this._outputPanel.classList.remove('hidden');
-    this._outputText.textContent = output;
+    this._outputText.textContent = stdout;
+    this._stderrText.textContent = stderr;
     const success = exitCode === 0;
     this._exitBadge.textContent = `Exit ${exitCode}`;
     this._exitBadge.className = 'exit-badge ' + (success ? 'exit-success' : 'exit-failure');
     this._showStdinUsed(stdinUsed);
+    this._setWorkdirFiles(files);
   }
 
   showError(message, stdinUsed = '') {
     this._outputPanel.classList.remove('hidden');
-    this._outputText.textContent = message;
+    this._outputText.textContent = '';
+    this._stderrText.textContent = message;
     this._exitBadge.textContent = 'Error';
     this._exitBadge.className = 'exit-badge exit-failure';
     this._showStdinUsed(stdinUsed);
+    this._setWorkdirFiles([]);
+  }
+
+  // Files ([{ name, content, truncated }]) in the program's working directory after the run.
+  // The typed file name is kept across runs, so rerunning refreshes the same file.
+  _setWorkdirFiles(files) {
+    this._workdirFiles = files;
+    this._workdirList.replaceChildren(...files.map(f => {
+      const opt = document.createElement('option');
+      opt.value = f.name;
+      return opt;
+    }));
+    this._workdirHint.replaceChildren();
+    if (!files.length) {
+      this._workdirHint.textContent = 'No text files in the working directory after the run.';
+    } else {
+      this._workdirHint.append('After the run: ');
+      for (const f of files) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'workdir-chip';
+        btn.textContent = f.name;
+        btn.addEventListener('click', () => {
+          this._viewFileInput.value = f.name;
+          this._showWorkdirFile();
+        });
+        this._workdirHint.append(btn);
+      }
+    }
+    this._showWorkdirFile();
+  }
+
+  _showWorkdirFile() {
+    const name = this._viewFileInput.value.trim();
+    this._viewFileText.classList.toggle('hidden', !name);
+    if (!name) return;
+    const file = this._workdirFiles.find(f => f.name === name);
+    this._viewFileText.classList.toggle('workdir-missing', !file);
+    if (!file) {
+      this._viewFileText.textContent = `No file named ${name} in the working directory after the run.`;
+    } else {
+      this._viewFileText.textContent = file.truncated
+        ? `${file.content}\n… (only the first 64 KB is shown)`
+        : file.content;
+    }
   }
 
   _showStdinUsed(stdinUsed) {
