@@ -52,10 +52,11 @@ export class RunnerView {
     this._viewFileInput.addEventListener('input', () => this._showWorkdirFile());
   }
 
-  // Remembers whether the viewer collapsed the inputs section; storage may be unavailable.
+  // The inputs section starts collapsed; remembers whether the viewer opened it.
+  // Storage may be unavailable.
   _initInputsToggle() {
     try {
-      if (localStorage.getItem(INPUTS_OPEN_KEY) === 'false') this._inputsSection.open = false;
+      if (localStorage.getItem(INPUTS_OPEN_KEY) === 'true') this._inputsSection.open = true;
     } catch {}
     this._inputsSection.addEventListener('toggle', () => {
       try { localStorage.setItem(INPUTS_OPEN_KEY, String(this._inputsSection.open)); } catch {}

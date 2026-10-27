@@ -133,6 +133,7 @@ test('files are written next to the program so it can open them', async ({ page,
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/?lang=python&code=x%20%3D%201');
   await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('print(open("scores.txt").read().strip())'));
+  await page.click('#inputs-section > summary');
   await page.click('#add-file-btn');
   await page.locator('.file-name-input').fill('scores.txt');
   await page.locator('.file-content-input').fill('ava 4');
@@ -142,26 +143,27 @@ test('files are written next to the program so it can open them', async ({ page,
 
 // --- inputs section ---
 
-test('inputs section collapses and stays collapsed after reload', async ({ page, context }) => {
+test('inputs section starts collapsed, and stays open after reload once opened', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/?lang=python');
   await expect(page.locator('#user-badge')).toHaveText('test-student');
-  await expect(page.locator('#stdin-input')).toBeVisible();
-  await page.click('#inputs-section > summary');
-  await expect(page.locator('#inputs-section')).not.toHaveAttribute('open');
   await expect(page.locator('#stdin-input')).toBeHidden();
+  await page.click('#inputs-section > summary');
+  await expect(page.locator('#inputs-section')).toHaveAttribute('open');
+  await expect(page.locator('#stdin-input')).toBeVisible();
   // The toggle event that saves the state fires after the click; wait for it before reloading.
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('runner.inputsOpen'))).toBe('false');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('runner.inputsOpen'))).toBe('true');
   await page.reload();
-  await expect(page.locator('#stdin-input')).toBeHidden();
-  await page.click('#inputs-section > summary');
   await expect(page.locator('#stdin-input')).toBeVisible();
+  await page.click('#inputs-section > summary');
+  await expect(page.locator('#stdin-input')).toBeHidden();
 });
 
 test('collapsed inputs are still sent with the run', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/?lang=python&code=x%20%3D%201');
   await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('print(input())'));
+  await page.click('#inputs-section > summary');
   await page.locator('#stdin-input').fill('hi');
   await page.click('#inputs-section > summary');
   await page.click('#run-btn');
@@ -232,6 +234,7 @@ test('Java labels the streams System.out and System.err', async ({ page, context
 test('removing a file entry drops it from the run', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/');
+  await page.click('#inputs-section > summary');
   await page.click('#add-file-btn');
   await expect(page.locator('.file-entry')).toHaveCount(1);
   await page.locator('.file-entry button').click();

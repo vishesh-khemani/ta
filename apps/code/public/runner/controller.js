@@ -1,5 +1,5 @@
-import { RunnerModel, LANGUAGES, applyUrlParams, getSyncTarget } from './model.js?v=10';
-import { RunnerView }                                     from './view.js?v=10';
+import { RunnerModel, LANGUAGES, applyUrlParams, getSyncTarget } from './model.js?v=11';
+import { RunnerView }                                     from './view.js?v=11';
 
 class RunnerController {
   constructor() {
