@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyUrlParams } from '../public/runner/model.js';
+import { applyUrlParams, getSyncTarget } from '../public/runner/model.js';
 
 function makeView() {
   let language, code;
@@ -95,4 +95,21 @@ test('applyUrlParams: returns false when code present but invalid lang', () => {
 test('applyUrlParams: returns false when neither lang nor code', () => {
   const { view } = makeView();
   assert.equal(applyUrlParams(new URLSearchParams(''), view), false);
+});
+
+// ── sync params ───────────────────────────────────────────────────────────────
+
+test('getSyncTarget: returns token, origin and language when both sync params are set', () => {
+  const params = new URLSearchParams('lang=java&sync=abc&syncOrigin=https%3A%2F%2Fpoll.example.org');
+  assert.deepEqual(getSyncTarget(params), { token: 'abc', origin: 'https://poll.example.org', language: 'java' });
+});
+
+test('getSyncTarget: returns null without a token or origin', () => {
+  assert.equal(getSyncTarget(new URLSearchParams('sync=abc')), null);
+  assert.equal(getSyncTarget(new URLSearchParams('syncOrigin=https%3A%2F%2Fpoll.example.org')), null);
+});
+
+test('getSyncTarget: rejects an origin that is not a bare origin', () => {
+  assert.equal(getSyncTarget(new URLSearchParams('sync=abc&syncOrigin=https%3A%2F%2Fpoll.example.org%2Fpath')), null);
+  assert.equal(getSyncTarget(new URLSearchParams('sync=abc&syncOrigin=not-a-url')), null);
 });

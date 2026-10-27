@@ -1,6 +1,9 @@
 import { renderUserBadge } from '/user.js';
 import { CodeEditor } from '/codeEditor.js';
 
+const PLAYGROUND_URL = 'https://code.visheshk.org/runner/';
+const PLAYGROUND_ORIGIN = new URL(PLAYGROUND_URL).origin;
+
 export class LiveView {
   constructor() {
     this._badge           = document.getElementById('user-badge');
@@ -30,8 +33,15 @@ export class LiveView {
       },
     });
     this._submitCodingBtn      = document.getElementById('submit-coding-btn');
+    this._codingSyncNote       = document.getElementById('coding-sync-note');
     this._playgroundUrl = null;
     this._codingEditor.onChange(() => this._updatePlaygroundLink());
+    // The playground posts its edits back here (see apps/code runner sync).
+    // A fresh token per question drops messages from a playground opened for
+    // an earlier question.
+    this._syncToken = null;
+    this._syncedSinceSubmit = false;
+    window.addEventListener('message', e => this._onPlaygroundMessage(e));
     this._codingPlaygroundLink.addEventListener('click', () => {
       if (this._playgroundUrl) {
         window.open(this._playgroundUrl, 'playground', 'width=1000,height=700,resizable=yes,scrollbars=yes');
@@ -133,6 +143,7 @@ export class LiveView {
   }
 
   showQuestion(question, { canRun = false } = {}) {
+    this._syncToken = null;
     this._hideAll();
     this._currentQuestion = question;
     this._questionText.innerHTML = DOMPurify.sanitize(marked.parse(question.question_text));
@@ -169,6 +180,9 @@ export class LiveView {
     } else if (question.type === 'coding') {
       this._choicesList.classList.add('hidden');
       this._openEndedForm.classList.add('hidden');
+      this._syncToken = crypto.randomUUID();
+      this._syncedSinceSubmit = false;
+      this._codingSyncNote.classList.add('hidden');
       this._codingEditor.setValue(question.starter_code ?? '');
       this._codingEditor.setLanguage(question.language);
       this._updatePlaygroundLink();
@@ -217,7 +231,20 @@ export class LiveView {
     const params = new URLSearchParams({ lang: language });
     const code = this._codingEditor.getValue();
     if (code) params.set('code', code);
-    this._playgroundUrl = 'https://code.visheshk.org/runner/?' + params.toString();
+    if (this._syncToken) {
+      params.set('sync', this._syncToken);
+      params.set('syncOrigin', location.origin);
+    }
+    this._playgroundUrl = PLAYGROUND_URL + '?' + params.toString();
+  }
+
+  _onPlaygroundMessage(e) {
+    if (e.origin !== PLAYGROUND_ORIGIN || e.data?.type !== 'playground-sync') return;
+    if (!this._syncToken || e.data.token !== this._syncToken || typeof e.data.code !== 'string') return;
+    if (e.data.code === this._codingEditor.getValue()) return;
+    this._codingEditor.setValue(e.data.code);
+    this._syncedSinceSubmit = true;
+    this._codingSyncNote.classList.remove('hidden');
   }
 
   onSubmitCoding(fn) {
@@ -239,6 +266,7 @@ export class LiveView {
 
   showSubmitted(label, answer) {
     this._previousAnswer = answer ?? null;
+    this._syncedSinceSubmit = false;
     this._choicesList.classList.add('hidden');
     this._openEndedForm.classList.add('hidden');
     this._codingForm.classList.add('hidden');
@@ -263,7 +291,8 @@ export class LiveView {
       });
       this._choicesList.classList.remove('hidden');
     } else if (this._currentQuestion.type === 'coding') {
-      this._codingEditor.setValue(this._previousAnswer?.response_text ?? '');
+      // Keep playground edits made after submitting rather than the old answer.
+      if (!this._syncedSinceSubmit) this._codingEditor.setValue(this._previousAnswer?.response_text ?? '');
       this._codingForm.classList.remove('hidden');
       this._codingEditor.refresh();
     } else {

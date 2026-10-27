@@ -6,7 +6,7 @@
   <title>Code Runner</title>
   <link rel="stylesheet" href="/common.css">
   <link rel="stylesheet" href="/codeEditor.css">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.css">
 </head>
@@ -29,6 +29,7 @@
     <div class="field">
       <div class="field-header">
         <label for="code-input">Code</label>
+        <span id="sync-hint" class="sync-hint hidden">Edits sync back to your poll answer</span>
         <span class="shortcut-hint"><kbd>Ctrl</kbd><kbd>Space</kbd> autocomplete</span>
       </div>
       <textarea id="code-input" rows="16" spellcheck="false"></textarea>
@@ -78,6 +79,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
-  <script type="module" src="./controller.js?v=5"></script>
+  <script type="module" src="./controller.js?v=6"></script>
 </body>
 </html>

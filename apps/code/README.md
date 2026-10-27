@@ -48,6 +48,16 @@ docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cort
 | `GET` | `/api/me` | Current user |
 | `GET` | `/logs/access` | Access log viewer (admin only) |
 
+## Runner page URL parameters
+
+`/runner/` accepts:
+
+| Param | Description |
+| ----- | ----------- |
+| `lang` | Language to select (e.g. `java`, `cpp`, `python`) |
+| `code` | Code to put in the editor; with `lang`, the code runs on load |
+| `sync`, `syncOrigin` | Set by the poll app's "Open in playground" link. While the language still matches `lang`, edits are posted (`postMessage`) to the opening window at `syncOrigin` with the `sync` token, so the student's poll answer follows the playground. |
+
 ## Tests
 
 Unit tests (picked up by the pre-commit hook):

@@ -240,6 +240,11 @@ body {
 
 .coding-playground-link:hover { text-decoration: underline; }
 
+.coding-sync-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 #coding-form .CodeMirror {
   height: 240px;
   background: var(--surface);

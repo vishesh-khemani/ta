@@ -31,6 +31,20 @@ export function applyUrlParams(params, view) {
   return langApplied && !!code;
 }
 
+// Set when the poll page opens the playground (?sync=<token>&syncOrigin=<origin>):
+// edits are posted back to that page while the language still matches ?lang=.
+export function getSyncTarget(params) {
+  const token = params.get('sync');
+  const origin = params.get('syncOrigin');
+  if (!token || !origin) return null;
+  try {
+    if (new URL(origin).origin !== origin) return null;
+  } catch {
+    return null;
+  }
+  return { token, origin, language: params.get('lang') };
+}
+
 export class RunnerModel {
   async getMe() {
     const res = await fetch('/api/me');

@@ -1,5 +1,5 @@
-import { RunnerModel, LANGUAGES, applyUrlParams } from './model.js?v=5';
-import { RunnerView }             from './view.js?v=5';
+import { RunnerModel, LANGUAGES, applyUrlParams, getSyncTarget } from './model.js?v=6';
+import { RunnerView }                                     from './view.js?v=6';
 
 class RunnerController {
   constructor() {
@@ -10,10 +10,28 @@ class RunnerController {
 
   _init() {
     this.view.populateLanguages(LANGUAGES);
-    const autoRun = applyUrlParams(new URLSearchParams(location.search), this.view);
+    const params = new URLSearchParams(location.search);
+    const autoRun = applyUrlParams(params, this.view);
+    this._initSync(getSyncTarget(params));
     this.view.onRun(() => this._onRun());
     this.model.getMe().then(user => this.view.showUser(user));
     if (autoRun) this._onRun();
+  }
+
+  // Posts edits back to the poll page that opened this window, so the student's
+  // poll answer stays in step with the playground.
+  _initSync(target) {
+    if (!target || !window.opener) return;
+    this.view.showSyncHint();
+    let timer;
+    this.view.onCodeChange(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!window.opener || window.opener.closed) return;
+        if (this.view.getLanguage() !== target.language) return;
+        window.opener.postMessage({ type: 'playground-sync', token: target.token, code: this.view.getCode() }, target.origin);
+      }, 300);
+    });
   }
 
   async _onRun() {

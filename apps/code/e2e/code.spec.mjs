@@ -87,3 +87,42 @@ test('editor auto-closes and highlights matching brackets', async ({ page, conte
   expect(await editorValue(page)).toBe('print()');
   await expect(page.locator('.CodeMirror-matchingbracket')).toHaveCount(2);
 });
+
+// --- sync back to the poll page ---
+
+test('playground posts edits back to the poll page that opened it', async ({ page, context, baseURL }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  // Stand-in for the poll page: records the messages it receives.
+  await context.route('https://poll.test/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><script>window.msgs = []; addEventListener("message", e => msgs.push({ origin: e.origin, data: e.data }));</script>',
+  }));
+  await page.goto('https://poll.test/');
+  const params = new URLSearchParams({ lang: 'python', code: 'x = 1', sync: 'tok', syncOrigin: 'https://poll.test' });
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(url => { window.open(url, 'playground'); }, `${baseURL}/runner/?${params}`),
+  ]);
+  await expect(popup.locator('#sync-hint')).toBeVisible();
+
+  await popup.locator('.CodeMirror').click();
+  await popup.keyboard.press('Control+End');
+  await popup.keyboard.press('Enter');
+  await popup.keyboard.type('print(x');
+  await expect.poll(() => page.evaluate(() => msgs.at(-1)?.data)).toEqual({ type: 'playground-sync', token: 'tok', code: 'x = 1\nprint(x)' });
+  expect(await page.evaluate(() => msgs.at(-1).origin)).toBe(new URL(baseURL).origin);
+
+  // Switching away from the question's language stops syncing.
+  const count = await page.evaluate(() => msgs.length);
+  await popup.locator('#language-select').selectOption('java');
+  await popup.locator('.CodeMirror').click();
+  await popup.keyboard.type(' ');
+  await popup.waitForTimeout(600);
+  expect(await page.evaluate(() => msgs.length)).toBe(count);
+});
+
+test('playground without sync params shows no sync hint', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await expect(page.locator('#sync-hint')).toBeHidden();
+});

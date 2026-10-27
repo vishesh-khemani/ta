@@ -19,6 +19,7 @@ export class RunnerView {
     this._userAvatar     = document.getElementById('user-avatar');
     this._userBadge      = document.getElementById('user-badge');
     this._adminBadge     = document.getElementById('admin-badge');
+    this._syncHint       = document.getElementById('sync-hint');
 
     this._editor = new CodeEditor(document.getElementById('code-input'), {
       language:  'java',
@@ -66,6 +67,9 @@ export class RunnerView {
     this._editor.setValue(value);
     this._editor.fitToContent(Math.round(window.innerHeight * 0.6));
   }
+
+  onCodeChange(fn) { this._editor.onChange(fn); }
+  showSyncHint()   { this._syncHint.classList.remove('hidden'); }
 
   setLoading(loading) {
     this._runBtn.disabled = loading;

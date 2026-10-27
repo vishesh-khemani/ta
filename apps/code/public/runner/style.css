@@ -83,6 +83,11 @@ label {
   color: var(--muted);
 }
 
+.sync-hint {
+  font-size: 0.75rem;
+  color: var(--primary);
+}
+
 kbd {
   font-family: inherit;
   font-size: 0.7rem;

@@ -241,3 +241,33 @@ test('coding question shows starter code and submits the edited code', async ({ 
   await page.locator('#change-answer-btn').click();
   expect(await codingEditorValue(page)).toBe('def add(a, b):\n    pass  # done');
 });
+
+test('edits made in the playground sync back to the poll answer', async ({ page, request, context }) => {
+  const session = await startSession(request);
+  await setQuestion(request, { type: 'coding', question_text: 'Print 42.', language: 'java' });
+
+  // Stand-in for the playground: posts the real edit, then one with a wrong token
+  // that the poll page must ignore.
+  await context.route('https://code.visheshk.org/runner/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><script>
+      const p = new URLSearchParams(location.search);
+      opener.postMessage({ type: 'playground-sync', token: p.get('sync'), code: 'class Main { /* from playground */ }' }, p.get('syncOrigin'));
+      opener.postMessage({ type: 'playground-sync', token: 'wrong', code: 'ignored' }, p.get('syncOrigin'));
+    </script>`,
+  }));
+
+  await context.addCookies([makeCookie(STUDENT)]);
+  await joinSession(page, session.code);
+  await expect(page.locator('#coding-form .CodeMirror')).toBeVisible();
+  await expect(page.locator('#coding-sync-note')).toBeHidden();
+
+  await Promise.all([page.waitForEvent('popup'), page.locator('#coding-playground-link').click()]);
+  await expect.poll(() => codingEditorValue(page)).toBe('class Main { /* from playground */ }');
+  await expect(page.locator('#coding-sync-note')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await codingEditorValue(page)).toBe('class Main { /* from playground */ }');
+
+  await page.locator('#submit-coding-btn').click();
+  await expect(page.locator('#submitted-answer')).toContainText('from playground');
+});
