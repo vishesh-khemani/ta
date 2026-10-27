@@ -17,6 +17,14 @@ export const LANGUAGES = [
   { value: 'armcortexm', label: 'ARM Cortex-M (QEMU)' },
 ];
 
+export const JAVA_TEMPLATE = [
+  'public class Main {',
+  '  public static void main(String[] args) {',
+  '    ',
+  '  }',
+  '}',
+].join('\n');
+
 export function applyUrlParams(params, view) {
   const lang = params.get('lang');
   let langApplied = false;

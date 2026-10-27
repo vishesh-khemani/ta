@@ -15,56 +15,20 @@ checkDockerAvailable();
 // "public static void main(...)" also contains "static void main(...)" as a substring.
 const bareMainRe = /\b(?:static\s+)?void\s+main\s*\(\s*(?:String\s*(?:\[\s*\]|\.\.\.)\s*\w*\s*)?\)/;
 
-function wrapJavaIfNeeded(code) {
+// Java code must declare its own top-level class; snippets are not wrapped.
+function prepareJava(code) {
   const classMatch = code.match(/(?:public\s+|private\s+|protected\s+|abstract\s+|final\s+)*(?:class|record|interface|enum)\s+(\w+)/);
+  if (!classMatch) {
+    throw new Error('Java code must define a class, e.g.\n\npublic class Main {\n  public static void main(String[] args) {\n  }\n}');
+  }
   const hasMain = /\bpublic\s+static\s+(?:final\s+)?void\s+main\s*\(|static\s+public\s+(?:final\s+)?void\s+main\s*\(/.test(code);
-
-  if (classMatch) {
-    if (!hasMain && bareMainRe.test(code)) {
-      return {
-        code: code.replace(bareMainRe, 'public static void main(String[] args)'),
-        className: classMatch[1],
-      };
-    }
-    return { code, className: classMatch[1] };
-  }
-
-  const lines = code.split('\n');
-  let splitIdx = 0;
-  while (splitIdx < lines.length) {
-    const t = lines[splitIdx].trim();
-    if (t === '' || t.startsWith('//') || t.startsWith('package ') || t.startsWith('import ')) splitIdx++;
-    else break;
-  }
-  const preamble = lines.slice(0, splitIdx);
-  const body = lines.slice(splitIdx);
-
-  if (hasMain) {
+  if (!hasMain && bareMainRe.test(code)) {
     return {
-      code: [...preamble, 'public class Main {', ...body.map(l => '    ' + l), '}'].join('\n'),
-      className: 'Main',
+      code: code.replace(bareMainRe, 'public static void main(String[] args)'),
+      className: classMatch[1],
     };
   }
-
-  if (bareMainRe.test(code)) {
-    const bodyText = body.join('\n').replace(bareMainRe, 'public static void main(String[] args)');
-    return {
-      code: [...preamble, 'public class Main {', ...bodyText.split('\n').map(l => '    ' + l), '}'].join('\n'),
-      className: 'Main',
-    };
-  }
-
-  return {
-    code: [
-      ...preamble,
-      'public class Main {',
-      '    public static void main(String[] args) throws Exception {',
-      ...body.map(l => '        ' + l),
-      '    }',
-      '}',
-    ].join('\n'),
-    className: 'Main',
-  };
+  return { code, className: classMatch[1] };
 }
 
 function wrapCppIfNeeded(code) {
@@ -172,10 +136,10 @@ export const RUNNERS = {
     extraFlags: ['--tmpfs', '/root/.cache:rw,nosuid,size=256m'],
   }),
   java: (code, tmpDir, args = []) => {
-    const { code: wrapped, className } = wrapJavaIfNeeded(code);
+    const { code: prepared, className } = prepareJava(code);
     return {
       file: join(tmpDir, `${className}.java`),
-      content: wrapped,
+      content: prepared,
       image: 'eclipse-temurin:21-jdk-alpine',
       cmd: shWithArgs(`javac "${className}.java" -d . && java -Xmx256m "${className}" "$@"`, args),
       timeout: 20000,

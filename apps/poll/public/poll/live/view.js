@@ -1,5 +1,15 @@
 import { renderUserBadge } from '/user.js';
 
+// The code service requires Java to define a class, so Java questions without
+// starter code start from this skeleton.
+const JAVA_TEMPLATE = [
+  'public class Main {',
+  '  public static void main(String[] args) {',
+  '    ',
+  '  }',
+  '}',
+].join('\n');
+
 export class LiveView {
   constructor() {
     this._badge           = document.getElementById('user-badge');
@@ -173,7 +183,8 @@ export class LiveView {
         this._playgroundUrl = 'https://code.visheshk.org/runner/?' + params.toString();
       };
       this._playgroundLinkUpdater = updatePlaygroundLink;
-      this._codingResponseText.value = question.starter_code ?? '';
+      this._codingResponseText.value = question.starter_code
+        || (question.language === 'java' ? JAVA_TEMPLATE : '');
       this._codingResponseText.addEventListener('input', updatePlaygroundLink);
       updatePlaygroundLink();
       if (canRun) {

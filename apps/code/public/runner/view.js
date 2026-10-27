@@ -1,3 +1,5 @@
+import { JAVA_TEMPLATE } from './model.js?v=3';
+
 const CM_MODES = {
   javascript: 'text/javascript',
   typescript: 'text/typescript',
@@ -91,10 +93,23 @@ export class RunnerView {
 
   _updateMode() {
     const lang = this._languageSelect.value;
+    this._seedTemplate(lang);
     this._editor.setOption('mode', CM_MODES[lang] ?? 'text/plain');
     const hideArgsStdin = NO_ARGS_STDIN_LANGUAGES.has(lang);
     this._argsField.classList.toggle('hidden', hideArgsStdin);
     this._stdinField.classList.toggle('hidden', hideArgsStdin);
+  }
+
+  // Java code must define a class, so start Java with a class/main skeleton. An
+  // untouched skeleton is cleared when switching to another language.
+  _seedTemplate(lang) {
+    const code = this._editor.getValue();
+    if (lang === 'java' && !code.trim()) {
+      this._editor.setValue(JAVA_TEMPLATE);
+      this._editor.setCursor({ line: 2, ch: 4 });
+    } else if (lang !== 'java' && code === JAVA_TEMPLATE) {
+      this._editor.setValue('');
+    }
   }
 
   populateLanguages(languages) {

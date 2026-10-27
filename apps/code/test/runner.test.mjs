@@ -75,3 +75,19 @@ test('armcortexm runner assembles, links, and boots the elf under qemu-system-ar
     '_',
   ]);
 });
+
+test('java runner rejects code without a class definition', () => {
+  assert.throws(() => RUNNERS.java('System.out.println(1);', '/tmp/some-dir'), /must define a class/);
+});
+
+test('java runner rejects a main method without an enclosing class', () => {
+  const code = 'public static void main(String[] args) {\n  System.out.println(1);\n}';
+  assert.throws(() => RUNNERS.java(code, '/tmp/some-dir'), /must define a class/);
+});
+
+test('java runner passes through a class unchanged and names the file after it', () => {
+  const code = 'public class Hello {\n  public static void main(String[] args) {\n    System.out.println(1);\n  }\n}';
+  const { file, content } = RUNNERS.java(code, '/tmp/some-dir');
+  assert.equal(file, '/tmp/some-dir/Hello.java');
+  assert.equal(content, code);
+});

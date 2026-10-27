@@ -1,5 +1,5 @@
-import { RunnerModel, LANGUAGES, applyUrlParams } from './model.js?v=2';
-import { RunnerView }             from './view.js?v=2';
+import { RunnerModel, LANGUAGES, applyUrlParams } from './model.js?v=3';
+import { RunnerView }             from './view.js?v=3';
 
 class RunnerController {
   constructor() {
