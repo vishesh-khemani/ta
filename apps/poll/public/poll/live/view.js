@@ -1,14 +1,24 @@
 import { renderUserBadge } from '/user.js';
 
-// The code service requires Java to define a class, so Java questions without
-// starter code start from this skeleton.
-const JAVA_TEMPLATE = [
-  'public class Main {',
-  '  public static void main(String[] args) {',
-  '    ',
-  '  }',
-  '}',
-].join('\n');
+// The code service requires Java to define a class and C++ to define main,
+// so questions in those languages without starter code start from a skeleton.
+const STARTER_TEMPLATES = {
+  java: [
+    'public class Main {',
+    '  public static void main(String[] args) {',
+    '    ',
+    '  }',
+    '}',
+  ].join('\n'),
+  cpp: [
+    '#include <iostream>',
+    '',
+    'int main() {',
+    '  ',
+    '  return 0;',
+    '}',
+  ].join('\n'),
+};
 
 export class LiveView {
   constructor() {
@@ -184,7 +194,7 @@ export class LiveView {
       };
       this._playgroundLinkUpdater = updatePlaygroundLink;
       this._codingResponseText.value = question.starter_code
-        || (question.language === 'java' ? JAVA_TEMPLATE : '');
+        || (STARTER_TEMPLATES[question.language] ?? '');
       this._codingResponseText.addEventListener('input', updatePlaygroundLink);
       updatePlaygroundLink();
       if (canRun) {

@@ -17,13 +17,25 @@ export const LANGUAGES = [
   { value: 'armcortexm', label: 'ARM Cortex-M (QEMU)' },
 ];
 
-export const JAVA_TEMPLATE = [
-  'public class Main {',
-  '  public static void main(String[] args) {',
-  '    ',
-  '  }',
-  '}',
-].join('\n');
+// Java and C++ code must define a class / main function, so the editor starts
+// those languages from a skeleton. The blank indented line is where the cursor goes.
+export const TEMPLATES = {
+  java: [
+    'public class Main {',
+    '  public static void main(String[] args) {',
+    '    ',
+    '  }',
+    '}',
+  ].join('\n'),
+  cpp: [
+    '#include <iostream>',
+    '',
+    'int main() {',
+    '  ',
+    '  return 0;',
+    '}',
+  ].join('\n'),
+};
 
 export function applyUrlParams(params, view) {
   const lang = params.get('lang');

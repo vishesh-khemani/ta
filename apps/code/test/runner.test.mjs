@@ -91,3 +91,13 @@ test('java runner passes through a class unchanged and names the file after it',
   assert.equal(file, '/tmp/some-dir/Hello.java');
   assert.equal(content, code);
 });
+
+test('cpp runner rejects code without a main function', () => {
+  assert.throws(() => RUNNERS.cpp('std::cout << 1;', '/tmp/some-dir'), /must define a main function/);
+});
+
+test('cpp runner passes through code with main unchanged', () => {
+  const code = '#include <iostream>\n\nint main() {\n  std::cout << 1;\n  return 0;\n}';
+  const { content } = RUNNERS.cpp(code, '/tmp/some-dir');
+  assert.equal(content, code);
+});

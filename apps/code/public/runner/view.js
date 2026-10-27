@@ -1,4 +1,4 @@
-import { JAVA_TEMPLATE } from './model.js?v=3';
+import { TEMPLATES } from './model.js?v=4';
 
 const CM_MODES = {
   javascript: 'text/javascript',
@@ -100,16 +100,16 @@ export class RunnerView {
     this._stdinField.classList.toggle('hidden', hideArgsStdin);
   }
 
-  // Java code must define a class, so start Java with a class/main skeleton. An
-  // untouched skeleton is cleared when switching to another language.
+  // Start Java/C++ from a skeleton when the editor is empty. An untouched
+  // skeleton is swapped (or cleared) when switching to another language.
   _seedTemplate(lang) {
     const code = this._editor.getValue();
-    if (lang === 'java' && !code.trim()) {
-      this._editor.setValue(JAVA_TEMPLATE);
-      this._editor.setCursor({ line: 2, ch: 4 });
-    } else if (lang !== 'java' && code === JAVA_TEMPLATE) {
-      this._editor.setValue('');
-    }
+    if (code.trim() && !Object.values(TEMPLATES).includes(code)) return;
+    const template = TEMPLATES[lang] ?? '';
+    this._editor.setValue(template);
+    const lines = template.split('\n');
+    const line = lines.findIndex(l => l && !l.trim());
+    if (line !== -1) this._editor.setCursor({ line, ch: lines[line].length });
   }
 
   populateLanguages(languages) {
