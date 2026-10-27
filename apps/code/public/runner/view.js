@@ -1,23 +1,4 @@
-import { TEMPLATES } from './model.js?v=4';
-
-const CM_MODES = {
-  javascript: 'text/javascript',
-  typescript: 'text/typescript',
-  python:     'text/x-python',
-  java:       'text/x-java',
-  cpp:        'text/x-c++src',
-  rust:       'text/x-rustsrc',
-  swift:      'text/plain',
-  ruby:       'text/x-ruby',
-  perl:       'text/x-perl',
-  php:        'text/x-php',
-  lua:        'text/x-lua',
-  scheme:     'text/x-scheme',
-  toyscript:  'text/plain',
-  mips:       'text/plain',
-  legv8:      'text/plain',
-  armcortexm: 'text/plain',
-};
+import { CodeEditor } from '/codeEditor.js';
 
 const NO_ARGS_STDIN_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript']);
 
@@ -39,77 +20,21 @@ export class RunnerView {
     this._userBadge      = document.getElementById('user-badge');
     this._adminBadge     = document.getElementById('admin-badge');
 
-    this._editor = CodeMirror.fromTextArea(document.getElementById('code-input'), {
-      lineNumbers:       true,
-      mode:              CM_MODES['java'],
-      indentUnit:        2,
-      tabSize:           2,
-      indentWithTabs:    false,
-      lineWrapping:      false,
-      matchBrackets:     true,
-      autoCloseBrackets: true,
-      extraKeys:         { 'Ctrl-Space': 'autocomplete', 'Shift-Enter': () => this._runBtn.click() },
-      hintOptions: {
-        hint: (cm, options) => {
-          const fn = this._languageSelect.value === 'javascript'
-            ? CodeMirror.hint.javascript
-            : CodeMirror.hint.anyword;
-          return fn(cm, options);
-        },
-        completeSingle: false,
-      },
+    this._editor = new CodeEditor(document.getElementById('code-input'), {
+      language:  'java',
+      onRun:     () => this._runBtn.click(),
+      resizable: true,
     });
 
     this._languageSelect.addEventListener('change', () => this._updateMode());
-    this._initResize();
-  }
-
-  _initResize() {
-    const wrapper = this._editor.getWrapperElement();
-    const handle = document.createElement('div');
-    handle.className = 'editor-resize-handle';
-    wrapper.appendChild(handle);
-
-    let startX, startY, startW, startH;
-    handle.addEventListener('mousedown', e => {
-      e.preventDefault();
-      startX = e.clientX;
-      startY = e.clientY;
-      startW = wrapper.offsetWidth;
-      startH = wrapper.offsetHeight;
-      const onMove = e => {
-        const w = Math.max(300, startW + e.clientX - startX);
-        const h = Math.max(100, startH + e.clientY - startY);
-        this._editor.setSize(w, h);
-      };
-      const onUp = () => {
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onUp);
-      };
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp);
-    });
   }
 
   _updateMode() {
     const lang = this._languageSelect.value;
-    this._seedTemplate(lang);
-    this._editor.setOption('mode', CM_MODES[lang] ?? 'text/plain');
+    this._editor.setLanguage(lang);
     const hideArgsStdin = NO_ARGS_STDIN_LANGUAGES.has(lang);
     this._argsField.classList.toggle('hidden', hideArgsStdin);
     this._stdinField.classList.toggle('hidden', hideArgsStdin);
-  }
-
-  // Start Java/C++ from a skeleton when the editor is empty. An untouched
-  // skeleton is swapped (or cleared) when switching to another language.
-  _seedTemplate(lang) {
-    const code = this._editor.getValue();
-    if (code.trim() && !Object.values(TEMPLATES).includes(code)) return;
-    const template = TEMPLATES[lang] ?? '';
-    this._editor.setValue(template);
-    const lines = template.split('\n');
-    const line = lines.findIndex(l => l && !l.trim());
-    if (line !== -1) this._editor.setCursor({ line, ch: lines[line].length });
   }
 
   populateLanguages(languages) {
@@ -139,10 +64,7 @@ export class RunnerView {
   getCode()     { return this._editor.getValue(); }
   setCode(value) {
     this._editor.setValue(value);
-    this._editor.refresh();
-    const contentH = this._editor.getScrollInfo().height;
-    const maxH     = Math.round(window.innerHeight * 0.6);
-    this._editor.setSize(null, Math.max(100, Math.min(contentH, maxH)));
+    this._editor.fitToContent(Math.round(window.innerHeight * 0.6));
   }
 
   setLoading(loading) {

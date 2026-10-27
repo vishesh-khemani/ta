@@ -206,3 +206,38 @@ test('student can submit an open-ended answer', async ({ page, request, context 
   await expect(page.locator('#submitted-state')).toBeVisible();
   await expect(page.locator('#submitted-answer')).toContainText('A function that calls itself.');
 });
+
+// --- coding questions ---
+
+const codingEditorValue = page => page.evaluate(() => document.querySelector('#coding-form .CodeMirror').CodeMirror.getValue());
+
+test('Java coding question without starter code starts from a class skeleton', async ({ page, request, context }) => {
+  const session = await startSession(request);
+  await setQuestion(request, { type: 'coding', question_text: 'Print 42.', language: 'java' });
+
+  await context.addCookies([makeCookie(STUDENT)]);
+  await joinSession(page, session.code);
+  await expect(page.locator('#coding-form .CodeMirror')).toBeVisible();
+  expect(await codingEditorValue(page)).toContain('public class Main {');
+  // The editor is created while hidden; make sure it actually renders its lines.
+  await expect(page.locator('#coding-form .CodeMirror-line').first()).toHaveText('public class Main {');
+});
+
+test('coding question shows starter code and submits the edited code', async ({ page, request, context }) => {
+  const session = await startSession(request);
+  await setQuestion(request, { type: 'coding', question_text: 'Fix add.', language: 'python', starter_code: 'def add(a, b):\n    pass' });
+
+  await context.addCookies([makeCookie(STUDENT)]);
+  await joinSession(page, session.code);
+  await expect(page.locator('#coding-form .CodeMirror')).toBeVisible();
+  expect(await codingEditorValue(page)).toBe('def add(a, b):\n    pass');
+
+  await page.locator('#coding-form .CodeMirror').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('  # done');
+  await page.locator('#submit-coding-btn').click();
+  await expect(page.locator('#submitted-state')).toBeVisible();
+
+  await page.locator('#change-answer-btn').click();
+  expect(await codingEditorValue(page)).toBe('def add(a, b):\n    pass  # done');
+});

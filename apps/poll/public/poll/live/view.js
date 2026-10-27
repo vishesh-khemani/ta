@@ -1,24 +1,5 @@
 import { renderUserBadge } from '/user.js';
-
-// The code service requires Java to define a class and C++ to define main,
-// so questions in those languages without starter code start from a skeleton.
-const STARTER_TEMPLATES = {
-  java: [
-    'public class Main {',
-    '  public static void main(String[] args) {',
-    '    ',
-    '  }',
-    '}',
-  ].join('\n'),
-  cpp: [
-    '#include <iostream>',
-    '',
-    'int main() {',
-    '  ',
-    '  return 0;',
-    '}',
-  ].join('\n'),
-};
+import { CodeEditor } from '/codeEditor.js';
 
 export class LiveView {
   constructor() {
@@ -43,10 +24,14 @@ export class LiveView {
     this._codingForm           = document.getElementById('coding-form');
     this._runCodeBtn           = document.getElementById('run-code-btn');
     this._codingPlaygroundLink = document.getElementById('coding-playground-link');
-    this._codingResponseText   = document.getElementById('coding-response-text');
+    this._codingEditor         = new CodeEditor(document.getElementById('coding-response-text'), {
+      onRun: () => {
+        if (!this._runCodeBtn.classList.contains('hidden')) this._runCodeBtn.click();
+      },
+    });
     this._submitCodingBtn      = document.getElementById('submit-coding-btn');
-    this._playgroundLinkUpdater = null;
     this._playgroundUrl = null;
+    this._codingEditor.onChange(() => this._updatePlaygroundLink());
     this._codingPlaygroundLink.addEventListener('click', () => {
       if (this._playgroundUrl) {
         window.open(this._playgroundUrl, 'playground', 'width=1000,height=700,resizable=yes,scrollbars=yes');
@@ -184,19 +169,9 @@ export class LiveView {
     } else if (question.type === 'coding') {
       this._choicesList.classList.add('hidden');
       this._openEndedForm.classList.add('hidden');
-      if (this._playgroundLinkUpdater) {
-        this._codingResponseText.removeEventListener('input', this._playgroundLinkUpdater);
-      }
-      const updatePlaygroundLink = () => {
-        const params = new URLSearchParams({ lang: question.language });
-        if (this._codingResponseText.value) params.set('code', this._codingResponseText.value);
-        this._playgroundUrl = 'https://code.visheshk.org/runner/?' + params.toString();
-      };
-      this._playgroundLinkUpdater = updatePlaygroundLink;
-      this._codingResponseText.value = question.starter_code
-        || (STARTER_TEMPLATES[question.language] ?? '');
-      this._codingResponseText.addEventListener('input', updatePlaygroundLink);
-      updatePlaygroundLink();
+      this._codingEditor.setValue(question.starter_code ?? '');
+      this._codingEditor.setLanguage(question.language);
+      this._updatePlaygroundLink();
       if (canRun) {
         this._runCodeBtn.classList.remove('hidden');
       } else {
@@ -213,6 +188,7 @@ export class LiveView {
     }
 
     this._questionEl.classList.remove('hidden');
+    if (question.type === 'coding') this._codingEditor.refresh();
   }
 
   onChoiceClick(fn) {
@@ -232,7 +208,16 @@ export class LiveView {
   }
 
   getCodingResponseText() {
-    return this._codingResponseText.value.trim();
+    return this._codingEditor.getValue().trim();
+  }
+
+  _updatePlaygroundLink() {
+    const language = this._currentQuestion?.language;
+    if (!language) return;
+    const params = new URLSearchParams({ lang: language });
+    const code = this._codingEditor.getValue();
+    if (code) params.set('code', code);
+    this._playgroundUrl = 'https://code.visheshk.org/runner/?' + params.toString();
   }
 
   onSubmitCoding(fn) {
@@ -278,8 +263,9 @@ export class LiveView {
       });
       this._choicesList.classList.remove('hidden');
     } else if (this._currentQuestion.type === 'coding') {
-      this._codingResponseText.value = this._previousAnswer?.response_text ?? '';
+      this._codingEditor.setValue(this._previousAnswer?.response_text ?? '');
       this._codingForm.classList.remove('hidden');
+      this._codingEditor.refresh();
     } else {
       this._responseText.value = this._previousAnswer?.response_text ?? '';
       const prevImage = this._previousAnswer?.image_data ?? null;

@@ -51,3 +51,29 @@ test('URL params pre-fill language and code', async ({ page, context }) => {
   await expect(page.locator('#language-select')).toHaveValue('python');
 });
 
+
+// --- editor skeletons ---
+
+const editorValue = page => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+
+test('editor starts Java with a class skeleton and swaps it when the language changes', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  await expect(page.locator('#language-select')).toHaveValue('java');
+  expect(await editorValue(page)).toContain('public class Main {');
+
+  await page.locator('#language-select').selectOption('cpp');
+  expect(await editorValue(page)).toContain('int main() {');
+
+  await page.locator('#language-select').selectOption('python');
+  expect(await editorValue(page)).toBe('');
+});
+
+test('editor keeps edited code when the language changes', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  await page.locator('.CodeMirror').click();
+  await page.keyboard.type('System.out.println(1);');
+  await page.locator('#language-select').selectOption('cpp');
+  expect(await editorValue(page)).toContain('System.out.println(1);');
+});

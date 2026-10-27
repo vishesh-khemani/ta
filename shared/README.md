@@ -27,6 +27,11 @@ Middleware factory. `makeAccessLog({ logPath, getUser, adminUsernames, maxSizeBy
 - Rotation: when the log file exceeds `maxSizeBytes` (default 10 MB) it is shifted to `.1`–`.N` (default 5 rotated files). Oldest rotation is deleted when a new one is created.
 - `getUser` defaults to `(req) => req.user?.github_username ?? null` (works for all client apps). The auth app overrides it with a session-based lookup.
 
+### `client/`
+Browser files that `FileHandler` serves from the site root (`/common.css`, `/user.js`, …) when an app's own `public/` doesn't have them.
+
+- `codeEditor.js` / `codeEditor.css`: the CodeMirror 5 editor used by the code runner and poll coding answers. `new CodeEditor(textarea, { language, onRun, resizable })` replaces a textarea; `setLanguage()` switches highlighting and fills an empty editor with the Java/C++ skeleton the code service requires (`TEMPLATES`). Pages must load CodeMirror and its mode/hint addons from the CDN first, and call `refresh()` after showing an editor that was created hidden.
+
 ## Usage
 
 ```js

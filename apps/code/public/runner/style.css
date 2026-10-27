@@ -121,38 +121,6 @@ input[type="text"]:focus {
   border-color: var(--primary);
 }
 
-/* CodeMirror 5 wrapper replaces the textarea */
-.CodeMirror {
-  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
-  font-size: 0.875rem;
-  height: 300px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  transition: border-color 0.15s;
-}
-
-.CodeMirror-focused {
-  border-color: var(--primary);
-}
-
-.editor-resize-handle {
-  position: absolute;
-  bottom: 3px;
-  right: 3px;
-  width: 14px;
-  height: 14px;
-  cursor: nwse-resize;
-  z-index: 10;
-  opacity: 0.35;
-  background-image: radial-gradient(circle, var(--muted) 1.5px, transparent 1.5px);
-  background-size: 4px 4px;
-  border-radius: 0 0 4px 0;
-}
-
-.editor-resize-handle:hover {
-  opacity: 0.65;
-}
-
 .btn-primary {
   font-family: inherit;
   font-size: 0.95rem;
