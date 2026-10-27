@@ -126,3 +126,32 @@ test('playground without sync params shows no sync hint', async ({ page, context
   await page.goto('/runner/?lang=python&code=x%20%3D%201');
   await expect(page.locator('#sync-hint')).toBeHidden();
 });
+
+// --- files ---
+
+test('files are written next to the program so it can open them', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('print(open("scores.txt").read().strip())'));
+  await page.click('#add-file-btn');
+  await page.locator('.file-name-input').fill('scores.txt');
+  await page.locator('.file-content-input').fill('ava 4');
+  await page.click('#run-btn');
+  await expect(page.locator('#output-text')).toHaveText('ava 4', { timeout: 15_000 });
+});
+
+test('removing a file entry drops it from the run', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  await page.click('#add-file-btn');
+  await expect(page.locator('.file-entry')).toHaveCount(1);
+  await page.locator('.file-entry button').click();
+  await expect(page.locator('.file-entry')).toHaveCount(0);
+});
+
+test('files section is hidden for languages without program input', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  await page.selectOption('#language-select', 'mips');
+  await expect(page.locator('#files-field')).toBeHidden();
+});

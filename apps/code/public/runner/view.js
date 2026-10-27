@@ -1,6 +1,6 @@
 import { CodeEditor } from '/codeEditor.js';
 
-const NO_ARGS_STDIN_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript']);
+const NO_INPUT_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript']);
 
 export class RunnerView {
   constructor() {
@@ -9,6 +9,8 @@ export class RunnerView {
     this._argsInput      = document.getElementById('args-input');
     this._stdinField     = document.getElementById('stdin-field');
     this._stdinInput     = document.getElementById('stdin-input');
+    this._filesField     = document.getElementById('files-field');
+    this._fileList       = document.getElementById('file-list');
     this._runBtn         = document.getElementById('run-btn');
     this._outputPanel    = document.getElementById('output-panel');
     this._exitBadge      = document.getElementById('exit-badge');
@@ -28,14 +30,43 @@ export class RunnerView {
     });
 
     this._languageSelect.addEventListener('change', () => this._updateMode());
+    document.getElementById('add-file-btn').addEventListener('click', () => this._addFile());
   }
 
   _updateMode() {
     const lang = this._languageSelect.value;
     this._editor.setLanguage(lang);
-    const hideArgsStdin = NO_ARGS_STDIN_LANGUAGES.has(lang);
-    this._argsField.classList.toggle('hidden', hideArgsStdin);
-    this._stdinField.classList.toggle('hidden', hideArgsStdin);
+    const hideInputs = NO_INPUT_LANGUAGES.has(lang);
+    this._argsField.classList.toggle('hidden', hideInputs);
+    this._stdinField.classList.toggle('hidden', hideInputs);
+    this._filesField.classList.toggle('hidden', hideInputs);
+  }
+
+  // One editable file (name + contents) written into the program's working directory.
+  _addFile() {
+    const entry = document.createElement('div');
+    entry.className = 'file-entry';
+    const header = document.createElement('div');
+    header.className = 'file-entry-header';
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.className = 'file-name-input';
+    name.placeholder = 'e.g. scores.txt';
+    name.spellcheck = false;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn-secondary';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => entry.remove());
+    const content = document.createElement('textarea');
+    content.className = 'file-content-input';
+    content.rows = 4;
+    content.placeholder = 'File contents';
+    content.spellcheck = false;
+    header.append(name, remove);
+    entry.append(header, content);
+    this._fileList.append(entry);
+    name.focus();
   }
 
   populateLanguages(languages) {
@@ -55,6 +86,16 @@ export class RunnerView {
   }
   getStdin() {
     return this._stdinField.classList.contains('hidden') ? '' : this._stdinInput.value;
+  }
+  // Entries with a blank name are skipped.
+  getFiles() {
+    if (this._filesField.classList.contains('hidden')) return [];
+    return [...this._fileList.querySelectorAll('.file-entry')]
+      .map(e => ({
+        name:    e.querySelector('.file-name-input').value.trim(),
+        content: e.querySelector('.file-content-input').value,
+      }))
+      .filter(f => f.name);
   }
 
   getLanguage() { return this._languageSelect.value; }

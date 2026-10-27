@@ -1,5 +1,19 @@
 const MAX_BODY = 64 * 1024;
 const MAX_CONCURRENT = 10;
+const MAX_FILES = 10;
+// A plain file name in the sandbox's working directory: no paths, no dotfiles.
+const FILE_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/;
+
+function validFiles(files) {
+  if (!Array.isArray(files) || files.length > MAX_FILES) return false;
+  const names = new Set();
+  for (const f of files) {
+    if (!f || typeof f.name !== 'string' || typeof f.content !== 'string') return false;
+    if (!FILE_NAME_RE.test(f.name) || names.has(f.name)) return false;
+    names.add(f.name);
+  }
+  return true;
+}
 
 export class RunHandler {
   constructor({ run }) {
@@ -38,7 +52,7 @@ export class RunHandler {
       return;
     }
 
-    const { language, code, args, stdin } = body;
+    const { language, code, args, stdin, files } = body;
     if (!language || !code || !code.trim()) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'missing_language_or_code' }));
@@ -54,10 +68,15 @@ export class RunHandler {
       res.end(JSON.stringify({ error: 'invalid_stdin' }));
       return;
     }
+    if (files !== undefined && !validFiles(files)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_files' }));
+      return;
+    }
 
     this._inflight++;
     try {
-      const result = await this._run(language, code.trim(), args ?? [], stdin ?? '');
+      const result = await this._run(language, code.trim(), args ?? [], stdin ?? '', files ?? []);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
     } catch {

@@ -6,7 +6,7 @@
   <title>Code Runner</title>
   <link rel="stylesheet" href="/common.css">
   <link rel="stylesheet" href="/codeEditor.css">
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=5">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.css">
 </head>
@@ -45,6 +45,14 @@
       <textarea id="stdin-input" rows="4" placeholder="Input fed to the program's stdin, e.g. one Scanner value per line" spellcheck="false"></textarea>
     </div>
 
+    <div id="files-field" class="field">
+      <div class="field-header">
+        <label>Files</label>
+        <button id="add-file-btn" type="button" class="btn-secondary">Add file</button>
+      </div>
+      <div id="file-list" class="file-list"></div>
+    </div>
+
     <div class="form-actions">
       <button id="run-btn" type="button" class="btn-primary">Run</button>
       <span class="shortcut-hint"><kbd>Shift</kbd><kbd>Enter</kbd></span>
@@ -79,6 +87,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
-  <script type="module" src="./controller.js?v=6"></script>
+  <script type="module" src="./controller.js?v=7"></script>
 </body>
 </html>

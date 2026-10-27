@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RUNNERS } from '../server/runner.mjs';
+import { RUNNERS, run } from '../server/runner.mjs';
 
 test('mips runner writes an .asm file', () => {
   const { file } = RUNNERS.mips('addi $t0, $zero, 1', '/tmp/some-dir');
@@ -100,4 +100,10 @@ test('cpp runner passes through code with main unchanged', () => {
   const code = '#include <iostream>\n\nint main() {\n  std::cout << 1;\n  return 0;\n}';
   const { content } = RUNNERS.cpp(code, '/tmp/some-dir');
   assert.equal(content, code);
+});
+
+test('run rejects a file named like the program source', async () => {
+  const result = await run('python', 'print(1)', [], '', [{ name: 'code.py', content: '' }]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.output, /code\.py is reserved/);
 });

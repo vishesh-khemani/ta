@@ -97,6 +97,40 @@ test('runHandler: non-string stdin returns 400 invalid_stdin', async () => {
   assert.equal(get().body.error, 'invalid_stdin');
 });
 
+test('runHandler: passes files through to run', async () => {
+  let capturedFiles;
+  const handler = new RunHandler({ run: async (_lang, _code, _args, _stdin, files) => { capturedFiles = files; return { output: '', exitCode: 0 }; } });
+  const { res } = makeRes();
+  const files = [{ name: 'scores.txt', content: 'ava 4\n' }];
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)', files }), res);
+  assert.deepEqual(capturedFiles, files);
+});
+
+test('runHandler: defaults files to empty array when omitted', async () => {
+  let capturedFiles;
+  const handler = new RunHandler({ run: async (_lang, _code, _args, _stdin, files) => { capturedFiles = files; return { output: '', exitCode: 0 }; } });
+  const { res } = makeRes();
+  await handler.handle()(makeReq({ language: 'python', code: 'print(1)' }), res);
+  assert.deepEqual(capturedFiles, []);
+});
+
+for (const [label, files] of [
+  ['non-array files', { 'scores.txt': 'x' }],
+  ['a file with non-string content', [{ name: 'scores.txt', content: 42 }]],
+  ['a path in a file name', [{ name: '../escape.txt', content: '' }]],
+  ['a dotfile name', [{ name: '.bashrc', content: '' }]],
+  ['duplicate file names', [{ name: 'a.txt', content: '' }, { name: 'a.txt', content: '' }]],
+  ['more than 10 files', Array.from({ length: 11 }, (_, i) => ({ name: `f${i}.txt`, content: '' }))],
+]) {
+  test(`runHandler: ${label} returns 400 invalid_files`, async () => {
+    const handler = makeHandler();
+    const { res, get } = makeRes();
+    await handler.handle()(makeReq({ language: 'python', code: 'print(1)', files }), res);
+    assert.equal(get().statusCode, 400);
+    assert.equal(get().body.error, 'invalid_files');
+  });
+}
+
 // ── validation ─────────────────────────────────────────────────────────────────
 
 test('runHandler: missing language returns 400', async () => {

@@ -44,6 +44,12 @@ docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cort
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `POST` | `/api/run` | Execute code (requires auth; max 10 concurrent) |
+
+`POST /api/run` takes JSON `{ language, code, args?, stdin?, files? }`:
+
+- `args`: array of command-line argument strings
+- `stdin`: string fed to the program's standard input
+- `files`: up to 10 `{ name, content }` text files written into the program's working directory before it runs, so it can open them by name (e.g. `new Scanner(new File("scores.txt"))`). Names are plain file names (letters, digits, `_`, `.`, `-`; no paths or leading dot) and can't reuse the source file's name (e.g. `Main.java`). The runner page's **Files** section fills this in.
 | `GET` | `/api/usage` | Execution usage stats (admin only) |
 | `GET` | `/api/me` | Current user |
 | `GET` | `/logs/access` | Access log viewer (admin only) |

@@ -145,6 +145,44 @@ input[type="text"]:focus {
   cursor: not-allowed;
 }
 
+.btn-secondary {
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-secondary:hover { border-color: var(--primary); }
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.file-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.file-entry-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-content-input {
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.875rem;
+}
+
 
 .output-panel {
   margin-top: 28px;

@@ -1,5 +1,5 @@
 import { mkdir, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -200,7 +200,9 @@ export const RUNNERS = {
   }),
 };
 
-export async function run(language, code, args = [], stdin = '') {
+// `files` ([{ name, content }], names already validated by the handler) are
+// written next to the source file, so the program can open them by name.
+export async function run(language, code, args = [], stdin = '', files = []) {
   if (!(language in RUNNERS)) return { output: `Unsupported language: ${language}`, exitCode: 1 };
   const tag = `runner_${Date.now()}_${randomBytes(4).toString('hex')}`;
   const tmpDir = join(tmpdir(), tag);
@@ -208,6 +210,9 @@ export async function run(language, code, args = [], stdin = '') {
   try {
     await mkdir(tmpDir);
     const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir, args);
+    const clash = files.find(f => f.name === basename(file));
+    if (clash) return { output: `File name ${clash.name} is reserved for the program's source`, exitCode: 1 };
+    for (const f of files) await writeFile(join(tmpDir, f.name), f.content, 'utf8');
     await writeFile(file, content, 'utf8');
     return await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin);
   } catch (err) {
