@@ -5,6 +5,11 @@ function parseCollaborators(value) {
   return value.map(u => (typeof u === 'string' ? u.trim() : '')).filter(Boolean);
 }
 
+// GitHub logins are case-insensitive.
+function isSameGithubUser(a, b) {
+  return !!a && !!b && a.toLowerCase() === b.toLowerCase();
+}
+
 // Roster roles (case-insensitive) that may grade a course in the grade app.
 const GRADER_ROLES = new Set(['ta', 'teacher']);
 
@@ -17,9 +22,12 @@ function isTemplateOwnedCommit(commit) {
   return !commit.parents?.length || commit.message === TEMPLATE_UPDATE_MESSAGE;
 }
 
+// PREVIEW sits between UNPUBLISHED and PUBLISHED: the assignment is visible to
+// (and acceptable by) only the course's solution_github_user.
 const ALLOWED_TRANSITIONS = {
-  UNPUBLISHED: new Set(['PUBLISHED']),
-  PUBLISHED: new Set(['UNPUBLISHED', 'LOCKED']),
+  UNPUBLISHED: new Set(['PREVIEW']),
+  PREVIEW: new Set(['UNPUBLISHED', 'PUBLISHED']),
+  PUBLISHED: new Set(['PREVIEW', 'LOCKED']),
   LOCKED: new Set(['PUBLISHED']),
 };
 
@@ -878,11 +886,13 @@ export class CourseHandler {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'assignment not found' }));
     }
-    if (assignment.status !== 'PUBLISHED') {
+    const githubUser = req.user.github_username;
+    const isPreviewForSolutionUser = assignment.status === 'PREVIEW'
+      && isSameGithubUser(this._getAssignmentWithCourse(id)?.solution_github_user, githubUser);
+    if (assignment.status !== 'PUBLISHED' && !isPreviewForSolutionUser) {
       res.writeHead(422, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'assignment not published' }));
     }
-    const githubUser = req.user.github_username;
 
     // If no GitHub client or no repo_prefix/template_repo, accept immediately and skip provisioning
     if (!this._githubClient || !assignment.template_repo || !assignment.repo_prefix) {

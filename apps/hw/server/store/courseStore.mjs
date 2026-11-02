@@ -382,8 +382,11 @@ export function makeCourseStore(dbPath) {
       CASE WHEN aa.github_user IS NOT NULL THEN 1 ELSE 0 END AS accepted,
       aa.repo_url, aa.pr_url
     FROM assignments a
-    LEFT JOIN assignment_acceptances aa ON aa.assignment_id = a.id AND aa.github_user = ?
-    WHERE a.course_id = ? AND a.status != 'UNPUBLISHED'
+    JOIN courses c ON c.id = a.course_id
+    LEFT JOIN assignment_acceptances aa ON aa.assignment_id = a.id AND aa.github_user = @github_user
+    WHERE a.course_id = @course_id
+      AND (a.status NOT IN ('UNPUBLISHED', 'PREVIEW')
+        OR (a.status = 'PREVIEW' AND c.solution_github_user = @github_user COLLATE NOCASE))
     ORDER BY a.created_at DESC
   `);
   const stmtAcceptAssignment = db.prepare(
@@ -417,7 +420,7 @@ export function makeCourseStore(dbPath) {
   }
 
   function listStudentAssignments(course_id, github_user) {
-    return stmtListStudentAssignments.all(github_user, course_id)
+    return stmtListStudentAssignments.all({ github_user, course_id })
       .map(a => ({ ...a, accepted: a.accepted === 1 }));
   }
 

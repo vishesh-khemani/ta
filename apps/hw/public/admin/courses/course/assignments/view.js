@@ -2,15 +2,20 @@ import { renderUserBadge } from '/user.js';
 
 const STATUS_LABELS = {
   UNPUBLISHED: 'Unpublished',
+  PREVIEW: 'Preview',
   PUBLISHED: 'Published',
   LOCKED: 'Locked',
   SOLUTION: 'Solution',
 };
 
 const TRANSITIONS = {
-  UNPUBLISHED: [{ to: 'PUBLISHED', label: 'Publish', dir: 'forward' }],
-  PUBLISHED: [
+  UNPUBLISHED: [{ to: 'PREVIEW', label: 'Preview', dir: 'forward' }],
+  PREVIEW: [
     { to: 'UNPUBLISHED', label: 'Unpublish', dir: 'backward' },
+    { to: 'PUBLISHED', label: 'Publish', dir: 'forward' },
+  ],
+  PUBLISHED: [
+    { to: 'PREVIEW', label: 'Back to Preview', dir: 'backward' },
     { to: 'LOCKED', label: 'Lock', dir: 'forward' },
   ],
   LOCKED: [

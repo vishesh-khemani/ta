@@ -29,6 +29,8 @@ npm run dev
 
 Most routes are admin-only. Graders (roster role `TA` or `Teacher`, case-insensitive) may also read their own courses via `GET /api/courses/:id`, `GET /api/courses/:id/assignments` (full list, including unpublished) and `GET /api/assignments/:id`.
 
+Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED` → `SOLUTION`. In `PREVIEW`, only the course's `solution_github_user` can see and accept the assignment, so the solution repo can be set up before students get access.
+
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `GET/POST` | `/api/courses` | List or create courses |

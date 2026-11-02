@@ -952,6 +952,35 @@ test('courseStore listStudentAssignments: marks accepted status per assignment',
   }
 });
 
+test('courseStore listStudentAssignments: PREVIEW assignments are visible only to the solution user', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, createAssignment, updateAssignment, listStudentAssignments } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org', solution_github_user: 'Sol-User' });
+    const a = createAssignment({ course_id: course.id });
+    updateAssignment({ id: a.id, status: 'PREVIEW' });
+    assert.deepEqual(listStudentAssignments(course.id, 'alice-gh'), []);
+    const forSolution = listStudentAssignments(course.id, 'sol-user');
+    assert.equal(forSolution.length, 1);
+    assert.equal(forSolution[0].status, 'PREVIEW');
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore listStudentAssignments: PREVIEW is hidden when the course has no solution user', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, createAssignment, updateAssignment, listStudentAssignments } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    const a = createAssignment({ course_id: course.id });
+    updateAssignment({ id: a.id, status: 'PREVIEW' });
+    assert.deepEqual(listStudentAssignments(course.id, 'alice-gh'), []);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
 test('courseStore listStudentAssignments: excludes UNPUBLISHED assignments', () => {
   const dbPath = tmpDb();
   try {

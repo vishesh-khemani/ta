@@ -42,10 +42,11 @@ export class View {
       ? `${escapeHtml(course.name)} (${escapeHtml(course.github_org)})`
       : escapeHtml(course?.github_org ?? '');
 
-    const available = assignments.filter(a => a.status === 'PUBLISHED' && !a.accepted);
+    const available = assignments.filter(a => (a.status === 'PUBLISHED' || a.status === 'PREVIEW') && !a.accepted);
     const accepted = assignments.filter(a => a.accepted);
 
     const STATUS_COLORS = {
+      PREVIEW: 'background:#e0f2fe;color:#075985',
       PUBLISHED: 'background:#dcfce7;color:#166534',
       LOCKED: 'background:#fef9c3;color:#854d0e',
       SOLUTION: 'background:#f3e8ff;color:#6b21a8',

@@ -2,6 +2,7 @@ import { renderUserBadge } from '/user.js';
 
 const STATUS_LABELS = {
   UNPUBLISHED: 'Unpublished',
+  PREVIEW: 'Preview',
   PUBLISHED: 'Published',
   LOCKED: 'Locked',
   SOLUTION: 'Solution',

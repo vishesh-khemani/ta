@@ -678,8 +678,10 @@ test('courseHandler patchAssignment: returns 422 for LOCKED -> UNPUBLISHED', asy
 });
 
 const VALID_TRANSITIONS = [
-  ['UNPUBLISHED', 'PUBLISHED'],
-  ['PUBLISHED', 'UNPUBLISHED'],
+  ['UNPUBLISHED', 'PREVIEW'],
+  ['PREVIEW', 'UNPUBLISHED'],
+  ['PREVIEW', 'PUBLISHED'],
+  ['PUBLISHED', 'PREVIEW'],
   ['PUBLISHED', 'LOCKED'],
   ['LOCKED', 'PUBLISHED'],
 ];
@@ -744,6 +746,37 @@ test('courseHandler acceptAssignment: returns 422 when assignment is LOCKED', as
   const { res, get } = makeRes();
   await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept' }), res);
   assert.equal(get().statusCode, 422);
+});
+
+test('courseHandler patchAssignment: returns 422 for UNPUBLISHED -> PUBLISHED (must preview first)', async () => {
+  const assignment = { id: 1, course_id: 1, template_repo: null, status: 'UNPUBLISHED', created_at: '2026-06-07 12:00:00' };
+  const handler = makeHandler({ getAssignment: (id) => id === 1 ? { ...assignment } : null });
+  const { res, get } = makeRes();
+  await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/1', body: { status: 'PUBLISHED' } }), res);
+  assert.equal(get().statusCode, 422);
+});
+
+test('courseHandler acceptAssignment: returns 200 on PREVIEW for the solution user (case-insensitive)', async () => {
+  const assignment = { id: 1, course_id: 1, template_repo: 'hw1', status: 'PREVIEW', created_at: '2026-06-07 12:00:00' };
+  const handler = makeHandler({
+    getAssignment: (id) => id === 1 ? assignment : null,
+    getAssignmentWithCourse: () => ({ ...assignment, github_org: 'my-org', solution_github_user: 'Sol-User' }),
+  });
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept', username: 'sol-user' }), res);
+  assert.equal(get().statusCode, 200);
+});
+
+test('courseHandler acceptAssignment: returns 422 on PREVIEW for anyone but the solution user', async () => {
+  const assignment = { id: 1, course_id: 1, template_repo: 'hw1', status: 'PREVIEW', created_at: '2026-06-07 12:00:00' };
+  const handler = makeHandler({
+    getAssignment: (id) => id === 1 ? assignment : null,
+    getAssignmentWithCourse: () => ({ ...assignment, github_org: 'my-org', solution_github_user: 'sol-user' }),
+  });
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept', username: 'student' }), res);
+  assert.equal(get().statusCode, 422);
+  assert.equal(get().body.error, 'assignment not published');
 });
 
 test('courseHandler acceptAssignment: returns 200 with assignment on PUBLISHED', async () => {
