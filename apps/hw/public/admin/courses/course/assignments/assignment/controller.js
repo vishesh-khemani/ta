@@ -48,6 +48,7 @@ class AssignmentDetailController {
   _bindViewHandlers() {
     this._view.onRefreshRepoInfo(() => this._refreshRepoInfo({ force: true }));
     this._view.onUpdateStaleRepos(() => this._updateStaleRepos());
+    this._view.onResendInvites(() => this._resendInvites());
     this._view.onLockAssignment(() => this._lockAssignment());
     this._view.onUnlockAssignment(() => this._unlockAssignment());
     this._view.onOpenSolution(() => this._openSolution());
@@ -127,6 +128,20 @@ class AssignmentDetailController {
     } finally {
       this._view.setCloseSolutionLoading(false);
       this._refreshRepoInfo({ force: false });
+    }
+  }
+
+  async _resendInvites() {
+    if (!confirm('Re-invite every student who can\'t access their repo and has no pending invitation?')) return;
+    this._view.setResendInvitesLoading(true);
+    try {
+      const result = await this._model.resendInvites(this._assignmentId);
+      this._view.showResendInvitesResult(result);
+      await this._refreshRepoInfo({ force: true });
+    } catch (err) {
+      this._view.showResendInvitesResult({ resent: [], failed: [{ github_user: '', error: err.message }] });
+    } finally {
+      this._view.setResendInvitesLoading(false);
     }
   }
 

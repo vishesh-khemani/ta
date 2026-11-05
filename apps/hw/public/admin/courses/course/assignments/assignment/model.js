@@ -33,6 +33,15 @@ export class AssignmentDetailModel {
     return res.json();
   }
 
+  async resendInvites(id) {
+    const res = await fetch(`/api/assignments/${id}/resend-invites`, { method: 'POST' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error ?? 'Failed to resend invites');
+    }
+    return res.json();
+  }
+
   async lockAssignment(id) {
     const res = await fetch(`/api/assignments/${id}/lock`, { method: 'POST' });
     if (!res.ok) {

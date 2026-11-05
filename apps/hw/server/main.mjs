@@ -112,6 +112,7 @@ router.addRoute('DELETE', url => /^\/api\/assignments\/\d+$/.test(url), courseHa
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/accept$/.test(url), courseHandler.acceptAssignment());
 router.addRoute('GET', url => /^\/api\/assignments\/\d+\/repo-info$/.test(url), courseHandler.getAssignmentRepoInfo());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/update-stale-repos$/.test(url), courseHandler.updateStaleRepos());
+router.addRoute('POST', url => /^\/api\/assignments\/\d+\/resend-invites$/.test(url), courseHandler.resendInvites());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/lock$/.test(url), courseHandler.lockAssignment());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/unlock$/.test(url), courseHandler.unlockAssignment());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/open-solution$/.test(url), courseHandler.openSolution());

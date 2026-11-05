@@ -82,6 +82,14 @@ export function makeGithubClient({ token }) {
     if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} adding collaborator ${username} to ${owner}/${repo}`);
   }
 
+  // Effective permission: 'admin' | 'write' | 'read' | 'none'. A pending
+  // invitation doesn't count, so an invitee who hasn't accepted reads as 'none'.
+  async function getCollaboratorPermission(owner, repo, username) {
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/collaborators/${username}/permission`, { headers });
+    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} getting ${username}'s permission on ${owner}/${repo}`);
+    return (await res.json()).permission;
+  }
+
   async function removeCollaborator(owner, repo, username) {
     const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/collaborators/${username}`, {
       method: 'DELETE',
@@ -231,5 +239,5 @@ export function makeGithubClient({ token }) {
     throw new Error(`Timed out waiting for repo ${owner}/${repo} to be ready`);
   }
 
-  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getRef, updateRepo, addCollaborator, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
+  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
 }

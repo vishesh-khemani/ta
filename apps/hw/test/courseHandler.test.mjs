@@ -106,6 +106,7 @@ function makeMockGithubClient(overrides = {}) {
     pollUntilReady: async () => ({ repoData: {}, defaultBranch: 'main', defaultBranchSha: 'abc123' }),
     updateRepo: async () => {},
     addCollaborator: async () => {},
+    getCollaboratorPermission: async () => 'write',
     removeCollaborator: async () => {},
     listRepoInvitations: async () => [],
     deleteRepoInvitation: async () => {},
@@ -461,6 +462,74 @@ test('courseHandler listAssignments: admin calls listAssignments not listStudent
   const { res } = makeRes();
   await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments' }), res);
   assert.equal(studentCalled, false);
+});
+
+test('courseHandler listAssignments: student view flags a pending invitation on an open accepted repo', async () => {
+  const course = { id: 1, github_org: 'my-org', name: null, created_at: '2026-06-07 12:00:00' };
+  const repo_url = 'https://github.com/my-org/hw1-Student';
+  let calledWith;
+  const handler = makeHandler({
+    getCourse: (id) => id === 1 ? course : null,
+    listStudentAssignments: () => [{ id: 2, course_id: 1, status: 'PUBLISHED', accepted: true, repo_url }],
+    githubClient: makeMockGithubClient({
+      listRepoInvitations: async (owner, repo) => {
+        calledWith = [owner, repo];
+        return [{ id: 9, invitee: { login: 'student' }, expired: false }, { id: 10, invitee: { login: 'ta' }, expired: true }];
+      },
+    }),
+  });
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'Student' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.deepEqual(calledWith, ['my-org', 'hw1-Student']);
+  assert.deepEqual(get().body.assignments[0].invite, { url: `${repo_url}/invitations`, expired: false });
+});
+
+test('courseHandler listAssignments: student view marks an expired invitation', async () => {
+  const course = { id: 1, github_org: 'my-org', name: null, created_at: '2026-06-07 12:00:00' };
+  const handler = makeHandler({
+    getCourse: (id) => id === 1 ? course : null,
+    listStudentAssignments: () => [{ id: 2, course_id: 1, status: 'PREVIEW', accepted: true, repo_url: 'https://github.com/my-org/hw1-student' }],
+    githubClient: makeMockGithubClient({
+      listRepoInvitations: async () => [{ id: 9, invitee: { login: 'student' }, expired: true }],
+    }),
+  });
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.equal(get().body.assignments[0].invite.expired, true);
+});
+
+test('courseHandler listAssignments: student view skips invite lookup for locked, unaccepted or invite-free repos', async () => {
+  const course = { id: 1, github_org: 'my-org', name: null, created_at: '2026-06-07 12:00:00' };
+  const lookedUp = [];
+  const handler = makeHandler({
+    getCourse: (id) => id === 1 ? course : null,
+    listStudentAssignments: () => [
+      { id: 2, course_id: 1, status: 'LOCKED', accepted: true, repo_url: 'https://github.com/my-org/hw1-student' },
+      { id: 3, course_id: 1, status: 'PUBLISHED', accepted: false, repo_url: null },
+      { id: 4, course_id: 1, status: 'PUBLISHED', accepted: true, repo_url: 'https://github.com/my-org/hw3-student' },
+    ],
+    githubClient: makeMockGithubClient({
+      listRepoInvitations: async (owner, repo) => { lookedUp.push(repo); return []; },
+    }),
+  });
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.deepEqual(lookedUp, ['hw3-student']);
+  assert.ok(get().body.assignments.every(a => a.invite === undefined));
+});
+
+test('courseHandler listAssignments: student view still loads when the invite lookup fails', async () => {
+  const course = { id: 1, github_org: 'my-org', name: null, created_at: '2026-06-07 12:00:00' };
+  const handler = makeHandler({
+    getCourse: (id) => id === 1 ? course : null,
+    listStudentAssignments: () => [{ id: 2, course_id: 1, status: 'PUBLISHED', accepted: true, repo_url: 'https://github.com/my-org/hw1-student' }],
+    githubClient: makeMockGithubClient({ listRepoInvitations: async () => { throw new Error('rate limited'); } }),
+  });
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.assignments[0].invite, undefined);
 });
 
 test('courseHandler listAssignments: returns 404 when course not found', async () => {
@@ -936,6 +1005,8 @@ function makeRepoInfoGithubClient(overrides = {}) {
       { commit: { committer: { date: '2026-06-07T10:00:00Z' }, author: { date: '2026-06-07T10:00:00Z' } } },
       { commit: { committer: { date: '2026-06-06T09:00:00Z' }, author: { date: '2026-06-06T09:00:00Z' } } },
     ],
+    getCollaboratorPermission: async () => 'write',
+    listRepoInvitations: async () => [],
     ...overrides,
   };
 }
@@ -1232,6 +1303,49 @@ test('courseHandler getAssignmentRepoInfo: fetches template HEAD using course gi
   assert.equal(repoName, 'hw1');
   assert.equal(refOwner, 'my-org');
   assert.equal(refRepo, 'hw1');
+});
+
+test('courseHandler getAssignmentRepoInfo: reports write access with no invite', async () => {
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? REPO_INFO_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? REPO_INFO_COURSE : null,
+    getAssignmentPeople: () => REPO_INFO_PEOPLE,
+    githubClient: makeRepoInfoGithubClient(),
+  });
+  const { res, get } = makeRes();
+  await handler.getAssignmentRepoInfo()(makeReq({ url: '/api/assignments/5/repo-info' }), res);
+  assert.equal(get().body.repoInfo[0].access, 'write');
+  assert.equal(get().body.repoInfo[0].invite, null);
+});
+
+test('courseHandler getAssignmentRepoInfo: reports a student stuck on an expired invite', async () => {
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? REPO_INFO_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? REPO_INFO_COURSE : null,
+    getAssignmentPeople: () => REPO_INFO_PEOPLE,
+    githubClient: makeRepoInfoGithubClient({
+      getCollaboratorPermission: async () => 'none',
+      listRepoInvitations: async () => [{ id: 1, invitee: { login: 'ta' }, expired: false }, { id: 2, invitee: { login: 'Alice' }, expired: true }],
+    }),
+  });
+  const { res, get } = makeRes();
+  await handler.getAssignmentRepoInfo()(makeReq({ url: '/api/assignments/5/repo-info' }), res);
+  assert.equal(get().body.repoInfo[0].access, 'none');
+  assert.equal(get().body.repoInfo[0].invite, 'expired');
+});
+
+test('courseHandler getAssignmentRepoInfo: access is null when the permission lookup fails, without blanking other info', async () => {
+  const handler = makeHandler({
+    getAssignment: (id) => id === 5 ? REPO_INFO_ASSIGNMENT : null,
+    getCourse: (id) => id === 1 ? REPO_INFO_COURSE : null,
+    getAssignmentPeople: () => REPO_INFO_PEOPLE,
+    githubClient: makeRepoInfoGithubClient({ getCollaboratorPermission: async () => { throw new Error('boom'); } }),
+  });
+  const { res, get } = makeRes();
+  await handler.getAssignmentRepoInfo()(makeReq({ url: '/api/assignments/5/repo-info' }), res);
+  assert.equal(get().body.repoInfo[0].access, null);
+  assert.equal(get().body.repoInfo[0].commit_count, 2);
+  assert.equal(get().body.repoInfo[0].errors, undefined);
 });
 
 test('courseHandler getAssignmentRepoInfo: latest_commit_at is null when no commits', async () => {
@@ -2642,4 +2756,84 @@ test('courseHandler: grader still cannot use admin-only endpoints', async () => 
   const { res, get } = makeRes();
   await handler.listPeople()(makeReq({ url: '/api/courses/1/people', username: 'ta-user' }), res);
   assert.equal(get().statusCode, 403);
+});
+
+// resendInvites
+
+const RESEND_PEOPLE = [
+  { id: 10, github_user: 'has-write', repo_url: 'https://github.com/my-org/hw1-has-write' },
+  { id: 11, github_user: 'pending', repo_url: 'https://github.com/my-org/hw1-pending' },
+  { id: 12, github_user: 'expired', repo_url: 'https://github.com/my-org/hw1-expired' },
+  { id: 13, github_user: 'declined', repo_url: 'https://github.com/my-org/hw1-declined' },
+  { id: 14, github_user: 'not-accepted', repo_url: null },
+];
+
+function makeResendGithubClient(calls) {
+  const invitesByRepo = {
+    'hw1-pending': [{ id: 1, invitee: { login: 'pending' }, expired: false }],
+    'hw1-expired': [{ id: 2, invitee: { login: 'expired' }, expired: true }, { id: 3, invitee: { login: 'ta' }, expired: true }],
+  };
+  return makeMockGithubClient({
+    getCollaboratorPermission: async (owner, repo, user) => user === 'has-write' ? 'write' : 'none',
+    listRepoInvitations: async (owner, repo) => invitesByRepo[repo] ?? [],
+    deleteRepoInvitation: async (owner, repo, invId) => { calls.push(['delete', repo, invId]); },
+    addCollaborator: async (owner, repo, user, permission) => { calls.push(['add', repo, user, permission]); },
+  });
+}
+
+function makeResendHandler({ status = 'PUBLISHED', calls = [], githubClient } = {}) {
+  return makeHandler({
+    getAssignment: (id) => id === 5 ? { id: 5, course_id: 1, status } : null,
+    getAssignmentPeople: () => RESEND_PEOPLE,
+    getAssignmentWithCourse: () => ({ solution_github_user: 'solver' }),
+    githubClient: githubClient ?? makeResendGithubClient(calls),
+  });
+}
+
+test('courseHandler resendInvites: returns 403 for non-admin user', async () => {
+  const { res, get } = makeRes();
+  await makeResendHandler().resendInvites()(makeReq({ method: 'POST', url: '/api/assignments/5/resend-invites', username: 'student' }), res);
+  assert.equal(get().statusCode, 403);
+});
+
+test('courseHandler resendInvites: returns 422 for an unpublished assignment', async () => {
+  const { res, get } = makeRes();
+  await makeResendHandler({ status: 'UNPUBLISHED' }).resendInvites()(makeReq({ method: 'POST', url: '/api/assignments/5/resend-invites' }), res);
+  assert.equal(get().statusCode, 422);
+});
+
+test('courseHandler resendInvites: replaces expired invites and re-invites declined students, leaving others alone', async () => {
+  const calls = [];
+  const { res, get } = makeRes();
+  await makeResendHandler({ calls }).resendInvites()(makeReq({ method: 'POST', url: '/api/assignments/5/resend-invites' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.deepEqual(get().body.resent.map(r => r.github_user).sort(), ['declined', 'expired']);
+  assert.deepEqual(get().body.failed, []);
+  assert.deepEqual(calls.filter(c => c[0] === 'delete'), [['delete', 'hw1-expired', 2]]);
+  assert.deepEqual(calls.filter(c => c[0] === 'add').sort(), [
+    ['add', 'hw1-declined', 'declined', 'push'],
+    ['add', 'hw1-expired', 'expired', 'push'],
+  ]);
+  // the expired invite must be gone before the new one is sent
+  assert.ok(calls.findIndex(c => c[0] === 'delete') < calls.findIndex(c => c[1] === 'hw1-expired' && c[0] === 'add'));
+});
+
+test('courseHandler resendInvites: invites with read permission once the assignment is locked', async () => {
+  const calls = [];
+  const { res } = makeRes();
+  await makeResendHandler({ status: 'LOCKED', calls }).resendInvites()(makeReq({ method: 'POST', url: '/api/assignments/5/resend-invites' }), res);
+  assert.ok(calls.filter(c => c[0] === 'add').every(c => c[3] === 'pull'));
+});
+
+test('courseHandler resendInvites: reports per-student failures and clears the repo-info cache', async () => {
+  const calls = [];
+  const githubClient = makeResendGithubClient(calls);
+  githubClient.addCollaborator = async (owner, repo, user) => { if (user === 'declined') throw new Error('GitHub API 422'); };
+  const handler = makeResendHandler({ githubClient });
+  handler._repoInfoCache.set(5, { data: [], fetchedAt: 0 });
+  const { res, get } = makeRes();
+  await handler.resendInvites()(makeReq({ method: 'POST', url: '/api/assignments/5/resend-invites' }), res);
+  assert.deepEqual(get().body.resent, [{ github_user: 'expired' }]);
+  assert.deepEqual(get().body.failed, [{ github_user: 'declined', error: 'GitHub API 422' }]);
+  assert.equal(handler._repoInfoCache.has(5), false);
 });

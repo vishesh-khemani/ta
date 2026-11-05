@@ -52,6 +52,14 @@ export class View {
       SOLUTION: 'background:#f3e8ff;color:#6b21a8',
     };
 
+    function inviteNotice(invite) {
+      if (!invite) return '';
+      if (invite.expired) {
+        return `<div class="invite-notice invite-expired">Your GitHub invitation to this repo expired, so you can't push to it yet. Ask your instructor to resend it.</div>`;
+      }
+      return `<div class="invite-notice">You can't push to this repo until you <a href="${escapeHtml(invite.url)}" target="_blank" rel="noopener">accept the GitHub invitation</a>.</div>`;
+    }
+
     function assignmentRow(a, showAccept) {
       const label = escapeHtml(a.template_repo ?? 'Assignment');
       const color = STATUS_COLORS[a.status] ?? '';
@@ -62,7 +70,7 @@ export class View {
       const btn = showAccept
         ? `<button class="accept-btn" data-assignment-id="${a.id}">Accept</button>`
         : '';
-      return `<li class="assignment-item" data-assignment-id="${a.id}">${label} ${badge} ${links ? `${links} ` : ''}${btn}</li>`;
+      return `<li class="assignment-item" data-assignment-id="${a.id}">${label} ${badge} ${links ? `${links} ` : ''}${btn}${inviteNotice(a.invite)}</li>`;
     }
 
     const availableHtml = available.length

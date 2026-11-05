@@ -13,6 +13,23 @@ function isSameGithubUser(a, b) {
 // Roster roles (case-insensitive) that may grade a course in the grade app.
 const GRADER_ROLES = new Set(['ta', 'teacher']);
 
+// Students outside the org only get access to their repo once they accept
+// GitHub's collaborator invitation. Summarise where a student stands so the
+// admin page can show who is stuck.
+function summarizeAccess(permission, invitations, githubUser) {
+  const invite = invitations.find(inv => isSameGithubUser(inv.invitee?.login, githubUser));
+  return {
+    access: permission === 'admin' ? 'write' : permission,
+    invite: invite ? (invite.expired ? 'expired' : 'pending') : null,
+  };
+}
+
+function hasAccess(permission, wanted) {
+  return wanted === 'push'
+    ? permission === 'write' || permission === 'admin'
+    : permission === 'read' || permission === 'write' || permission === 'admin';
+}
+
 const TEMPLATE_UPDATE_MESSAGE = 'Push template update';
 
 // The questions branch should only ever hold the template's initial commit and
@@ -94,7 +111,10 @@ export class CourseHandler {
   }
 
   listAssignments() {
-    return (req, res) => this._listAssignmentsHandler(req, res);
+    return (req, res) => this._listAssignmentsHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
   }
 
   createAssignment() {
@@ -107,6 +127,13 @@ export class CourseHandler {
 
   getAssignmentRepoInfo() {
     return (req, res) => this._getAssignmentRepoInfoHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  resendInvites() {
+    return (req, res) => this._resendInvitesHandler(req, res).catch(err => {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));
     });
@@ -282,7 +309,7 @@ export class CourseHandler {
     }
   }
 
-  _listAssignmentsHandler(req, res) {
+  async _listAssignmentsHandler(req, res) {
     const segments = new URL(req.url, 'http://localhost').pathname.split('/');
     const id = parseInt(segments[segments.length - 2], 10);
     if (!Number.isFinite(id)) {
@@ -296,9 +323,28 @@ export class CourseHandler {
     }
     const assignments = this._canGrade(req, id)
       ? this._listAssignments(id)
-      : this._listStudentAssignments(id, req.user.github_username);
+      : await this._withPendingInvites(this._listStudentAssignments(id, req.user.github_username), req.user.github_username);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ assignments }));
+  }
+
+  // Students outside the org only get repo access once they accept GitHub's
+  // collaborator invitation, so surface any invitation still waiting on them.
+  // Only open assignments matter: locked repos are read-only anyway.
+  async _withPendingInvites(assignments, githubUser) {
+    if (!this._githubClient) return assignments;
+    return Promise.all(assignments.map(async a => {
+      if (!a.accepted || !a.repo_url || (a.status !== 'PUBLISHED' && a.status !== 'PREVIEW')) return a;
+      const match = a.repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
+      if (!match) return a;
+      try {
+        const invitations = await this._githubClient.listRepoInvitations(match[1], match[2]);
+        const invite = invitations.find(inv => isSameGithubUser(inv.invitee?.login, githubUser));
+        return invite ? { ...a, invite: { url: `${a.repo_url}/invitations`, expired: !!invite.expired } } : a;
+      } catch {
+        return a; // invite status is best-effort; never block the page on it
+      }
+    }));
   }
 
   _getAssignmentDetailHandler(req, res) {
@@ -380,10 +426,15 @@ export class CourseHandler {
       if (!match) return { github_user, error: 'invalid repo_url' };
       const [, owner, repo] = match;
 
-      const [commitsResult, questionsRefResult] = await Promise.allSettled([
+      const [commitsResult, questionsRefResult, permissionResult, invitationsResult] = await Promise.allSettled([
         this._githubClient.listCommits(owner, repo, { author: github_user, perPage: 100 }),
         this._githubClient.getRef(owner, repo, 'heads/questions'),
+        this._githubClient.getCollaboratorPermission(owner, repo, github_user),
+        this._githubClient.listRepoInvitations(owner, repo),
       ]);
+      const access = permissionResult.status === 'fulfilled' && invitationsResult.status === 'fulfilled'
+        ? summarizeAccess(permissionResult.value, invitationsResult.value, github_user)
+        : { access: null, invite: null };
 
       const commitCount = commitsResult.status === 'fulfilled' ? commitsResult.value.length : null;
       const latestCommitAt = commitsResult.status === 'fulfilled' && commitsResult.value.length > 0
@@ -414,6 +465,7 @@ export class CourseHandler {
         latest_commit_at: latestCommitAt,
         questions_stale: questionsStale,
         questions_modified: questionsModified,
+        ...access,
         ...(errors.length ? { errors } : {}),
       };
     }));
@@ -537,6 +589,65 @@ export class CourseHandler {
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ pushed, autoMerged: autoMergedCount, failed }));
+  }
+
+  // Re-invite every student who lacks the access the assignment's status calls
+  // for and has no live invitation: expired invites are deleted and replaced,
+  // and students who declined (or were never invited) get a fresh one.
+  async _resendInvitesHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (assignment.status === 'UNPUBLISHED') {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment is UNPUBLISHED' }));
+    }
+    if (!this._githubClient) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'github not configured' }));
+    }
+
+    const solutionGithubUser = this._getAssignmentWithCourse(id)?.solution_github_user;
+    const repoOpen = assignment.status === 'PUBLISHED' || assignment.status === 'PREVIEW';
+    const students = this._getAssignmentPeople(id).filter(p => p.repo_url && p.github_user);
+
+    const results = await Promise.allSettled(students.map(async ({ github_user, repo_url }) => {
+      const match = repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
+      if (!match) throw new Error(`invalid repo_url: ${repo_url}`);
+      const [, owner, repo] = match;
+      // Mirrors lock/unlock: the solution user keeps write access throughout.
+      const wanted = repoOpen || isSameGithubUser(github_user, solutionGithubUser) ? 'push' : 'pull';
+      const [permission, invitations] = await Promise.all([
+        this._githubClient.getCollaboratorPermission(owner, repo, github_user),
+        this._githubClient.listRepoInvitations(owner, repo),
+      ]);
+      if (hasAccess(permission, wanted)) return null;
+      const mine = invitations.filter(inv => isSameGithubUser(inv.invitee?.login, github_user));
+      if (mine.some(inv => !inv.expired)) return null;
+      await Promise.all(mine.map(inv => this._githubClient.deleteRepoInvitation(owner, repo, inv.id)));
+      await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
+      return { github_user };
+    }));
+
+    const resent = results
+      .map(r => r.status === 'fulfilled' ? r.value : null)
+      .filter(Boolean);
+    const failed = results
+      .map((r, i) => r.status === 'rejected' ? { github_user: students[i].github_user, error: r.reason?.message ?? String(r.reason) } : null)
+      .filter(Boolean);
+
+    this._repoInfoCache.delete(id);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ resent, failed }));
   }
 
   async _lockAssignmentHandler(req, res) {

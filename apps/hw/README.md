@@ -43,6 +43,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/courses/:id/assignments` | Create an assignment |
 | `GET/PATCH/DELETE` | `/api/assignments/:id` | Manage an assignment |
 | `POST` | `/api/assignments/:id/accept` | Create GitHub repos for all students |
+| `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced) |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
 

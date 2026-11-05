@@ -58,6 +58,7 @@ export class AssignmentDetailView {
         <h2>People</h2>
         ${people.length > 0 ? `<button id="refresh-repo-btn">Refresh repo info</button>` : ''}
         ${people.length > 0 ? `<button id="update-stale-repos-btn">Update stale repos</button>` : ''}
+        ${people.length > 0 && assignment.status !== 'UNPUBLISHED' ? `<button id="resend-invites-btn" title="Re-invite students who can't access their repo and have no live invitation">Resend invites</button>` : ''}
       </div>
       ${people.length === 0
         ? '<p class="empty">No people enrolled in this course.</p>'
@@ -68,6 +69,7 @@ export class AssignmentDetailView {
                 <th>GitHub</th>
                 <th>Repo</th>
                 <th>PR</th>
+                <th>Access</th>
                 <th>Commits</th>
                 <th>Latest Commit</th>
                 <th>Questions Stale</th>
@@ -262,6 +264,32 @@ export class AssignmentDetailView {
     btn.insertAdjacentHTML('afterend', `<span class="${cls}">${escapeHtml(msg)}</span>`);
   }
 
+  onResendInvites(fn) {
+    const btn = document.getElementById('resend-invites-btn');
+    if (btn) btn.addEventListener('click', fn);
+  }
+
+  setResendInvitesLoading(loading) {
+    const btn = document.getElementById('resend-invites-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Resending...' : 'Resend invites';
+  }
+
+  showResendInvitesResult({ resent, failed }) {
+    const btn = document.getElementById('resend-invites-btn');
+    if (!btn) return;
+    btn.parentElement.querySelector('.resend-invites-result')?.remove();
+    let msg = resent.length === 0
+      ? 'No invites needed resending.'
+      : `Resent ${resent.length} invite(s): ${resent.map(r => r.github_user).join(', ')}.`;
+    if (failed.length) {
+      msg += ` ${failed.length} failed: ${failed.map(f => f.github_user ? `${f.github_user}: ${f.error}` : f.error).join('; ')}`;
+    }
+    const cls = failed.length ? 'resend-invites-result result-failed' : 'resend-invites-result';
+    btn.insertAdjacentHTML('afterend', `<span class="${cls}">${escapeHtml(msg)}</span>`);
+  }
+
   updateRepoInfo(repoInfo, { cached = false, fetchedAt = null } = {}) {
     this._repoInfo = Object.fromEntries(repoInfo.map(r => [r.github_user, r]));
     const tbody = document.getElementById('people-tbody');
@@ -300,6 +328,7 @@ export class AssignmentDetailView {
       let commitCount = '<span class="none">-</span>';
       let latestCommit = '<span class="none">-</span>';
       let questionsStale = '<span class="none">-</span>';
+      const access = info ? formatAccess(info) : '<span class="none">-</span>';
 
       if (info) {
         commitCount = info.commit_count != null
@@ -329,12 +358,24 @@ export class AssignmentDetailView {
           <td>${p.github_user ? escapeHtml(p.github_user) : '<span class="none">-</span>'}</td>
           <td>${p.repo_url ? `<a href="${escapeHtml(p.repo_url)}" target="_blank">Repo</a>` : '<span class="none">-</span>'}</td>
           <td>${p.pr_url ? `<a href="${escapeHtml(p.pr_url)}" target="_blank">PR</a>` : '<span class="none">-</span>'}</td>
+          <td>${access}</td>
           <td>${commitCount}</td>
           <td>${latestCommit}</td>
           <td>${questionsStale}</td>
         </tr>`;
     }).join('');
   }
+}
+
+function formatAccess({ access, invite }) {
+  if (access === 'write') return '<span class="access-ok">Write</span>';
+  if (access === 'read') {
+    return invite === 'pending' ? '<span class="access-ok">Read</span> <span class="access-warn">(invite pending)</span>' : '<span class="access-ok">Read</span>';
+  }
+  if (invite === 'pending') return '<span class="access-warn" title="Student hasn\'t accepted the GitHub invitation yet">Invite pending</span>';
+  if (invite === 'expired') return '<span class="access-bad" title="GitHub invitations expire after 7 days">Invite expired</span>';
+  if (access === 'none') return '<span class="access-bad" title="No access and no invitation (declined, or never invited)">No access</span>';
+  return '<span class="none">-</span>';
 }
 
 function formatRole(role) {
