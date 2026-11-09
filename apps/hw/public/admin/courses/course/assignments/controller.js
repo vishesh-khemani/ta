@@ -23,7 +23,7 @@ class AssignmentsController {
     }
     this._view.showUser(user);
     this._view.onSubmit(({ template_repo, repo_prefix }) => this._onCreate({ template_repo, repo_prefix }));
-    this._view.onDelete((id) => this._onDelete(id));
+    this._view.onDelete((id, name) => this._onDelete(id, name));
     this._view.onTransition((id, status) => this._onTransition(id, status));
     this._view.onFormOpen(() => this._loadRepos());
 
@@ -78,7 +78,8 @@ class AssignmentsController {
     }
   }
 
-  async _onDelete(id) {
+  async _onDelete(id, name) {
+    if (!confirm(`Delete ${name}? Any acceptances (e.g. the solution user's) are removed too; GitHub repos are left in place.`)) return;
     try {
       await this._model.deleteAssignment(id);
       const { assignments } = await this._model.getAssignments(this._courseId);

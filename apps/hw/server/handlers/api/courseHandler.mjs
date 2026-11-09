@@ -41,6 +41,10 @@ function isTemplateOwnedCommit(commit) {
 
 // PREVIEW sits between UNPUBLISHED and PUBLISHED: the assignment is visible to
 // (and acceptable by) only the course's solution_github_user.
+// Past PREVIEW, students have accepted and their repos hang off the
+// assignment, so deleting it would orphan them. Move it back to PREVIEW first.
+const DELETABLE_STATUSES = new Set(['UNPUBLISHED', 'PREVIEW']);
+
 const ALLOWED_TRANSITIONS = {
   UNPUBLISHED: new Set(['PREVIEW']),
   PREVIEW: new Set(['UNPUBLISHED', 'PUBLISHED']),
@@ -179,7 +183,14 @@ export class CourseHandler {
   }
 
   deleteAssignment() {
-    return (req, res) => this._deleteAssignmentHandler(req, res);
+    return (req, res) => {
+      try {
+        this._deleteAssignmentHandler(req, res);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    };
   }
 
   acceptAssignment() {
@@ -917,6 +928,15 @@ export class CourseHandler {
     if (!Number.isFinite(id)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const assignment = this._getAssignment(id);
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    if (!DELETABLE_STATUSES.has(assignment.status)) {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: `only UNPUBLISHED or PREVIEW assignments can be deleted (is ${assignment.status})` }));
     }
     try {
       this._deleteAssignment(id);

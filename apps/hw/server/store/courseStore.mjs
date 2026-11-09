@@ -366,6 +366,13 @@ export function makeCourseStore(dbPath) {
   }
 
   const stmtDeleteAssignment = db.prepare('DELETE FROM assignments WHERE id = ?');
+  const stmtDeleteAssignmentAcceptances = db.prepare('DELETE FROM assignment_acceptances WHERE assignment_id = ?');
+  // Acceptances reference the assignment, so they must go first or the
+  // foreign key check rejects the delete.
+  const deleteAssignmentTx = db.transaction((id) => {
+    stmtDeleteAssignmentAcceptances.run(id);
+    return stmtDeleteAssignment.run(id);
+  });
   const stmtGetAssignmentPeople = db.prepare(`
     SELECT p.id, p.github_user, cp.role,
       CASE WHEN aa.github_user IS NOT NULL THEN 1 ELSE 0 END AS accepted,
@@ -411,7 +418,7 @@ export function makeCourseStore(dbPath) {
   }
 
   function deleteAssignment(id) {
-    const result = stmtDeleteAssignment.run(id);
+    const result = deleteAssignmentTx(id);
     if (result.changes === 0) {
       const e = new Error('assignment not found');
       e.code = 'NOT_FOUND';

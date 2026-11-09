@@ -655,6 +655,24 @@ test('courseStore deleteAssignment: does not affect other assignments', () => {
   }
 });
 
+test('courseStore deleteAssignment: removes an assignment that has acceptances, along with them', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, createAssignment, acceptAssignment, deleteAssignment, getAssignment, getAcceptance } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'my-org' });
+    const a = createAssignment({ course_id: course.id, template_repo: 'hw1' });
+    const b = createAssignment({ course_id: course.id, template_repo: 'hw2' });
+    acceptAssignment({ assignment_id: a.id, github_user: 'alice' });
+    acceptAssignment({ assignment_id: b.id, github_user: 'alice' });
+    deleteAssignment(a.id);
+    assert.equal(getAssignment(a.id), null);
+    assert.equal(getAcceptance({ assignment_id: a.id, github_user: 'alice' }), null);
+    assert.notEqual(getAcceptance({ assignment_id: b.id, github_user: 'alice' }), null);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
 // addCoursePerson
 
 test('courseStore addCoursePerson: adds person to course and returns them', () => {

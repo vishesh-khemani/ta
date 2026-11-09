@@ -635,6 +635,17 @@ test('courseHandler createAssignment: template_repo is null when empty string', 
 
 // deleteAssignment
 
+test('courseHandler deleteAssignment: returns 500 instead of throwing when the store fails', async () => {
+  const handler = makeHandler({
+    getAssignment: () => ({ id: 1, status: 'UNPUBLISHED' }),
+    deleteAssignment: () => { throw new Error('FOREIGN KEY constraint failed'); },
+  });
+  const { res, get } = makeRes();
+  await handler.deleteAssignment()(makeReq({ method: 'DELETE', url: '/api/assignments/1' }), res);
+  assert.equal(get().statusCode, 500);
+  assert.equal(get().body.error, 'FOREIGN KEY constraint failed');
+});
+
 test('courseHandler deleteAssignment: returns 403 for non-admin user', async () => {
   const handler = makeHandler();
   const { res, get } = makeRes();
@@ -661,22 +672,49 @@ test('courseHandler deleteAssignment: returns 400 for non-integer id', async () 
 test('courseHandler deleteAssignment: returns 404 when assignment not found', async () => {
   const err = new Error('assignment not found');
   err.code = 'NOT_FOUND';
-  const handler = makeHandler({ deleteAssignment: () => { throw err; } });
+  const handler = makeHandler({ getAssignment: () => ({ id: 99, status: 'UNPUBLISHED' }), deleteAssignment: () => { throw err; } });
   const { res, get } = makeRes();
   await handler.deleteAssignment()(makeReq({ method: 'DELETE', url: '/api/assignments/99' }), res);
   assert.equal(get().statusCode, 404);
   assert.equal(get().body.error, 'assignment not found');
 });
 
-test('courseHandler deleteAssignment: returns 204 on success', async () => {
-  const handler = makeHandler();
-  const stored = { id: 1, course_id: 1, template_repo: 'hw1', status: 'UNPUBLISHED', created_at: '2026-06-07 12:00:00' };
-  let deletedId;
-  const h = makeHandler({ deleteAssignment: (id) => { deletedId = id; } });
+for (const status of ['UNPUBLISHED', 'PREVIEW']) {
+  test(`courseHandler deleteAssignment: returns 204 for a ${status} assignment`, async () => {
+    let deletedId;
+    const h = makeHandler({
+      getAssignment: (id) => id === 1 ? { id: 1, course_id: 1, template_repo: 'hw1', status } : null,
+      deleteAssignment: (id) => { deletedId = id; },
+    });
+    const { res, get } = makeRes();
+    await h.deleteAssignment()(makeReq({ method: 'DELETE', url: '/api/assignments/1' }), res);
+    assert.equal(get().statusCode, 204);
+    assert.equal(deletedId, 1);
+  });
+}
+
+for (const status of ['PUBLISHED', 'LOCKED', 'SOLUTION']) {
+  test(`courseHandler deleteAssignment: refuses with 422 for a ${status} assignment`, async () => {
+    let deleted = false;
+    const h = makeHandler({
+      getAssignment: () => ({ id: 1, course_id: 1, template_repo: 'hw1', status }),
+      deleteAssignment: () => { deleted = true; },
+    });
+    const { res, get } = makeRes();
+    await h.deleteAssignment()(makeReq({ method: 'DELETE', url: '/api/assignments/1' }), res);
+    assert.equal(get().statusCode, 422);
+    assert.match(get().body.error, new RegExp(status));
+    assert.equal(deleted, false);
+  });
+}
+
+test('courseHandler deleteAssignment: returns 404 without deleting when the assignment does not exist', async () => {
+  let deleted = false;
+  const h = makeHandler({ getAssignment: () => null, deleteAssignment: () => { deleted = true; } });
   const { res, get } = makeRes();
-  await h.deleteAssignment()(makeReq({ method: 'DELETE', url: '/api/assignments/1' }), res);
-  assert.equal(get().statusCode, 204);
-  assert.equal(deletedId, 1);
+  await h.deleteAssignment()(makeReq({ method: 'DELETE', url: '/api/assignments/42' }), res);
+  assert.equal(get().statusCode, 404);
+  assert.equal(deleted, false);
 });
 
 // patchAssignment

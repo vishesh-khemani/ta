@@ -1,5 +1,8 @@
 import { renderUserBadge } from '/user.js';
 
+// Mirrors the server: later statuses have student repos attached.
+const DELETABLE_STATUSES = new Set(['UNPUBLISHED', 'PREVIEW']);
+
 const STATUS_LABELS = {
   UNPUBLISHED: 'Unpublished',
   PREVIEW: 'Preview',
@@ -74,7 +77,7 @@ export class AssignmentsView {
       const btn = e.target.closest('.delete-btn');
       if (!btn) return;
       const id = parseInt(btn.dataset.id, 10);
-      handler(id);
+      handler(id, btn.dataset.name);
     });
   }
 
@@ -174,7 +177,7 @@ export class AssignmentsView {
               <td>${a.repo_prefix ? escapeHtml(a.repo_prefix) : '<span class="none">-</span>'}</td>
               <td><span class="status status-${a.status.toLowerCase()}">${escapeHtml(STATUS_LABELS[a.status] ?? a.status)}</span></td>
               <td class="created-at">${formatDate(a.created_at)}</td>
-              <td class="actions">${transitionBtns}<button class="delete-btn" data-id="${a.id}">Delete</button></td>
+              <td class="actions">${transitionBtns}${DELETABLE_STATUSES.has(a.status) ? `<button class="delete-btn" data-id="${a.id}" data-name="${escapeHtml(a.template_repo ?? 'this assignment')}">Delete</button>` : ''}</td>
             </tr>`;
           }).join('')}
         </tbody>

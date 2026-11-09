@@ -41,7 +41,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `DELETE` | `/api/courses/:id/people/:personId` | Remove a person from a course |
 | `GET` | `/api/courses/:id/assignments` | List assignments |
 | `POST` | `/api/courses/:id/assignments` | Create an assignment |
-| `GET/PATCH/DELETE` | `/api/assignments/:id` | Manage an assignment |
+| `GET/PATCH/DELETE` | `/api/assignments/:id` | Manage an assignment. `DELETE` only works while `UNPUBLISHED` or `PREVIEW` (also removes its acceptances) |
 | `POST` | `/api/assignments/:id/accept` | Create GitHub repos for all students |
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced) |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
