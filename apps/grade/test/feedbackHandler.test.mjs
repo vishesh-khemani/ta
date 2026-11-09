@@ -65,6 +65,16 @@ test('buildFeedbackReview: first push with no comments shows "No comments record
   assert.deepEqual(inlineComments, []);
 });
 
+test('buildFeedbackReview: names the grader under the header', () => {
+  const { body } = buildFeedbackReview({}, null, new Map(), null, false, null, 'Kshitijrb12');
+  assert.ok(body.startsWith('## Grading Feedback\n\n_Graded by Kshitijrb12_\n\n'));
+});
+
+test('buildFeedbackReview: omits the grader line when no grader is known', () => {
+  const { body } = buildFeedbackReview({}, null, new Map(), null, false, null);
+  assert.ok(!body.includes('Graded by'));
+});
+
 test('buildFeedbackReview: re-push uses "Updated Grading Feedback" header', () => {
   const { body } = buildFeedbackReview({}, {}, new Map(), '2026-06-10 12:00:00', false, null);
   assert.match(body, /## Updated Grading Feedback/);

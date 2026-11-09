@@ -25,10 +25,14 @@ export function parseDiffRightLines(patch) {
 // Comments on lines not in the diff go into the review body under "Additional Comments".
 // diffLinesByFile: Map<filePath, Set<lineNumber>> | null (null = all comments go to body)
 // filePointsMap: Map<filePath, { total_points, extra_credit }>
-export function buildFeedbackReview(allComments, newComments, filePointsMap, lastPushedAt, includeScoreTable, diffLinesByFile) {
+// gradedBy: GitHub login of the grader posting the review. Reviews are posted
+// with the server's token, so this is how students see who graded them.
+export function buildFeedbackReview(allComments, newComments, filePointsMap, lastPushedAt, includeScoreTable, diffLinesByFile, gradedBy = null) {
   const isFirstPush = lastPushedAt == null;
   const configuredFiles = [...filePointsMap.keys()].sort();
   let md = isFirstPush ? '## Grading Feedback\n\n' : '## Updated Grading Feedback\n\n';
+  // No "@": a mention would notify the grader on every review they post.
+  if (gradedBy) md += `_Graded by ${gradedBy}_\n\n`;
 
   if (includeScoreTable) {
     let totalEarned = 0, extraEarned = 0;
@@ -272,7 +276,8 @@ export class FeedbackHandler {
             filePointsMap,
             lastPushedAt,
             includePointsTable && filePointsMap.size > 0,
-            diffLinesByFile
+            diffLinesByFile,
+            req.user?.github_username ?? null
           );
 
           const reviewRes = await fetch(

@@ -67,7 +67,7 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `POST` | `/api/courses/:cid/assignments/:aid/tests/run` | Run tests on all cloned repos (streams progress, see below) |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
 | `GET/PUT` | `/api/courses/:cid/assignments/:aid/file-points` | Get or set a file's points. PUT body: `{ filePath, totalPoints, extraCredit? }`; `totalPoints: null` clears the file, and omitting `extraCredit` keeps the file's current flag |
-| `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`) |
+| `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`). Reviews are posted with `GITHUB_TOKEN`, so each starts with _Graded by login_ (no @, so no notification) naming the grader who posted it |
 
 The bulk clone and test-run endpoints respond with newline-delimited JSON (`application/x-ndjson`) so the UI can show progress: `{type:"start", total}`, then for each repo `{type:"progress", index, repo}` and `{type:"result", result}`, then a final `{type:"done", results}` (or `{type:"error", error}`). Errors found before work starts (bad assignment, GitHub listing failure) are still plain JSON with a non-200 status.
 
