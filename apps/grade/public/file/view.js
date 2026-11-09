@@ -1,4 +1,5 @@
 import { renderUserBadge } from '/user.js';
+import { fileScore } from '/scoring.js';
 
 export class FileView {
   constructor() {
@@ -36,7 +37,7 @@ export class FileView {
     this._content.innerHTML = '<p class="no-repos">No cloned repos found.</p>';
   }
 
-  renderFileView(filePath, repoData, prefix, callbacks, { page, pageSize, total, pinnedRepos, totalPoints, onPageChange, onPageSizeChange, onPin } = {}) {
+  renderFileView(filePath, repoData, prefix, callbacks, { page, pageSize, total, pinnedRepos, filePoints, onPageChange, onPageSizeChange, onPin } = {}) {
     this._filePath = filePath;
     this._callbacks.clear();
     this._suggestions.clear();
@@ -56,7 +57,7 @@ export class FileView {
           <summary class="student-summary">
             <span class="student-name">${escapeHtml(studentName)}</span>
             <span class="student-repo-label">${escapeHtml(repo)}</span>
-            ${renderPointsBadge(comments, totalPoints)}
+            ${renderPointsBadge(comments, filePoints)}
             ${renderTestBadge(testResult)}
             <button class="pin-btn${pinned ? ' pinned' : ''}" title="${pinned ? 'Unpin' : 'Pin'} student">${pinned ? 'Pinned' : 'Pin'}</button>
             <button class="tests-toggle-btn" title="Toggle test panel">Tests &#9656;</button>
@@ -93,7 +94,7 @@ export class FileView {
       ?.addEventListener('change', e => onPageSizeChange(parseInt(e.target.value, 10)));
   }
 
-  updateRepoSection(repo, data, comments, suggestions, { totalPoints, ...callbacks } = {}) {
+  updateRepoSection(repo, data, comments, suggestions, { filePoints, ...callbacks } = {}) {
     this._callbacks.set(repo, callbacks);
     this._suggestions.set(repo, suggestions ?? []);
     const section = this._content.querySelector(`.student-section[data-repo="${CSS.escape(repo)}"]`);
@@ -101,7 +102,7 @@ export class FileView {
     const contentEl = section.querySelector('.student-file-content');
     if (contentEl) contentEl.innerHTML = renderFileLines(data, comments, this._filePath ?? '');
     const badgeEl = section.querySelector('.student-points-badge');
-    if (badgeEl) updatePointsBadge(badgeEl, comments, totalPoints);
+    if (badgeEl) updatePointsBadge(badgeEl, comments, filePoints);
   }
 
 
@@ -297,28 +298,33 @@ function paginationHtml(page, pageSize, total) {
   `;
 }
 
-function computePointsBadge(comments, totalPoints) {
+// filePoints: the file's configured { total_points, extra_credit }, or null.
+function computePointsBadge(comments, filePoints) {
   const withPoints = (comments ?? []).filter(c => c.points != null);
-  if (withPoints.length === 0 && totalPoints == null) return null;
+  if (withPoints.length === 0 && filePoints == null) return null;
   const delta = withPoints.reduce((sum, c) => sum + c.points, 0);
-  if (totalPoints != null) {
-    const score = totalPoints + delta;
-    const cls = score < totalPoints ? 'points-badge-neg' : score > totalPoints ? 'points-badge-pos' : 'points-badge-zero';
-    return { text: `${score} / ${totalPoints}`, cls };
+  if (filePoints != null) {
+    const { total_points: max, extra_credit } = filePoints;
+    const score = fileScore(filePoints, delta);
+    if (extra_credit) {
+      return { text: `${score} / ${max} EC`, cls: score > 0 ? 'points-badge-ec' : 'points-badge-zero' };
+    }
+    const cls = score < max ? 'points-badge-neg' : score > max ? 'points-badge-pos' : 'points-badge-zero';
+    return { text: `${score} / ${max}`, cls };
   }
   const sign = delta > 0 ? '+' : '';
   const cls = delta < 0 ? 'points-badge-neg' : delta > 0 ? 'points-badge-pos' : 'points-badge-zero';
   return { text: `${sign}${delta}`, cls };
 }
 
-function renderPointsBadge(comments, totalPoints) {
-  const result = computePointsBadge(comments, totalPoints);
+function renderPointsBadge(comments, filePoints) {
+  const result = computePointsBadge(comments, filePoints);
   if (!result) return `<span class="student-points-badge"></span>`;
   return `<span class="student-points-badge ${result.cls}">${result.text}</span>`;
 }
 
-function updatePointsBadge(el, comments, totalPoints) {
-  const result = computePointsBadge(comments, totalPoints);
+function updatePointsBadge(el, comments, filePoints) {
+  const result = computePointsBadge(comments, filePoints);
   if (!result) { el.className = 'student-points-badge'; el.textContent = ''; return; }
   el.className = `student-points-badge ${result.cls}`;
   el.textContent = result.text;

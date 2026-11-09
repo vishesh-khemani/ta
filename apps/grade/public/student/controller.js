@@ -64,7 +64,7 @@ class StudentController {
       if (result === null) {
         this._view.renderNotCloned(() => this._clone(courseId, assignmentId, repo));
       } else {
-        const filePointsMap = new Map(filePoints.map(fp => [fp.file_path, fp.total_points]));
+        const filePointsMap = new Map(filePoints.map(fp => [fp.file_path, fp]));
         this._courseId = courseId;
         this._assignmentId = assignmentId;
         this._repo = repo;
@@ -75,8 +75,15 @@ class StudentController {
         this._view.onPostFeedbackClick((includePointsTable) => this._pushFeedback(courseId, assignmentId, repo, includePointsTable));
         this._view.renderRepoExplorer(result.tree, filePointsMap,
           (filePath) => { this._loadFile(courseId, assignmentId, repo, filePath); },
-          async (filePath, totalPoints) => {
-            try { await this._model.setFilePoints(courseId, assignmentId, filePath, totalPoints); } catch (err) { console.error('Failed to save file points:', err.message); }
+          async (filePath, totalPoints, extraCredit) => {
+            try { await this._model.setFilePoints(courseId, assignmentId, filePath, totalPoints, extraCredit); } catch (err) { console.error('Failed to save file points:', err.message); return; }
+            if (totalPoints == null) {
+              filePointsMap.delete(filePath);
+            } else {
+              const prev = filePointsMap.get(filePath);
+              filePointsMap.set(filePath, { file_path: filePath, total_points: totalPoints, extra_credit: extraCredit ?? prev?.extra_credit ?? false });
+            }
+            this._refreshScoresSummary();
           },
         );
         this._view.renderScoresSummary(filePointsMap, scores, repo, this._onFileClick, commentCounts);

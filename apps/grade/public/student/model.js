@@ -148,11 +148,12 @@ export class StudentModel {
     return { scores, commentCounts };
   }
 
-  async setFilePoints(courseId, assignmentId, filePath, totalPoints) {
+  // extraCredit left undefined keeps the file's current extra-credit flag.
+  async setFilePoints(courseId, assignmentId, filePath, totalPoints, extraCredit) {
     const res = await fetch(`/api/courses/${courseId}/assignments/${assignmentId}/file-points`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filePath, totalPoints }),
+      body: JSON.stringify({ filePath, totalPoints, extraCredit }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));

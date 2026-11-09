@@ -1,4 +1,5 @@
 import { renderUserBadge } from '/user.js';
+import { fileScore, totalMax as maxOf } from '/scoring.js';
 
 export class StudentView {
   constructor() {
@@ -211,20 +212,20 @@ export class StudentView {
       if (s.repo === repo) deltaMap.set(s.file_path, s.delta ?? 0);
     }
     const commentedFiles = new Set(commentCounts.filter(c => c.repo === repo).map(c => c.file_path));
-    let totalMax = 0, totalScore = 0;
+    const totalMax = maxOf([...filePointsMap.values()]);
+    let totalScore = 0;
     const rows = [];
-    for (const [filePath, maxPts] of [...filePointsMap.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      const delta = deltaMap.get(filePath) ?? 0;
-      const score = maxPts + delta;
-      totalMax += maxPts;
+    for (const [filePath, points] of [...filePointsMap.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const score = fileScore(points, deltaMap.get(filePath) ?? 0);
       totalScore += score;
-      rows.push({ filePath, score, maxPts });
+      rows.push({ filePath, score, maxPts: points.total_points, extraCredit: points.extra_credit });
     }
-    const rowsHtml = rows.map(({ filePath, score, maxPts }) => {
-      const cls = score < maxPts ? 'summary-score-low' : 'summary-score-full';
+    const rowsHtml = rows.map(({ filePath, score, maxPts, extraCredit }) => {
+      const cls = extraCredit ? 'summary-score-ec' : score < maxPts ? 'summary-score-low' : 'summary-score-full';
+      const ecTag = extraCredit ? ' <span class="ec-tag" title="Extra credit: starts at 0, adds to the total without raising the max">EC</span>' : '';
       const fileCell = onFileClick
-        ? `<td class="summary-file summary-file-link" data-path="${escapeHtml(filePath)}" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</td>`
-        : `<td class="summary-file" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}</td>`;
+        ? `<td class="summary-file summary-file-link" data-path="${escapeHtml(filePath)}" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}${ecTag}</td>`
+        : `<td class="summary-file" title="${escapeHtml(filePath)}">${escapeHtml(filePath)}${ecTag}</td>`;
       const dot = commentedFiles.has(filePath) ? `<span class="has-comments-dot" title="Has comments">&#9679;</span>` : '';
       return `<tr>${fileCell}<td class="summary-score ${cls}">${score} / ${maxPts}${dot}</td></tr>`;
     }).join('');
@@ -329,7 +330,7 @@ export class StudentView {
       autoExpandDir(e.target);
     }, true);
     treePanel.addEventListener('click', e => {
-      if (e.target.closest('.tree-pts-btn')) return;
+      if (e.target.closest('.tree-pts-wrap')) return;
       const el = e.target.closest('.tree-file-name');
       if (!el) return;
       const path = el.dataset.path;
@@ -339,10 +340,20 @@ export class StudentView {
       this._onFileClick?.(path);
     });
     treePanel.addEventListener('click', e => {
+      const ecBtn = e.target.closest('.tree-ec-btn');
+      if (ecBtn) {
+        const path = ecBtn.dataset.path;
+        const pts = parseInt(ecBtn.dataset.points, 10);
+        const extraCredit = ecBtn.dataset.ec !== '1';
+        this._onFilePointsSave?.(path, pts, extraCredit);
+        this.updateTreeFilePoints(path, pts, extraCredit);
+        return;
+      }
       const btn = e.target.closest('.tree-pts-btn');
       if (!btn) return;
       const path = btn.dataset.path;
       const currentVal = btn.dataset.points ?? '';
+      const currentEc = btn.closest('.tree-pts-wrap')?.dataset.ec === '1';
       const input = document.createElement('input');
       input.type = 'number';
       input.className = 'tree-pts-input';
@@ -356,10 +367,10 @@ export class StudentView {
         const val = input.value.trim();
         const pts = val === '' ? null : parseInt(val, 10);
         this._onFilePointsSave?.(path, pts);
-        this.updateTreeFilePoints(path, pts);
+        this.updateTreeFilePoints(path, pts, pts == null ? false : currentEc);
       };
       const cancel = () => {
-        this.updateTreeFilePoints(path, currentVal === '' ? null : parseInt(currentVal, 10));
+        this.updateTreeFilePoints(path, currentVal === '' ? null : parseInt(currentVal, 10), currentEc);
       };
       input.addEventListener('blur', commit, { once: true });
       input.addEventListener('keydown', e => {
@@ -369,19 +380,13 @@ export class StudentView {
     });
   }
 
-  updateTreeFilePoints(filePath, totalPoints) {
+  updateTreeFilePoints(filePath, totalPoints, extraCredit = false) {
     const treePanel = document.getElementById('file-tree-panel');
     if (!treePanel) return;
-    const existing = treePanel.querySelector(`.tree-pts-btn[data-path="${CSS.escape(filePath)}"], .tree-pts-input[data-path="${CSS.escape(filePath)}"]`);
-    const btn = document.createElement('button');
-    btn.className = totalPoints == null ? 'tree-pts-btn tree-pts-empty' : 'tree-pts-btn';
-    btn.dataset.path = filePath;
-    btn.dataset.points = totalPoints ?? '';
-    btn.textContent = totalPoints ?? '+';
-    btn.title = 'Set total points';
-    if (existing) {
-      existing.replaceWith(btn);
-    }
+    const existing = treePanel.querySelector(`.tree-pts-wrap[data-path="${CSS.escape(filePath)}"]`);
+    if (!existing) return;
+    const points = totalPoints == null ? null : { total_points: totalPoints, extra_credit: extraCredit };
+    existing.outerHTML = renderPtsControls(filePath, points);
   }
 
   _getOrCreateFileSection(filePath) {
@@ -602,8 +607,12 @@ function autoExpandDir(details) {
   if (firstSubDir) firstSubDir.open = true;
 }
 
+// Directory roll-ups show what the files are graded out of, so extra credit is left out.
 function sumDirPoints(node, filePoints) {
-  if (node.type === 'file') return filePoints?.get(node.path) ?? 0;
+  if (node.type === 'file') {
+    const points = filePoints?.get(node.path);
+    return points && !points.extra_credit ? points.total_points : 0;
+  }
   return (node.children ?? []).reduce((sum, child) => sum + sumDirPoints(child, filePoints), 0);
 }
 
@@ -622,12 +631,24 @@ function renderTree(nodes, filePoints) {
         <ul>${renderTree(node.children ?? [], filePoints)}</ul>
       </details></li>`;
     }
-    const pts = filePoints?.get(node.path);
-    const ptsHtml = pts != null
-      ? `<button class="tree-pts-btn" data-path="${escapeHtml(node.path)}" data-points="${pts}" title="Set total points">${pts}</button>`
-      : `<button class="tree-pts-btn tree-pts-empty" data-path="${escapeHtml(node.path)}" data-points="" title="Set total points">+</button>`;
-    return `<li class="tree-file-item"><span class="tree-file-name" data-path="${escapeHtml(node.path)}">${escapeHtml(node.name)}</span>${ptsHtml}</li>`;
+    return `<li class="tree-file-item"><span class="tree-file-name" data-path="${escapeHtml(node.path)}">${escapeHtml(node.name)}</span>${renderPtsControls(node.path, filePoints?.get(node.path) ?? null)}</li>`;
   }).join('');
+}
+
+// Points button plus, once points are set, a toggle marking the file as extra credit.
+function renderPtsControls(path, points) {
+  const p = escapeHtml(path);
+  if (points == null) {
+    return `<span class="tree-pts-wrap" data-path="${p}" data-ec="0"><button class="tree-pts-btn tree-pts-empty" data-path="${p}" data-points="" title="Set total points">+</button></span>`;
+  }
+  const ec = points.extra_credit;
+  const ecTitle = ec
+    ? 'Extra credit: starts at 0 and adds to the total without raising the max. Click to make it a regular question.'
+    : 'Click to mark as extra credit';
+  return `<span class="tree-pts-wrap" data-path="${p}" data-ec="${ec ? 1 : 0}">`
+    + `<button class="tree-ec-btn${ec ? ' tree-ec-on' : ''}" data-path="${p}" data-points="${points.total_points}" data-ec="${ec ? 1 : 0}" title="${ecTitle}">EC</button>`
+    + `<button class="tree-pts-btn" data-path="${p}" data-points="${points.total_points}" title="Set total points">${points.total_points}</button>`
+    + `</span>`;
 }
 
 function testSummaryClass(result) {

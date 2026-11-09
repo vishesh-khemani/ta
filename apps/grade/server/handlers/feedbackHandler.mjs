@@ -1,3 +1,5 @@
+import { fileScore, totalMax } from '../../public/scoring.js';
+
 // Parse a unified diff patch and return the Set of RIGHT-side (head) line numbers visible in the diff.
 export function parseDiffRightLines(patch) {
   if (!patch) return new Set();
@@ -22,28 +24,31 @@ export function parseDiffRightLines(patch) {
 // inlineComments contains comments whose lines appear in the PR diff (diffLinesByFile).
 // Comments on lines not in the diff go into the review body under "Additional Comments".
 // diffLinesByFile: Map<filePath, Set<lineNumber>> | null (null = all comments go to body)
+// filePointsMap: Map<filePath, { total_points, extra_credit }>
 export function buildFeedbackReview(allComments, newComments, filePointsMap, lastPushedAt, includeScoreTable, diffLinesByFile) {
   const isFirstPush = lastPushedAt == null;
   const configuredFiles = [...filePointsMap.keys()].sort();
   let md = isFirstPush ? '## Grading Feedback\n\n' : '## Updated Grading Feedback\n\n';
 
   if (includeScoreTable) {
-    let totalEarned = null, totalMax = null;
+    let totalEarned = 0, extraEarned = 0;
     const fileRows = [];
     for (const fp of configuredFiles) {
-      const max = filePointsMap.get(fp);
+      const points = filePointsMap.get(fp);
       const delta = (allComments[fp] ?? []).reduce((s, c) => s + (c.points ?? 0), 0);
-      const earned = max + delta;
-      totalEarned = (totalEarned ?? 0) + earned;
-      totalMax = (totalMax ?? 0) + max;
-      fileRows.push(`| ${fp.split('/').pop()} | ${earned}/${max} |`);
+      const earned = fileScore(points, delta);
+      totalEarned += earned;
+      if (points.extra_credit) extraEarned += earned;
+      const label = points.extra_credit ? `${fp.split('/').pop()} (extra credit)` : fp.split('/').pop();
+      fileRows.push(`| ${label} | ${earned}/${points.total_points} |`);
     }
     md += '### Points Summary\n';
     if (fileRows.length === 0) {
       md += '_No scored files configured._\n';
     } else {
       md += '| File | Points |\n| --- | --- |\n' + fileRows.join('\n') + '\n';
-      if (totalMax != null) md += `| **Total** | **${totalEarned}/${totalMax}** |\n`;
+      md += `| **Total** | **${totalEarned}/${totalMax([...filePointsMap.values()])}** |\n`;
+      if (extraEarned > 0) md += `\n_Total includes ${extraEarned} extra-credit point${extraEarned === 1 ? '' : 's'}._\n`;
     }
     md += '\n';
   }
@@ -203,7 +208,7 @@ export class FeedbackHandler {
       const filePointsRows = this._commentStore.getFilePoints(courseId, assignmentId);
       const feedbackPushRows = this._commentStore.getFeedbackPushes(courseId, assignmentId);
 
-      const filePointsMap = new Map(filePointsRows.map(fp => [fp.file_path, fp.total_points]));
+      const filePointsMap = new Map(filePointsRows.map(fp => [fp.file_path, fp]));
       const lastPushByRepo = new Map(feedbackPushRows.map(r => [r.repo, { pushed_at: r.pushed_at, pr_number: r.pr_number }]));
 
       function groupByFile(rows) {

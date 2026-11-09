@@ -56,6 +56,10 @@ export function makeCommentStore(dbPath) {
       PRIMARY KEY (course_id, assignment_id, repo)
     )
   `);
+  const filePointsCols = new Set(db.prepare('PRAGMA table_info(file_points)').all().map(c => c.name));
+  if (!filePointsCols.has('extra_credit')) {
+    db.exec('ALTER TABLE file_points ADD COLUMN extra_credit INTEGER NOT NULL DEFAULT 0');
+  }
   // Canvas grade-posting removed: drop the now-unused settings table.
   db.exec(`DROP TABLE IF EXISTS canvas_settings`);
 
@@ -163,14 +167,17 @@ export function makeCommentStore(dbPath) {
   }
 
   const stmtGetFilePoints = db.prepare(`
-    SELECT file_path, total_points FROM file_points
+    SELECT file_path, total_points, extra_credit FROM file_points
     WHERE course_id = ? AND assignment_id = ?
     ORDER BY file_path
   `);
+  // A null @extra_credit leaves an existing flag as it is (new rows default to regular).
   const stmtSetFilePoints = db.prepare(`
-    INSERT INTO file_points (course_id, assignment_id, file_path, total_points)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT (course_id, assignment_id, file_path) DO UPDATE SET total_points = excluded.total_points
+    INSERT INTO file_points (course_id, assignment_id, file_path, total_points, extra_credit)
+    VALUES (@course_id, @assignment_id, @file_path, @total_points, COALESCE(@extra_credit, 0))
+    ON CONFLICT (course_id, assignment_id, file_path) DO UPDATE SET
+      total_points = excluded.total_points,
+      extra_credit = COALESCE(@extra_credit, file_points.extra_credit)
   `);
   const stmtDeleteFilePoints = db.prepare(`
     DELETE FROM file_points WHERE course_id = ? AND assignment_id = ? AND file_path = ?
@@ -183,11 +190,19 @@ export function makeCommentStore(dbPath) {
   `);
 
   function getFilePoints(courseId, assignmentId) {
-    return stmtGetFilePoints.all(courseId, assignmentId);
+    return stmtGetFilePoints.all(courseId, assignmentId)
+      .map(row => ({ ...row, extra_credit: row.extra_credit === 1 }));
   }
 
-  function setFilePoints(courseId, assignmentId, filePath, totalPoints) {
-    stmtSetFilePoints.run(courseId, assignmentId, filePath, totalPoints);
+  // extraCredit: true/false sets the flag; undefined keeps the current one.
+  function setFilePoints(courseId, assignmentId, filePath, totalPoints, extraCredit) {
+    stmtSetFilePoints.run({
+      course_id: courseId,
+      assignment_id: assignmentId,
+      file_path: filePath,
+      total_points: totalPoints,
+      extra_credit: extraCredit == null ? null : (extraCredit ? 1 : 0),
+    });
   }
 
   function deleteFilePoints(courseId, assignmentId, filePath) {

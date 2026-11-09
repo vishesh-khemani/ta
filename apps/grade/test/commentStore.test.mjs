@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import Database from 'better-sqlite3';
 import { makeCommentStore } from '../server/store/commentStore.mjs';
 
 function tmpDb() {
@@ -247,6 +248,43 @@ test('commentStore: setFilePoints updates existing entry', () => {
     const fp = store.getFilePoints('1', '1');
     assert.equal(fp.length, 1);
     assert.equal(fp[0].total_points, 15);
+  } finally { cleanup(p); }
+});
+
+test('commentStore: file points default to regular and can be flagged extra credit', () => {
+  const p = tmpDb();
+  try {
+    const store = makeCommentStore(p);
+    store.setFilePoints('1', '1', 'q1.md', 10);
+    store.setFilePoints('1', '1', 'q2_extra.md', 5, true);
+    const [q1, q2] = store.getFilePoints('1', '1');
+    assert.equal(q1.extra_credit, false);
+    assert.equal(q2.extra_credit, true);
+  } finally { cleanup(p); }
+});
+
+test('commentStore: changing points without a flag keeps extra credit; an explicit false clears it', () => {
+  const p = tmpDb();
+  try {
+    const store = makeCommentStore(p);
+    store.setFilePoints('1', '1', 'q2_extra.md', 5, true);
+    store.setFilePoints('1', '1', 'q2_extra.md', 8);
+    assert.deepEqual(store.getFilePoints('1', '1')[0], { file_path: 'q2_extra.md', total_points: 8, extra_credit: true });
+    store.setFilePoints('1', '1', 'q2_extra.md', 8, false);
+    assert.equal(store.getFilePoints('1', '1')[0].extra_credit, false);
+  } finally { cleanup(p); }
+});
+
+test('commentStore: adds the extra_credit column to an existing file_points table', () => {
+  const p = tmpDb();
+  try {
+    const db = new Database(p);
+    db.exec(`CREATE TABLE file_points (course_id TEXT NOT NULL, assignment_id TEXT NOT NULL, file_path TEXT NOT NULL,
+      total_points INTEGER NOT NULL, PRIMARY KEY (course_id, assignment_id, file_path))`);
+    db.prepare(`INSERT INTO file_points VALUES ('1', '1', 'Foo.java', 20)`).run();
+    db.close();
+    const store = makeCommentStore(p);
+    assert.deepEqual(store.getFilePoints('1', '1'), [{ file_path: 'Foo.java', total_points: 20, extra_credit: false }]);
   } finally { cleanup(p); }
 });
 

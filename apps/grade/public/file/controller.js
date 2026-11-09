@@ -13,7 +13,7 @@ class FileViewController {
     this._assignmentId = null;
     this._filePath = null;
     this._prefix = '';
-    this._totalPoints = null;
+    this._filePoints = null;
   }
 
   async init() {
@@ -70,7 +70,7 @@ class FileViewController {
       this._view.renderError(err.message);
       return;
     }
-    this._totalPoints = (filePointsData ?? []).find(fp => fp.file_path === filePath)?.total_points ?? null;
+    this._filePoints = (filePointsData ?? []).find(fp => fp.file_path === filePath) ?? null;
 
     if (!repos || repos.length === 0) {
       this._view.renderEmpty();
@@ -126,7 +126,7 @@ class FileViewController {
       pageSize,
       total: unpinnedTotal,
       pinnedRepos: pinned,
-      totalPoints: this._totalPoints,
+      filePoints: this._filePoints,
       onPageChange: (p) => { this._page = p; this._loadPage(); },
       onPageSizeChange: (s) => { this._pageSize = s; this._page = 0; this._loadPage(); },
       onPin: (repo) => {
@@ -176,7 +176,7 @@ class FileViewController {
       this._model.getComments(c, a, repo, f).catch(() => ({ comments: [], suggestions: [] })),
     ]);
     this._view.updateRepoSection(repo, data, comments, suggestions, {
-      totalPoints: this._totalPoints,
+      filePoints: this._filePoints,
       onCommentSave: (line, body, pts, existingId) => this._saveComment(repo, line, body, pts, existingId),
       onCommentDelete: (id) => this._deleteComment(repo, id),
     });

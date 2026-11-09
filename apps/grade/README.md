@@ -35,6 +35,12 @@ npm run dev
 | `AUTH_INTERNAL_URL` | no | `http://localhost:3003` | Internal URL of the auth service |
 | `ACCESS_LOG` | no | `~/Documents/grade-data/access.log` | Access log path |
 
+## Scoring
+
+Each answer file can be given a point value (the number button next to it in a student's file tree). A file's score is its points plus the sum of the points on its comments, so comments usually deduct from full marks. The total is graded out of the sum of the file points.
+
+**Extra credit:** click the **EC** toggle next to a file's points to make it an extra-credit question. An extra-credit file starts at 0, earns points only through positive comment points (capped at its own points, never below 0), and adds to the student's total without raising the maximum - e.g. `13 / 10`. It is labelled as extra credit in the PR feedback table, the student page summary, the gradebook column header (`q5.md (5 EC)`) and the file view badge. The rule lives in `public/scoring.js`, shared by the server and the pages.
+
 ## Test execution
 
 `POST .../test` auto-detects the project language per repo and runs its tests:
@@ -60,6 +66,7 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/test` | Run tests on a repo |
 | `POST` | `/api/courses/:cid/assignments/:aid/tests/run` | Run tests on all cloned repos (streams progress, see below) |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
+| `GET/PUT` | `/api/courses/:cid/assignments/:aid/file-points` | Get or set a file's points. PUT body: `{ filePath, totalPoints, extraCredit? }`; `totalPoints: null` clears the file, and omitting `extraCredit` keeps the file's current flag |
 | `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`) |
 
 The bulk clone and test-run endpoints respond with newline-delimited JSON (`application/x-ndjson`) so the UI can show progress: `{type:"start", total}`, then for each repo `{type:"progress", index, repo}` and `{type:"result", result}`, then a final `{type:"done", results}` (or `{type:"error", error}`). Errors found before work starts (bad assignment, GitHub listing failure) are still plain JSON with a non-200 status.

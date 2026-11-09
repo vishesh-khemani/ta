@@ -1,4 +1,5 @@
 import { renderUserBadge } from '/user.js';
+import { fileScore, totalMax, pointsLabel } from '/scoring.js';
 
 const STATUS_LABELS = {
   PUBLISHED: 'Published',
@@ -351,8 +352,7 @@ export class AssignmentView {
         const cloned = cloneMap.has(repo);
         let sum = 0;
         for (let i = 0; i < filePoints.length; i++) {
-          const { file_path, total_points } = filePoints[i];
-          const score = cloned ? (total_points + (this._scoresMap.get(repo)?.get(file_path) ?? 0)) : 0;
+          const score = cloned ? fileScore(filePoints[i], this._scoresMap.get(repo)?.get(filePoints[i].file_path) ?? 0) : 0;
           fileScores[`fileScore_${i}`] = score;
           sum += score;
         }
@@ -688,17 +688,18 @@ export class AssignmentView {
     const thead = document.querySelector('.student-table thead tr');
     if (!thead) return;
     thead.querySelectorAll('.col-file-pts, .col-total-score').forEach(th => th.remove());
-    this._filePoints.forEach(({ file_path, total_points }, i) => {
+    this._filePoints.forEach((points, i) => {
+      const { file_path } = points;
       const th = document.createElement('th');
       th.className = 'col-file-pts sortable';
       th.dataset.col = `fileScore_${i}`;
       th.dataset.filePath = file_path;
       th.dataset.ck = fileColKey(file_path);
       if (this._courseId && this._assignmentId) {
-        th.innerHTML = `<a href="#" class="file-col-link" title="${escapeHtml(file_path)}">${escapeHtml(file_path.split('/').pop())} (${total_points})</a> <span class="sort-icon">⇅</span>`;
+        th.innerHTML = `<a href="#" class="file-col-link" title="${escapeHtml(file_path)}">${escapeHtml(file_path.split('/').pop())} (${escapeHtml(pointsLabel(points))})</a> <span class="sort-icon">⇅</span>`;
       } else {
         th.title = file_path;
-        th.innerHTML = `${escapeHtml(file_path.split('/').pop())} (${total_points}) <span class="sort-icon">⇅</span>`;
+        th.innerHTML = `${escapeHtml(file_path.split('/').pop())} (${escapeHtml(pointsLabel(points))}) <span class="sort-icon">⇅</span>`;
       }
       thead.appendChild(th);
     });
@@ -896,7 +897,7 @@ export class AssignmentView {
         }
         return r.feedbackAt ? formatTimestamp(r.feedbackAt) : '<span class="ts-none">-</span>';
       })();
-      const fileScoreCells = this._filePoints.map(({ file_path, total_points }, i) => {
+      const fileScoreCells = this._filePoints.map(({ file_path, total_points, extra_credit }, i) => {
         const score = r[`fileScore_${i}`];
         const hasComments = r.repo && this._commentedFiles.get(r.repo)?.has(file_path);
         const dot = hasComments ? `<span class="has-comments-dot" title="Has comments">&#9679;</span>` : '';
@@ -905,14 +906,17 @@ export class AssignmentView {
           : null;
         const ck = escapeHtml(fileColKey(file_path));
         if (score == null) return `<td class="col-file-pts" data-ck="${ck}">${dot || '<span class="ts-none">-</span>'}</td>`;
-        const cls = score < total_points ? 'file-score-neg' : score > total_points ? 'file-score-pos' : '';
+        // Extra credit starts at 0, so only a non-zero score is worth highlighting.
+        const cls = extra_credit
+          ? (score > 0 ? 'file-score-ec' : '')
+          : score < total_points ? 'file-score-neg' : score > total_points ? 'file-score-pos' : '';
         const scoreDisplay = href ? `<a href="${escapeHtml(href)}" class="file-score-link">${score}</a>` : score;
         return `<td class="col-file-pts${cls ? ` ${cls}` : ''}" data-ck="${ck}">${scoreDisplay}${dot}</td>`;
       }).join('');
       const totalScoreCell = (() => {
         if (this._filePoints.length === 0) return '';
         if (r.totalScore == null) return '<td class="col-total-score" data-ck="totalScore"><span class="ts-none">-</span></td>';
-        const max = this._filePoints.reduce((sum, { total_points }) => sum + total_points, 0);
+        const max = totalMax(this._filePoints);
         const cls = r.totalScore < max ? 'file-score-neg' : r.totalScore > max ? 'file-score-pos' : '';
         return `<td class="col-total-score${cls ? ` ${cls}` : ''}" data-ck="totalScore">${r.totalScore} / ${max}</td>`;
       })();

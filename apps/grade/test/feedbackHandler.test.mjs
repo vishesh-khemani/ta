@@ -71,7 +71,7 @@ test('buildFeedbackReview: re-push uses "Updated Grading Feedback" header', () =
 });
 
 test('buildFeedbackReview: includes score table when filePointsMap has entries', () => {
-  const filePointsMap = new Map([['Foo.java', 20]]);
+  const filePointsMap = new Map([['Foo.java', { total_points: 20 }]]);
   const allComments = { 'Foo.java': [{ body: 'Note', points: -3, line_number: 10 }] };
   const { body } = buildFeedbackReview(allComments, null, filePointsMap, null, true, null);
   assert.match(body, /Points Summary/);
@@ -80,7 +80,7 @@ test('buildFeedbackReview: includes score table when filePointsMap has entries',
 });
 
 test('buildFeedbackReview: omits score table when includeScoreTable is false', () => {
-  const filePointsMap = new Map([['Foo.java', 20]]);
+  const filePointsMap = new Map([['Foo.java', { total_points: 20 }]]);
   const { body } = buildFeedbackReview({}, null, filePointsMap, null, false, null);
   assert.ok(!body.includes('Points Summary'));
 });
@@ -141,7 +141,7 @@ test('buildFeedbackReview: point labels formatted with sign', () => {
 });
 
 test('buildFeedbackReview: score table shows correct totals across multiple files', () => {
-  const filePointsMap = new Map([['Foo.java', 20], ['Bar.java', 10]]);
+  const filePointsMap = new Map([['Foo.java', { total_points: 20 }], ['Bar.java', { total_points: 10 }]]);
   const allComments = {
     'Foo.java': [{ body: 'Error', points: -5, line_number: 1 }],
     'Bar.java': [{ body: 'Nice', points: 0, line_number: 1 }],
@@ -150,6 +150,33 @@ test('buildFeedbackReview: score table shows correct totals across multiple file
   assert.match(body, /15\/20/);
   assert.match(body, /10\/10/);
   assert.match(body, /25\/30/);
+});
+
+test('buildFeedbackReview: extra-credit file adds to the total without raising the max', () => {
+  const filePointsMap = new Map([
+    ['q1.md', { total_points: 10, extra_credit: false }],
+    ['q2_extra.md', { total_points: 5, extra_credit: true }],
+  ]);
+  const allComments = {
+    'q1.md': [{ body: 'Off by one', points: -2, line_number: 1 }],
+    'q2_extra.md': [{ body: 'Correct approach', points: 3, line_number: 1 }],
+  };
+  const { body } = buildFeedbackReview(allComments, null, filePointsMap, null, true, null);
+  assert.match(body, /\| q1\.md \| 8\/10 \|/);
+  assert.match(body, /\| q2_extra\.md \(extra credit\) \| 3\/5 \|/);
+  assert.match(body, /\*\*11\/10\*\*/);
+  assert.match(body, /includes 3 extra-credit points/);
+});
+
+test('buildFeedbackReview: ungraded extra-credit file scores 0 and adds no note', () => {
+  const filePointsMap = new Map([
+    ['q1.md', { total_points: 10, extra_credit: false }],
+    ['q2_extra.md', { total_points: 5, extra_credit: true }],
+  ]);
+  const { body } = buildFeedbackReview({}, null, filePointsMap, null, true, null);
+  assert.match(body, /q2_extra\.md \(extra credit\) \| 0\/5/);
+  assert.match(body, /\*\*10\/10\*\*/);
+  assert.ok(!body.includes('extra-credit point'));
 });
 
 test('buildFeedbackReview: score table shows "No scored files" when filePointsMap empty', () => {

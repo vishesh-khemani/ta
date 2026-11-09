@@ -129,7 +129,7 @@ export class CommentHandler {
       const [, courseId, assignmentId] = m;
       let body;
       try { body = await readBody(req); } catch { res.writeHead(400); res.end(); return; }
-      const { filePath, totalPoints } = body;
+      const { filePath, totalPoints, extraCredit } = body;
       if (!filePath) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'filePath is required' }));
@@ -138,7 +138,7 @@ export class CommentHandler {
       if (totalPoints == null) {
         this._commentStore.deleteFilePoints(courseId, assignmentId, filePath);
       } else {
-        this._commentStore.setFilePoints(courseId, assignmentId, filePath, totalPoints);
+        this._commentStore.setFilePoints(courseId, assignmentId, filePath, totalPoints, extraCredit);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
