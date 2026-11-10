@@ -23,9 +23,11 @@ export class WorkspaceView {
     this._content.innerHTML = `<div class="center-msg"><p class="${error ? 'error-msg' : ''}">${escapeHtml(text)}</p></div>`;
   }
 
-  renderNotCloned(onClone) {
+  renderNotCloned({ asAdmin = false } = {}, onClone) {
     this._content.innerHTML = `<div class="center-msg">
-      <p>Make a copy of your repo on the server to edit files, run the tests and commit your work.</p>
+      <p>${asAdmin
+        ? 'This student hasn\'t opened their workspace yet. Opening it clones their repo as it is on GitHub.'
+        : 'Make a copy of your repo on the server to edit files, run the tests and commit your work.'}</p>
       <button id="clone-btn" class="primary-btn">Open workspace</button>
       <p id="clone-error" class="error-msg"></p>
     </div>`;
@@ -75,7 +77,10 @@ export class WorkspaceView {
             </div>
           </div>
         </div>
-        <div class="feedback-panel" id="feedback"></div>
+        <div class="feedback-panel">
+          <div id="grader-feedback"></div>
+          <div id="test-feedback"></div>
+        </div>
       </div>`;
 
     this._editor = new CodeEditor(document.getElementById('editor'));
@@ -141,7 +146,7 @@ export class WorkspaceView {
     }
   }
 
-  renderFile(path, data, { editable, writable }) {
+  renderFile(path, data, { editable, writable, asAdmin = false }) {
     const header = document.getElementById('editor-header');
     const banner = document.getElementById('readonly-banner');
     if (data.binary || data.tooBig) {
@@ -156,7 +161,9 @@ export class WorkspaceView {
       <span class="editor-actions">${editable ? '<button id="discard-btn" title="Restore the last committed version">Discard changes</button>' : ''}</span>`;
     document.getElementById('discard-btn')?.addEventListener('click', () => this._handlers.onDiscard());
     banner.hidden = editable;
-    banner.textContent = !writable ? 'View only — this assignment is locked.' : 'View only — this file isn\'t graded, so it can\'t be edited here.';
+    banner.textContent = asAdmin ? 'View only — admin view of a student\'s workspace.'
+      : !writable ? 'View only — this assignment is locked.'
+      : 'View only — this file isn\'t graded, so it can\'t be edited here.';
     this._editor.setMode(MODES[path.split('.').pop().toLowerCase()] ?? '');
     this._editor.load(data.content);
     this._editor.setReadOnly(!editable);
@@ -195,12 +202,15 @@ export class WorkspaceView {
     document.getElementById('save-btn').disabled = !dirty;
   }
 
-  renderSyncStatus({ writable, locked, changes, behind, editableCount }) {
+  renderSyncStatus({ writable, locked, asAdmin = false, changes, behind, editableCount }) {
     const pill = document.getElementById('sync-status');
     const pull = document.getElementById('pull-btn');
     const commit = document.getElementById('commit-btn');
     pill.className = 'status-pill';
-    if (locked) {
+    if (asAdmin) {
+      pill.classList.add('warn');
+      pill.textContent = changes > 0 ? `Admin view — ${changes} uncommitted file${changes === 1 ? '' : 's'}` : 'Admin view — read-only';
+    } else if (locked) {
       pill.classList.add('locked');
       pill.textContent = 'Locked — view and test only';
     } else if (editableCount === 0) {
@@ -240,7 +250,7 @@ export class WorkspaceView {
   }
 
   renderFeedback(run, { running = false } = {}) {
-    const el = document.getElementById('feedback');
+    const el = document.getElementById('test-feedback');
     if (running) {
       el.innerHTML = '<h2>Test feedback</h2><p class="ran-at">Running tests…</p>';
       return;
@@ -269,6 +279,63 @@ export class WorkspaceView {
       ${body}`;
   }
 
+  // data: { reviews, comments, prUrl }, { error }, or null while loading.
+  renderGraderFeedback(data, onJump) {
+    const el = document.getElementById('grader-feedback');
+    if (!data) {
+      el.innerHTML = '<h2>Grader feedback</h2><p class="ran-at">Loading…</p>';
+      return;
+    }
+    if (data.error) {
+      el.innerHTML = `<h2>Grader feedback</h2><p class="ran-at">${escapeHtml(data.error)}</p>`;
+      return;
+    }
+    const { reviews, comments, prUrl } = data;
+    const prLink = prUrl ? ` <a class="pr-link" href="${escapeHtml(prUrl)}" target="_blank" rel="noopener">View PR</a>` : '';
+    if (reviews.length === 0 && comments.length === 0) {
+      el.innerHTML = `<h2>Grader feedback${prLink}</h2><p class="ran-at">No feedback has been posted yet.</p>`;
+      return;
+    }
+    el.innerHTML = `<details class="grader-details" open>
+      <summary><h2>Grader feedback (${comments.length} comment${comments.length === 1 ? '' : 's'})${prLink}</h2></summary>
+      <div id="review-list"></div>
+      <ul class="comment-index" id="comment-index"></ul>
+    </details>`;
+    const list = document.getElementById('review-list');
+    for (const review of reviews) {
+      const item = document.createElement('div');
+      item.className = 'review';
+      item.innerHTML = `<div class="review-meta">${escapeHtml(review.user ?? '')} · ${escapeHtml(formatDate(review.submittedAt))}</div><div class="review-body markdown"></div>`;
+      item.querySelector('.review-body').append(githubHtml(review.bodyHtml));
+      list.append(item);
+    }
+    const index = document.getElementById('comment-index');
+    for (const c of comments) {
+      const li = document.createElement('li');
+      li.innerHTML = `<button class="comment-jump" title="Show in the editor">${escapeHtml(c.path)}${c.line ? `:${c.line}` : ''}</button>${c.outdated ? ' <span class="outdated-tag" title="The code changed after this comment was made">outdated</span>' : ''}<div class="comment-body markdown"></div>`;
+      li.querySelector('.comment-body').append(githubHtml(c.bodyHtml));
+      li.querySelector('.comment-jump').addEventListener('click', () => onJump(c));
+      index.append(li);
+    }
+  }
+
+  // Review comments for the open file, shown under the lines they refer to.
+  renderInlineComments(comments) {
+    this._editor.clearLineWidgets();
+    for (const c of comments) {
+      if (!c.line) continue;
+      const node = document.createElement('div');
+      node.className = `inline-comment${c.outdated ? ' outdated' : ''}`;
+      node.innerHTML = `<div class="inline-comment-meta">${escapeHtml(c.user ?? 'Grader')}${c.outdated ? ' · outdated' : ''}</div><div class="markdown"></div>`;
+      node.querySelector('.markdown').append(githubHtml(c.bodyHtml));
+      this._editor.addLineWidget(c.line, node);
+    }
+  }
+
+  scrollToLine(line) {
+    this._editor.scrollToLine(line);
+  }
+
   // Resolves with the commit message, or null if cancelled.
   askCommitMessage(files) {
     const dialog = document.getElementById('commit-dialog');
@@ -282,6 +349,31 @@ export class WorkspaceView {
       }, { once: true });
     });
   }
+}
+
+// GitHub's body_html is already sanitized; this strips anything active
+// anyway and opens links in a new tab.
+function githubHtml(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html ?? '';
+  for (const el of template.content.querySelectorAll('script, style, iframe, object, embed, form, input, button')) el.remove();
+  for (const el of template.content.querySelectorAll('*')) {
+    for (const attr of [...el.attributes]) {
+      const value = attr.value.trim().toLowerCase();
+      if (attr.name.startsWith('on') || ((attr.name === 'href' || attr.name === 'src') && value.startsWith('javascript:'))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+    if (el.tagName === 'A') {
+      el.target = '_blank';
+      el.rel = 'noopener';
+    }
+  }
+  return template.content;
+}
+
+function formatDate(iso) {
+  return iso ? new Date(iso).toLocaleString() : '';
 }
 
 // 'pkg/Suite/case' -> 'Suite.case'

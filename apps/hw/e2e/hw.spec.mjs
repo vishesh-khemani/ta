@@ -118,6 +118,7 @@ test('admin assignment page shows repo access and resends invites', async ({ pag
   await expect(row('waiting')).toContainText('Invite pending');
   await expect(row('lapsed')).toContainText('Invite expired');
   await expect(row('gone')).toContainText('No access');
+  await expect(row('ok').getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/workspace/?assignment=5&user=ok');
 
   page.once('dialog', d => d.accept());
   await page.locator('#resend-invites-btn').click();

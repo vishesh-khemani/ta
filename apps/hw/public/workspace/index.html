@@ -98,6 +98,29 @@
     .tc-time { color: #9ca3af; font-size: 0.75rem; }
     .tc-msg { display: block; color: #7c2d12; margin: 2px 0 4px 14px; white-space: pre-wrap; }
 
+    /* grader feedback */
+    #grader-feedback { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .grader-details > summary { list-style: none; cursor: pointer; }
+    .grader-details > summary::-webkit-details-marker { display: none; }
+    .grader-details > summary h2 { display: inline; }
+    .pr-link { font-size: 0.75rem; font-weight: 400; margin-left: 6px; }
+    .review { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+    .review-meta, .inline-comment-meta { font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+    .markdown { font-size: 0.82rem; line-height: 1.45; overflow-wrap: anywhere; }
+    .markdown p { margin: 0 0 6px; }
+    .markdown table { border-collapse: collapse; font-size: 0.78rem; margin: 4px 0; }
+    .markdown th, .markdown td { border: 1px solid var(--border); padding: 2px 6px; text-align: left; }
+    .markdown pre, .markdown code { font-size: 0.75rem; background: #f3f4f6; border-radius: 3px; }
+    .markdown pre { padding: 6px; overflow-x: auto; }
+    .comment-index { list-style: none; margin: 8px 0 0; padding: 0; }
+    .comment-index li { margin: 0 0 8px; }
+    .comment-jump { font-family: ui-monospace, monospace; font-size: 0.72rem; padding: 0 4px; background: none; border: none; color: var(--primary); cursor: pointer; }
+    .comment-jump:hover { text-decoration: underline; }
+    .comment-body { margin: 2px 0 0 4px; }
+    .outdated-tag { font-size: 0.65rem; padding: 0 4px; border-radius: 3px; background: #f3f4f6; color: #6b7280; }
+    .inline-comment { margin: 4px 8px 6px 4px; padding: 6px 10px; background: #fffbeb; border: 1px solid #fde68a; border-left: 3px solid #f59e0b; border-radius: 4px; font-family: system-ui, sans-serif; }
+    .inline-comment.outdated { opacity: 0.7; border-left-color: #9ca3af; background: #f9fafb; border-color: var(--border); }
+
     dialog { border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px; width: min(480px, 90vw); }
     dialog h2 { font-size: 1rem; margin: 0 0 10px; }
     dialog ul { font-family: ui-monospace, monospace; font-size: 0.8rem; margin: 0 0 10px; padding-left: 18px; }

@@ -178,6 +178,30 @@ export function makeGithubClient({ token }) {
     return res.json();
   }
 
+  // Every page of a list endpoint. Bodies come back as GitHub-sanitized HTML
+  // (body_html) so review markdown can be shown without a markdown renderer.
+  async function listAllHtml(url, what) {
+    const items = [];
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`, {
+        headers: { ...headers, Accept: 'application/vnd.github.html+json' },
+      });
+      if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} listing ${what}`);
+      const batch = await res.json();
+      items.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return items;
+  }
+
+  function listPullReviews(owner, repo, number) {
+    return listAllHtml(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}/reviews`, `reviews on ${owner}/${repo}#${number}`);
+  }
+
+  function listPullReviewComments(owner, repo, number) {
+    return listAllHtml(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}/comments`, `review comments on ${owner}/${repo}#${number}`);
+  }
+
   async function listCommits(owner, repo, { author = null, perPage = 100 } = {}) {
     const params = new URLSearchParams({ per_page: String(perPage) });
     if (author) params.set('author', author);
@@ -245,5 +269,5 @@ export function makeGithubClient({ token }) {
     throw new Error(`Timed out waiting for repo ${owner}/${repo} to be ready`);
   }
 
-  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getUser, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
+  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getUser, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, listPullReviews, listPullReviewComments, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
 }

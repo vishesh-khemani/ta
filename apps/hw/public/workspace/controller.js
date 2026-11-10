@@ -22,14 +22,15 @@ function writeShowSolution(on) {
 }
 
 class WorkspaceController {
-  constructor(assignmentId) {
-    this._model = new WorkspaceModel(assignmentId);
+  constructor(assignmentId, user) {
+    this._model = new WorkspaceModel(assignmentId, user);
     this._view = new WorkspaceView();
     this._status = null;
     this._editable = new Set();
     this._file = null; // { path, saved, current, editable }
     this._running = false;
     this._showSolution = readShowSolution();
+    this._comments = []; // posted PR review comments
   }
 
   async init() {
@@ -44,7 +45,7 @@ class WorkspaceController {
       return;
     }
     if (!this._status.cloned) {
-      this._view.renderNotCloned(async () => {
+      this._view.renderNotCloned({ asAdmin: this._status.asAdmin }, async () => {
         await this._model.clone();
         await this._loadStatus();
         await this._openWorkspace();
@@ -57,7 +58,7 @@ class WorkspaceController {
   async _loadStatus() {
     this._status = await this._model.getStatus();
     this._editable = new Set(this._status.editableFiles);
-    this._view.renderRepoName(this._status.repo);
+    this._view.renderRepoName(this._status.asAdmin ? `${this._status.repo} — viewing as admin` : this._status.repo);
   }
 
   async _openWorkspace() {
@@ -76,13 +77,16 @@ class WorkspaceController {
       onCommit: () => this._commit(),
     });
     this._view.setSolutionVisible(this._status.solutionAvailable && this._showSolution);
-    if (this._status.editableFiles.length === 0 && !this._status.locked) {
+    if (this._status.asAdmin) {
+      this._view.showNotice(`You're viewing ${this._status.githubUser}'s workspace as an admin. It's read-only, and your test runs aren't saved to their history.`);
+    } else if (this._status.editableFiles.length === 0 && !this._status.locked) {
       this._view.showNotice('Your instructor hasn\'t marked any files as editable yet. You can still browse files and run the tests.');
     }
     await this._refreshTree();
     this._renderSync();
     const { latest } = await this._model.getTests();
     this._view.renderFeedback(latest && this._runFromLatest(latest));
+    this._loadGraderFeedback();
     const first = this._status.editableFiles[0];
     if (first) await this._openFile(first);
   }
@@ -106,6 +110,7 @@ class WorkspaceController {
     this._view.renderSyncStatus({
       writable: this._status.writable,
       locked: this._status.locked,
+      asAdmin: this._status.asAdmin,
       changes: (this._status.changes ?? []).length,
       behind: this._status.behind,
       editableCount: this._status.editableFiles.length,
@@ -125,13 +130,36 @@ class WorkspaceController {
       const editable = !!data.editable && typeof data.content === 'string';
       this._file = { path, saved: data.content ?? '', current: data.content ?? '', editable };
       this._view.setActiveFile(path);
-      this._view.renderFile(path, data, { editable, writable: !this._status.locked });
+      this._view.renderFile(path, data, { editable, writable: !this._status.locked, asAdmin: this._status.asAdmin });
       this._view.renderDirty(false);
+      this._renderInlineComments();
     } catch (err) {
       this._view.showNotice(err.message, { error: true });
       return;
     }
     await this._loadSolution();
+  }
+
+  async _loadGraderFeedback() {
+    this._view.renderGraderFeedback(null);
+    try {
+      const data = await this._model.getFeedback();
+      this._comments = data.comments;
+      this._view.renderGraderFeedback(data, c => this._jumpToComment(c));
+      this._renderInlineComments();
+    } catch (err) {
+      this._view.renderGraderFeedback({ error: `Couldn't load feedback: ${err.message}` });
+    }
+  }
+
+  _renderInlineComments() {
+    if (!this._file) return;
+    this._view.renderInlineComments(this._comments.filter(c => c.path === this._file.path));
+  }
+
+  async _jumpToComment(comment) {
+    await this._openFile(comment.path);
+    if (this._file?.path === comment.path && comment.line) this._view.scrollToLine(comment.line);
   }
 
   _onShowSolutionChange(on) {
@@ -267,8 +295,9 @@ class WorkspaceController {
   }
 }
 
-const assignmentId = parseInt(new URLSearchParams(location.search).get('assignment'), 10);
-const controller = new WorkspaceController(assignmentId);
+const params = new URLSearchParams(location.search);
+const assignmentId = parseInt(params.get('assignment'), 10);
+const controller = new WorkspaceController(assignmentId, params.get('user'));
 if (Number.isFinite(assignmentId)) {
   controller.init();
 } else {

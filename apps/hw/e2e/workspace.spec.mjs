@@ -35,7 +35,7 @@ function results(addsPassing) {
 
 // In-memory stand-in for the workspace API, so the page is exercised end to
 // end without git, Docker or GitHub.
-async function mockWorkspace(page, { cloned = true, locked = false, solution = false } = {}) {
+async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] } } = {}) {
   const state = {
     cloned,
     files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' },
@@ -61,6 +61,7 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
     }
     return route.fulfill({ json: { content: state.files[path], editable: !locked && path === 'src/Q1.java' } });
   });
+  await page.route(`${BASE}/feedback`, route => route.fulfill({ json: { ...feedback, prUrl: 'https://github.com/my-org/hw1-test-student/pull/1' } }));
   await page.route(`${BASE}/solution-file?*`, route => {
     const path = new URL(route.request().url()).searchParams.get('path');
     return route.fulfill({ json: path === 'src/Q1.java' ? { content: 'class Q1 { solved }\n' } : { missing: true } });
@@ -186,4 +187,64 @@ test('the solution pane is absent before the solution is opened', async ({ page 
   await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
   await expect(page.getByLabel('Show solution')).toHaveCount(0);
   await expect(page.locator('#solution-pane')).toBeHidden();
+});
+
+test('posted PR feedback shows in the panel and under the commented lines', async ({ page }) => {
+  await mockWorkspace(page, { feedback: {
+    reviews: [{ id: 1, user: 'ta', submittedAt: '2026-11-01T00:00:00Z', bodyHtml: '<p><em>Graded by ta</em></p><table><tr><th>File</th><th>Score</th></tr><tr><td>src/Q1.java</td><td>4 / 5</td></tr></table>' }],
+    comments: [
+      { id: 2, path: 'src/Q1.java', line: 1, outdated: false, user: 'ta', bodyHtml: '<p>Missing the add method (-1)</p><img src="x" onerror="window.__xss = 1">' },
+      { id: 3, path: 'src/Q1Test.java', line: 1, outdated: true, user: 'ta', bodyHtml: '<p>Old note</p>' },
+    ],
+  } });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+
+  const panel = page.locator('#grader-feedback');
+  await expect(panel).toContainText('Grader feedback (2 comments)');
+  await expect(panel.locator('.review table')).toContainText('4 / 5');
+  await expect(panel.getByRole('link', { name: 'View PR' })).toHaveAttribute('href', 'https://github.com/my-org/hw1-test-student/pull/1');
+
+  await expect(page.locator('.CodeMirror .inline-comment')).toHaveCount(1);
+  await expect(page.locator('.CodeMirror .inline-comment')).toContainText('Missing the add method (-1)');
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+
+  await panel.getByRole('button', { name: 'src/Q1Test.java:1' }).click();
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1Test.java');
+  await expect(page.locator('.CodeMirror .inline-comment.outdated')).toContainText('Old note');
+});
+
+test('the feedback panel says when nothing has been posted', async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#grader-feedback')).toContainText('No feedback has been posted yet.');
+});
+
+test('an admin views a student\'s workspace read-only', async ({ page, context }) => {
+  await context.addCookies([{ name: 'hw_token', value: makeJWT({ github_username: 'vishesh-khemani', github_name: 'Admin', github_avatar_url: '' }), domain: cookieDomain, path: '/' }]);
+  const users = new Set();
+  await page.route(url => url.pathname.startsWith('/api/assignments/2/workspace'), route => {
+    const url = new URL(route.request().url());
+    users.add(url.searchParams.get('user'));
+    const action = url.pathname.replace('/api/assignments/2/workspace', '');
+    const json = {
+      '': { repo: 'hw1-alice', cloned: true, writable: false, locked: false, asAdmin: true, githubUser: 'alice',
+        editableFiles: ['src/Q1.java'], changes: [{ code: ' M', path: 'src/Q1.java' }], behind: 0 },
+      '/tree': { tree: TREE },
+      '/file': { content: 'class Q1 { wip }\n', editable: false },
+      '/tests': { latest: null, history: [] },
+      '/feedback': { reviews: [], comments: [], prUrl: null },
+    }[action];
+    return route.fulfill({ json });
+  });
+  await page.goto('/workspace/?assignment=2&user=alice');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect(page.locator('#repo-name')).toHaveText('hw1-alice — viewing as admin');
+  await expect(page.locator('#notice')).toContainText("viewing alice's workspace as an admin");
+  await expect(page.locator('#sync-status')).toHaveText('Admin view — 1 uncommitted file');
+  await expect(page.locator('#readonly-banner')).toContainText('admin view');
+  await expect(page.locator('.CodeMirror')).toContainText('class Q1 { wip }');
+  await expect(page.getByRole('button', { name: 'Commit & push' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Run tests' })).toBeEnabled();
+  expect([...users]).toEqual(['alice']);
 });

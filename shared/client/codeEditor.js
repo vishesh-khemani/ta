@@ -128,6 +128,24 @@ export class CodeEditor {
     this._editor.clearHistory();
   }
 
+  // Shows `node` below 1-based `line` until clearLineWidgets() (e.g. review comments).
+  addLineWidget(line, node) {
+    this._widgets ??= [];
+    const index = Math.min(Math.max(line - 1, 0), this._editor.lineCount() - 1);
+    this._widgets.push(this._editor.addLineWidget(index, node, { coverGutter: false, noHScroll: true }));
+  }
+
+  clearLineWidgets() {
+    for (const widget of this._widgets ?? []) widget.clear();
+    this._widgets = [];
+  }
+
+  scrollToLine(line) {
+    const index = Math.max(line - 1, 0);
+    this._editor.setCursor({ line: index, ch: 0 });
+    this._editor.scrollIntoView({ line: index, ch: 0 }, 120);
+  }
+
   // CodeMirror can't measure itself while hidden; call after showing it.
   refresh() { this._editor.refresh(); }
 

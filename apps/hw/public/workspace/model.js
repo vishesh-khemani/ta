@@ -1,10 +1,14 @@
 export class WorkspaceModel {
-  constructor(assignmentId) {
+  // user: another student's login, for admins viewing their workspace.
+  constructor(assignmentId, user = null) {
     this._base = `/api/assignments/${assignmentId}/workspace`;
+    this._user = user;
   }
 
   async _request(path, { method = 'GET', body } = {}) {
-    const res = await fetch(`${this._base}${path}`, {
+    const url = new URL(`${this._base}${path}`, location.origin);
+    if (this._user) url.searchParams.set('user', this._user);
+    const res = await fetch(url, {
       method,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -32,5 +36,6 @@ export class WorkspaceModel {
   getTests()            { return this._request('/tests'); }
   runTests()            { return this._request('/tests/run', { method: 'POST' }); }
   commit(message)       { return this._request('/commit', { method: 'POST', body: { message } }); }
+  getFeedback(refresh = false) { return this._request(`/feedback${refresh ? '?refresh=true' : ''}`); }
   getSolutionFile(path) { return this._request(`/solution-file?path=${encodeURIComponent(path)}`); }
 }

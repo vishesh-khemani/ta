@@ -46,15 +46,21 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
     github_org: ORG, solution_github_user: solutionUser,
   };
   const runs = [];
+  const feedbackCalls = [];
   const handler = new WorkspaceHandler({
     getAssignmentWithCourse: id => (id === 7 ? assignment : null),
     getAcceptance: ({ github_user }) => (github_user === STUDENT || github_user === solutionUser
-      ? { repo_url: `https://github.com/${ORG}/hw1-${github_user}` } : null),
+      ? { repo_url: `https://github.com/${ORG}/hw1-${github_user}`, pr_url: `https://github.com/${ORG}/hw1-${github_user}/pull/1` } : null),
+    isAdmin: req => req.user.github_username === 'boss',
     workspaceStore: makeWorkspaceStore(path.join(root, 'courses.db')),
     workspacesDir: path.join(root, 'workspaces'),
     remoteUrl: (org, repo) => path.join(remotes, org, repo),
     editableFiles: async () => editable,
     authorEmail: async login => `1+${login}@users.noreply.github.com`,
+    listFeedback: async (org, repo, prUrl) => {
+      feedbackCalls.push([org, repo, prUrl]);
+      return { reviews: [{ id: 1, bodyHtml: '<p>Graded</p>' }], comments: [{ id: 2, path: 'src/Q1.java', line: 1 }] };
+    },
     runTests: async (dir) => {
       runs.push(dir);
       const passed = fs.readFileSync(path.join(dir, 'src', 'Q1.java'), 'utf8').includes('add');
@@ -64,7 +70,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
       ] }] }], run_error: null };
     },
   });
-  return { root, bare, handler, assignment, runs, wsDir: path.join(root, 'workspaces', '7', STUDENT) };
+  return { root, bare, handler, assignment, runs, feedbackCalls, wsDir: path.join(root, 'workspaces', '7', STUDENT) };
 }
 
 async function call(handlerFn, { method = 'GET', url, user = STUDENT, body } = {}) {
@@ -329,4 +335,63 @@ test('the solution is not available before SOLUTION, or to the solution user', a
     const own = await call(ctx.handler.solutionFile(), { url: `${base}/solution-file?path=src/Q1.java`, user: 'sol' });
     assert.equal(own.status, 403);
   } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('feedback returns the caller\'s posted PR feedback, cached briefly', async () => {
+  const { handler, root, feedbackCalls } = setup();
+  try {
+    const res = await call(handler.feedback(), { url: `${base}/feedback` });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.reviews[0].bodyHtml, '<p>Graded</p>');
+    assert.equal(res.body.prUrl, `https://github.com/${ORG}/hw1-${STUDENT}/pull/1`);
+    await call(handler.feedback(), { url: `${base}/feedback` });
+    assert.equal(feedbackCalls.length, 1);
+    await call(handler.feedback(), { url: `${base}/feedback?refresh=true` });
+    assert.deepEqual(feedbackCalls[1], [ORG, `hw1-${STUDENT}`, `https://github.com/${ORG}/hw1-${STUDENT}/pull/1`]);
+
+    const other = await call(handler.feedback(), { url: `${base}/feedback`, user: 'mallory' });
+    assert.equal(other.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an admin can view a student\'s workspace and run its tests, read-only', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    const asBoss = { user: 'boss' };
+    const status = await call(handler.status(), { url: `${base}?user=${STUDENT}`, ...asBoss });
+    assert.equal(status.status, 200, JSON.stringify(status.body));
+    assert.equal(status.body.asAdmin, true);
+    assert.equal(status.body.githubUser, STUDENT);
+    assert.equal(status.body.writable, false);
+    assert.equal(status.body.locked, false);
+
+    const file = await call(handler.file(), { url: `${base}/file?path=src/Q1.java&user=${STUDENT}`, ...asBoss });
+    assert.equal(file.body.content, 'class Q1 {}\n');
+    assert.equal(file.body.editable, false);
+
+    const save = await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java&user=${STUDENT}`, body: { content: 'x' }, ...asBoss });
+    assert.equal(save.status, 403);
+    const commit = await call(handler.commit(), { method: 'POST', url: `${base}/commit?user=${STUDENT}`, body: { message: 'm' }, ...asBoss });
+    assert.equal(commit.status, 403);
+    const reset = await call(handler.clone(), { method: 'POST', url: `${base}/clone?reset=true&user=${STUDENT}`, ...asBoss });
+    assert.equal(reset.status, 403);
+    assert.ok(fs.existsSync(path.join(wsDir, 'src', 'Q1.java')));
+
+    const run = await call(handler.runTests(), { method: 'POST', url: `${base}/tests/run?user=${STUDENT}`, ...asBoss });
+    assert.equal(run.status, 200);
+    const history = await call(handler.listTests(), { url: `${base}/tests` });
+    assert.equal(history.body.history.length, 0); // the student's baseline is untouched
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('only admins may name another student\'s workspace', async () => {
+  const { handler, root } = setup();
+  try {
+    const res = await call(handler.status(), { url: `${base}?user=${STUDENT}`, user: 'mallory' });
+    assert.equal(res.status, 403);
+    const missing = await call(handler.status(), { url: `${base}?user=nobody`, user: 'boss' });
+    assert.equal(missing.status, 404);
+    const bad = await call(handler.status(), { url: `${base}?user=../x`, user: 'boss' });
+    assert.equal(bad.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

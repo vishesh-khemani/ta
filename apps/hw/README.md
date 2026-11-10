@@ -60,6 +60,10 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 - **Run tests** in the shared Docker sandbox (no network). The first run for a template warms the Maven cache by running the *template's* build on the host. Each run reports pass/fail per test plus a delta against the previous run (newly passing, newly failing, still failing).
 - **Commit & push** to GitHub with `GITHUB_TOKEN`, authored as the student (`<id>+<login>@users.noreply.github.com`). The commit is rebased onto newer remote commits first. **Pull** brings in commits made elsewhere, such as template updates. If either conflicts with the student's edits, the workspace is left exactly as it was and the conflicting files are listed.
 
+- **Grader feedback** posted from grade appears in the workspace. Each review (for example the score table) is shown in the side panel, and each inline comment appears under the line it refers to in the editor. It is read back from the repo's "Feedback" PRs on GitHub, so only feedback that was actually posted shows up; GitHub's sanitized HTML is used for the markdown. Comments whose code has since changed are marked outdated.
+
+- **Admins** (`ADMIN_USERNAMES`) can open any student's workspace via the "Workspace" link on the admin assignment page (`/workspace/?assignment=:id&user=:login`; every API route below accepts `?user=`). The admin view is read-only: admins can browse, see feedback and the solution, and run tests, but can't save, discard, pull, commit or reset. Their test runs aren't stored, so the student's "since last run" baseline doesn't move.
+
 `LOCKED` and `SOLUTION` assignments open read-only: students can still browse and run tests. `PREVIEW` works for the solution user only. Once the solution is opened (`SOLUTION`), the open file is shown side by side with the solution repo's version of the same path (a "Show solution" toggle, remembered per browser). The server keeps one shallow, read-only clone of the solution repo per assignment and refreshes it at most every 5 minutes.
 
 | Method | Path (under `/api/assignments/:id/workspace`) | Description |
@@ -73,6 +77,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/tests/run` | Run tests. Returns `{ results, delta, headSha, dirty }` |
 | `GET` | `/tests` | Latest run and history (last 20 runs kept) |
 | `POST` | `/commit` | Commit editable files and push. Body: `{ message }` |
+| `GET` | `/feedback` | Posted reviews and inline comments from the Feedback PR(s): `{ reviews, comments, prUrl }`. Cached for 60 s; `?refresh=true` bypasses the cache |
 | `GET` | `/solution-file?path=` | The solution repo's version of a file (`SOLUTION` only, not for the solution user). `{ missing: true }` when the solution has no such file |
 
 ## Tests

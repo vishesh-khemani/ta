@@ -12,6 +12,7 @@ import { runGit } from '../../git.mjs';
 const GIT_TIMEOUT_MS = 2 * 60 * 1000;
 const GITHUB_USER = /^[A-Za-z0-9-]+$/;
 const SOLUTION_REFRESH_MS = 5 * 60 * 1000;
+const FEEDBACK_TTL_MS = 60 * 1000;
 
 // GitHub logins are case-insensitive.
 function isSameGithubUser(a, b) {
@@ -71,12 +72,13 @@ function makeSemaphore(limit) {
 // The repo is always derived from the logged-in user, never from the URL.
 export class WorkspaceHandler {
   constructor({
-    getAssignmentWithCourse, getAcceptance, workspaceStore, workspacesDir,
-    remoteUrl, secret = null, editableFiles, authorEmail, runTests, maxConcurrentRuns = 2,
+    getAssignmentWithCourse, getAcceptance, workspaceStore, workspacesDir, isAdmin = () => false,
+    remoteUrl, secret = null, editableFiles, authorEmail, runTests, listFeedback = null, maxConcurrentRuns = 2,
   }) {
     this._getAssignmentWithCourse = getAssignmentWithCourse;
     this._getAcceptance = getAcceptance;
     this._store = workspaceStore;
+    this._isAdmin = isAdmin; // (req) -> may open any student's workspace (?user=)
     this._workspacesDir = workspacesDir;
     this._remoteUrl = remoteUrl; // (org, repo, { auth }) -> clone/push URL
     this._secret = secret; // masked out of git error messages
@@ -86,6 +88,8 @@ export class WorkspaceHandler {
     this._lock = makeMutex();
     this._testSlot = makeSemaphore(maxConcurrentRuns);
     this._solutionFetchedAt = new Map(); // assignmentId -> ms
+    this._listFeedback = listFeedback; // async (org, repo, prUrl) -> { reviews, comments }
+    this._feedbackCache = new Map(); // ws.key -> { data, expires }
   }
 
   status()    { return this._wrap((req, res, ws) => this._status(req, res, ws)); }
@@ -99,6 +103,7 @@ export class WorkspaceHandler {
   listTests() { return this._wrap((req, res, ws) => this._listTests(req, res, ws)); }
   commit()    { return this._wrap((req, res, ws) => this._commit(req, res, ws)); }
   solutionFile() { return this._wrap((req, res, ws) => this._solutionFile(req, res, ws)); }
+  feedback()  { return this._wrap((req, res, ws) => this._feedback(req, res, ws)); }
 
   _wrap(fn) {
     return async (req, res) => {
@@ -123,12 +128,17 @@ export class WorkspaceHandler {
   }
 
   // Everything a request needs about the caller's own workspace, or an
-  // HttpError when they have none.
+  // HttpError when they have none. Admins may name another student with
+  // ?user=; their view is read-only and leaves no trace in the student's state.
   _workspace(req) {
-    const m = new URL(req.url, 'http://localhost').pathname.match(/^\/api\/assignments\/(\d+)\/workspace/);
+    const url = new URL(req.url, 'http://localhost');
+    const m = url.pathname.match(/^\/api\/assignments\/(\d+)\/workspace/);
     if (!m) throw new HttpError(400, 'invalid id');
     const assignmentId = parseInt(m[1], 10);
-    const githubUser = req.user?.github_username;
+    const target = url.searchParams.get('user');
+    const asAdmin = !!target && !isSameGithubUser(target, req.user?.github_username);
+    if (asAdmin && !this._isAdmin(req)) throw new HttpError(403, 'forbidden');
+    const githubUser = asAdmin ? target : req.user?.github_username;
     if (!githubUser || !GITHUB_USER.test(githubUser)) throw new HttpError(403, 'forbidden');
 
     const assignment = this._getAssignmentWithCourse(assignmentId);
@@ -139,7 +149,7 @@ export class WorkspaceHandler {
     if (!visible) throw new HttpError(404, 'assignment not found');
     if (!assignment.repo_prefix || !assignment.github_org) throw new HttpError(422, 'assignment has no repo');
     const acceptance = this._getAcceptance({ assignment_id: assignmentId, github_user: githubUser });
-    if (!acceptance?.repo_url) throw new HttpError(403, 'accept the assignment first');
+    if (!acceptance?.repo_url) throw new HttpError(asAdmin ? 404 : 403, asAdmin ? `${githubUser} has not accepted this assignment` : 'accept the assignment first');
 
     return {
       assignmentId,
@@ -153,7 +163,9 @@ export class WorkspaceHandler {
       solutionRepo: assignment.status === 'SOLUTION' && assignment.solution_github_user && !isSolutionUser
         ? `${assignment.repo_prefix}-${assignment.solution_github_user}` : null,
       status: assignment.status,
-      writable: assignment.status === 'PUBLISHED' || (assignment.status === 'PREVIEW' && isSolutionUser),
+      asAdmin,
+      writable: !asAdmin && (assignment.status === 'PUBLISHED' || (assignment.status === 'PREVIEW' && isSolutionUser)),
+      prUrl: acceptance.pr_url ?? null,
       dir: join(this._workspacesDir, String(assignmentId), githubUser),
       key: `${assignmentId}/${githubUser}`,
     };
@@ -213,7 +225,8 @@ export class WorkspaceHandler {
     const editableFiles = [...await this._editableSet(ws)];
     const base = {
       repo: ws.repo, assignmentStatus: ws.status, writable: ws.writable && editableFiles.length > 0,
-      locked: !ws.writable, editableFiles, solutionAvailable: !!ws.solutionRepo,
+      locked: !ws.writable && !ws.asAdmin, asAdmin: ws.asAdmin, githubUser: ws.githubUser,
+      editableFiles, solutionAvailable: !!ws.solutionRepo,
     };
     if (!existsSync(join(ws.dir, '.git'))) return this._json(res, 200, { ...base, cloned: false });
 
@@ -248,6 +261,7 @@ export class WorkspaceHandler {
     await this._lock(ws.key, async () => {
       if (existsSync(ws.dir)) {
         if (!reset) throw new HttpError(409, 'already cloned');
+        if (ws.asAdmin) throw new HttpError(403, 'only the student can reset their workspace');
         rmSync(ws.dir, { recursive: true, force: true });
       }
       mkdirSync(dirname(ws.dir), { recursive: true });
@@ -362,7 +376,8 @@ export class WorkspaceHandler {
       const key = { assignment_id: ws.assignmentId, github_user: ws.githubUser };
       const previous = this._store.getLatestTestRun(key);
       const delta = testDelta(previous?.results ?? null, results);
-      this._store.addTestRun({ ...key, head_sha: headSha, dirty, ...summarize(results), results });
+      // An admin's run mustn't move the student's "since last run" baseline.
+      if (!ws.asAdmin) this._store.addTestRun({ ...key, head_sha: headSha, dirty, ...summarize(results), results });
       this._json(res, 200, { results, delta, headSha, dirty });
     } finally {
       await rm(scratch, { recursive: true, force: true }).catch(() => {});
@@ -401,6 +416,20 @@ export class WorkspaceHandler {
       if (err.code === 'ENOENT') return this._json(res, 200, { missing: true });
       throw err;
     }
+  }
+
+  // Grader feedback as posted to the student's Feedback PR on GitHub, so only
+  // what graders actually published is shown (never unposted drafts in grade).
+  async _feedback(req, res, ws) {
+    if (!this._listFeedback) return this._json(res, 200, { reviews: [], comments: [], prUrl: ws.prUrl });
+    const refresh = new URL(req.url, 'http://localhost').searchParams.get('refresh') === 'true';
+    const hit = this._feedbackCache.get(ws.key);
+    let data = !refresh && hit && hit.expires > Date.now() ? hit.data : null;
+    if (!data) {
+      data = await this._listFeedback(ws.org, ws.repo, ws.prUrl);
+      this._feedbackCache.set(ws.key, { data, expires: Date.now() + FEEDBACK_TTL_MS });
+    }
+    this._json(res, 200, { ...data, prUrl: ws.prUrl });
   }
 
   async _listTests(req, res, ws) {

@@ -23,6 +23,7 @@ export class AssignmentDetailView {
 
   render({ assignment, course, people }) {
     this._people = people;
+    this._assignmentId = assignment.id;
     this._repoInfo = {};
 
     const courseId = course?.id ?? assignment.course_id;
@@ -356,7 +357,7 @@ export class AssignmentDetailView {
         <tr>
           <td>${escapeHtml(formatRole(p.role))}</td>
           <td>${p.github_user ? escapeHtml(p.github_user) : '<span class="none">-</span>'}</td>
-          <td>${p.repo_url ? `<a href="${escapeHtml(p.repo_url)}" target="_blank">Repo</a>` : '<span class="none">-</span>'}</td>
+          <td>${p.repo_url ? `<a href="${escapeHtml(p.repo_url)}" target="_blank">Repo</a> · <a class="workspace-link" href="/workspace/?assignment=${this._assignmentId}&user=${encodeURIComponent(p.github_user)}" target="_blank">Workspace</a>` : '<span class="none">-</span>'}</td>
           <td>${p.pr_url ? `<a href="${escapeHtml(p.pr_url)}" target="_blank">PR</a>` : '<span class="none">-</span>'}</td>
           <td>${access}</td>
           <td>${commitCount}</td>
