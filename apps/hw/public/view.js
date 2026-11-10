@@ -65,7 +65,7 @@ export class View {
       const color = STATUS_COLORS[a.status] ?? '';
       const badge = `<span class="status-badge" style="${color}">${escapeHtml(a.status)}</span>`;
       const links = (!showAccept && a.repo_url)
-        ? `<a href="${escapeHtml(a.repo_url)}" target="_blank" rel="noopener">Repo</a> · <a href="${escapeHtml(a.pr_url)}" target="_blank" rel="noopener">PR</a>`
+        ? `<a class="workspace-link" href="/workspace/?assignment=${a.id}">Open workspace</a> · <a href="${escapeHtml(a.repo_url)}" target="_blank" rel="noopener">Repo</a> · <a href="${escapeHtml(a.pr_url)}" target="_blank" rel="noopener">PR</a>`
         : '';
       const btn = showAccept
         ? `<button class="accept-btn" data-assignment-id="${a.id}">Accept</button>`

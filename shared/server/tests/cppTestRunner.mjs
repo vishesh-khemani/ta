@@ -4,7 +4,7 @@ import { join, dirname, relative, sep } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
 import { fileURLToPath } from 'url';
-import { dockerRun, shWithArgs } from '../../../shared/server/dockerSandbox.mjs';
+import { dockerRun, shWithArgs } from '../dockerSandbox.mjs';
 
 const TIMEOUT_MS = 60 * 1000;
 const MEMORY = '512m';

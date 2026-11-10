@@ -13,6 +13,10 @@ import { makeCourseStore } from './store/courseStore.mjs';
 import { CourseHandler } from './handlers/api/courseHandler.mjs';
 import { makeGithubClient } from './github.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
+import { WorkspaceHandler } from './handlers/api/workspaceHandler.mjs';
+import { makeWorkspaceStore } from './store/workspaceStore.mjs';
+import { makeGradeClient } from './gradeClient.mjs';
+import { makeTestRunner } from './workspaceTests.mjs';
 
 const {
   APP_NAME = 'hw',
@@ -26,6 +30,9 @@ const {
   CORS_ORIGIN = '',
   COURSES_DB,
   GITHUB_TOKEN,
+  GRADE_INTERNAL_URL = 'http://localhost:3007',
+  HW_DATA_DIR = `~/Documents/${APP_NAME}-data`,
+  HW_MAX_TEST_RUNS = '2',
 } = process.env;
 
 if (!JWT_SECRET) throw new Error('JWT_SECRET is required');
@@ -49,6 +56,31 @@ const githubClient = GITHUB_TOKEN
   ? makeGithubClient({ token: GITHUB_TOKEN })
   : null;
 const courseHandler = new CourseHandler({ adminUsernames, ...courseStore, githubClient });
+
+const dataDir = HW_DATA_DIR.startsWith('~/') ? resolve(process.env.HOME ?? '~', HW_DATA_DIR.slice(2)) : resolve(HW_DATA_DIR);
+const githubUrl = (org, repo, { auth }) => auth && GITHUB_TOKEN
+  ? `https://x-access-token:${GITHUB_TOKEN}@github.com/${org}/${repo}`
+  : `https://github.com/${org}/${repo}`;
+const authorEmails = new Map();
+const workspaceHandler = new WorkspaceHandler({
+  getAssignmentWithCourse: courseStore.getAssignmentWithCourse,
+  getAcceptance: courseStore.getAcceptance,
+  workspaceStore: makeWorkspaceStore(COURSES_DB ?? `${dataDir}/courses.db`),
+  workspacesDir: resolve(dataDir, 'workspaces'),
+  remoteUrl: githubUrl,
+  secret: GITHUB_TOKEN ?? null,
+  editableFiles: makeGradeClient({ gradeUrl: GRADE_INTERNAL_URL, jwtSecret: JWT_SECRET }).editableFiles,
+  // GitHub's noreply address links the commit to the student's account.
+  authorEmail: async (login) => {
+    if (!authorEmails.has(login)) {
+      const { id } = githubClient ? await githubClient.getUser(login) : {};
+      authorEmails.set(login, id ? `${id}+${login}@users.noreply.github.com` : `${login}@users.noreply.github.com`);
+    }
+    return authorEmails.get(login);
+  },
+  runTests: makeTestRunner({ templateUrl: githubUrl }),
+  maxConcurrentRuns: parseInt(HW_MAX_TEST_RUNS, 10) || 2,
+});
 
 courseStore.purgeOrphanedPeople();
 setInterval(courseStore.purgeOrphanedPeople, MS_PER_DAY).unref();
@@ -117,6 +149,19 @@ router.addRoute('POST', url => /^\/api\/assignments\/\d+\/lock$/.test(url), cour
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/unlock$/.test(url), courseHandler.unlockAssignment());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/open-solution$/.test(url), courseHandler.openSolution());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/close-solution$/.test(url), courseHandler.closeSolution());
+
+const ws = suffix => url => new RegExp(`^/api/assignments/\\d+/workspace${suffix}$`).test(url);
+router.addRoute('GET', ws(''), workspaceHandler.status());
+router.addRoute('POST', ws('/clone'), workspaceHandler.clone());
+router.addRoute('POST', ws('/pull'), workspaceHandler.pull());
+router.addRoute('GET', ws('/tree'), workspaceHandler.tree());
+router.addRoute('GET', ws('/file'), workspaceHandler.file());
+router.addRoute('PUT', ws('/file'), workspaceHandler.saveFile());
+router.addRoute('POST', ws('/discard'), workspaceHandler.discard());
+router.addRoute('GET', ws('/tests'), workspaceHandler.listTests());
+router.addRoute('POST', ws('/tests/run'), workspaceHandler.runTests());
+router.addRoute('POST', ws('/commit'), workspaceHandler.commit());
+router.addRoute('GET', ws('/solution-file'), workspaceHandler.solutionFile());
 
 router.addRoute('GET', () => true, fileHandler.handle());
 

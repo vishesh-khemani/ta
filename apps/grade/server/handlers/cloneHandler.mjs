@@ -1,8 +1,9 @@
-import { mkdirSync, existsSync, rmSync, readdirSync, readFileSync, statSync } from 'fs';
+import { mkdirSync, existsSync, rmSync, readdirSync } from 'fs';
 import { join, resolve } from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { startNdjson } from '../ndjson.mjs';
+import { buildTree, readRepoFile, RepoPathError } from '../../../../shared/server/repoFiles.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -198,7 +199,7 @@ export class CloneHandler {
         return;
       }
       try {
-        const tree = this._buildTree(repoDir);
+        const tree = buildTree(repoDir);
         const record = this._store.listCloned(courseId, assignmentId).find(r => r.repo === repo);
         const cloned_at = record?.cloned_at ?? null;
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -223,31 +224,15 @@ export class CloneHandler {
         return;
       }
       const repoDir = resolve(join(this._reposDir, courseId, assignmentId, repo));
-      const absFile = resolve(repoDir, filePath);
-      if (!absFile.startsWith(repoDir + '/')) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forbidden' }));
-        return;
-      }
       try {
-        const { size } = statSync(absFile);
-        if (size > 1024 * 1024) {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ tooBig: true }));
-          return;
-        }
-        const buf = readFileSync(absFile);
-        for (let i = 0; i < Math.min(buf.length, 8000); i++) {
-          if (buf[i] === 0) {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ binary: true }));
-            return;
-          }
-        }
+        const data = readRepoFile(repoDir, filePath);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ content: buf.toString('utf8') }));
+        res.end(JSON.stringify(data));
       } catch (err) {
-        if (err.code === 'ENOENT') {
+        if (err instanceof RepoPathError) {
+          res.writeHead(err.status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err.message }));
+        } else if (err.code === 'ENOENT') {
           res.writeHead(404, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'not found' }));
         } else {
@@ -330,23 +315,5 @@ export class CloneHandler {
         res.end(JSON.stringify({ error: err.message.replaceAll(this._githubToken, '***') }));
       }
     };
-  }
-
-  _buildTree(repoDir) {
-    const walk = (dir) => {
-      return readdirSync(dir, { withFileTypes: true })
-        .filter(e => e.name !== '.git' && (e.isDirectory() || e.isFile()))
-        .sort((a, b) => {
-          if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
-          return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-        })
-        .map(e => {
-          const full = join(dir, e.name);
-          const path = full.slice(repoDir.length + 1);
-          if (e.isDirectory()) return { name: e.name, path, type: 'dir', children: walk(full) };
-          return { name: e.name, path, type: 'file' };
-        });
-    };
-    return walk(repoDir);
   }
 }

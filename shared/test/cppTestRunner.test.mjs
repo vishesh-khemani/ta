@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { definesMain, findCMakeRoots, parseGTestReport, runGTestTests } from '../server/cppTestRunner.mjs';
+import { definesMain, findCMakeRoots, parseGTestReport, runGTestTests } from '../server/tests/cppTestRunner.mjs';
 
 function tmpDir() {
   const d = path.join(os.tmpdir(), `cpp-runner-test-${Math.random().toString(36).slice(2)}`);

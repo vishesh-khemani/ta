@@ -57,6 +57,12 @@ export function makeGithubClient({ token }) {
     return res.json();
   }
 
+  async function getUser(login) {
+    const res = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers });
+    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} getting user ${login}`);
+    return res.json();
+  }
+
   async function getRef(owner, repo, ref) {
     const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/ref/${ref}`, { headers });
     if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} getting ref ${ref} in ${owner}/${repo}`);
@@ -239,5 +245,5 @@ export function makeGithubClient({ token }) {
     throw new Error(`Timed out waiting for repo ${owner}/${repo} to be ready`);
   }
 
-  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
+  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getUser, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
 }

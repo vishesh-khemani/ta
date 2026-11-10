@@ -114,6 +114,20 @@ export class CodeEditor {
     if (line !== -1) this._editor.setCursor({ line, ch: lines[line].length });
   }
 
+  // Switches highlighting only, never touching the content (unlike setLanguage).
+  setMode(language) {
+    this._language = language;
+    this._editor.setOption('mode', CM_MODES[language] ?? 'text/plain');
+  }
+
+  setReadOnly(readOnly) { this._editor.setOption('readOnly', readOnly); }
+
+  // Replaces the content as a fresh document, so undo can't reach a previous file.
+  load(value) {
+    this._editor.setValue(value);
+    this._editor.clearHistory();
+  }
+
   // CodeMirror can't measure itself while hidden; call after showing it.
   refresh() { this._editor.refresh(); }
 

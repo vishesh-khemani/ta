@@ -28,6 +28,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Pull test sandbox image
+        # Student tests run in this image with no network (shared/server/tests/testRunner.mjs).
+        run: docker pull maven:3.9-eclipse-temurin-21
+
       - name: Install dependencies
         working-directory: ./apps/grade
         run: npm ci

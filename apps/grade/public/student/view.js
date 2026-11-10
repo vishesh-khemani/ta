@@ -1,5 +1,7 @@
 import { renderUserBadge } from '/user.js';
 import { fileScore, totalMax as maxOf } from '/scoring.js';
+import { escapeHtml, renderTestHierarchy, testSummaryClass, testSummaryText } from '/testResults.js';
+import { renderFileTree, autoExpandDir } from '/fileTree.js';
 
 export class StudentView {
   constructor() {
@@ -599,14 +601,6 @@ export class StudentView {
 
 }
 
-function autoExpandDir(details) {
-  const ul = details.querySelector(':scope > ul');
-  if (!ul) return;
-  if (ul.querySelector(':scope > li > .tree-file-name')) return;
-  const firstSubDir = ul.querySelector(':scope > li > details.tree-dir');
-  if (firstSubDir) firstSubDir.open = true;
-}
-
 // Directory roll-ups show what the files are graded out of, so extra credit is left out.
 function sumDirPoints(node, filePoints) {
   if (node.type === 'file') {
@@ -622,17 +616,10 @@ function hasDirPoints(node, filePoints) {
 }
 
 function renderTree(nodes, filePoints) {
-  return nodes.map(node => {
-    if (node.type === 'dir') {
-      const rollup = hasDirPoints(node, filePoints) ? sumDirPoints(node, filePoints) : null;
-      const rollupHtml = rollup != null ? ` <span class="tree-dir-pts">${rollup}</span>` : '';
-      return `<li><details class="tree-dir">
-        <summary>${escapeHtml(node.name)}${rollupHtml}</summary>
-        <ul>${renderTree(node.children ?? [], filePoints)}</ul>
-      </details></li>`;
-    }
-    return `<li class="tree-file-item"><span class="tree-file-name" data-path="${escapeHtml(node.path)}">${escapeHtml(node.name)}</span>${renderPtsControls(node.path, filePoints?.get(node.path) ?? null)}</li>`;
-  }).join('');
+  return renderFileTree(nodes, {
+    dirExtra: node => hasDirPoints(node, filePoints) ? ` <span class="tree-dir-pts">${sumDirPoints(node, filePoints)}</span>` : '',
+    fileExtra: node => renderPtsControls(node.path, filePoints?.get(node.path) ?? null),
+  });
 }
 
 // Points button plus, once points are set, a toggle marking the file as extra credit.
@@ -649,55 +636,6 @@ function renderPtsControls(path, points) {
     + `<button class="tree-ec-btn${ec ? ' tree-ec-on' : ''}" data-path="${p}" data-points="${points.total_points}" data-ec="${ec ? 1 : 0}" title="${ecTitle}">EC</button>`
     + `<button class="tree-pts-btn" data-path="${p}" data-points="${points.total_points}" title="Set total points">${points.total_points}</button>`
     + `</span>`;
-}
-
-function testSummaryClass(result) {
-  if (result.run_error) return 'test-summary test-summary-error';
-  const failed = (result.packages ?? []).flatMap(p => p.suites ?? [])
-    .some(s => (s.failures ?? 0) + (s.errors ?? 0) > 0);
-  return failed ? 'test-summary test-summary-failed' : 'test-summary test-summary-passed';
-}
-
-function testSummaryText(result) {
-  if (result.run_error) return 'Error';
-  const suites = (result.packages ?? []).flatMap(p => p.suites ?? []);
-  const totalTests = suites.reduce((n, s) => n + (s.tests ?? 0), 0);
-  const totalFail = suites.reduce((n, s) => n + (s.failures ?? 0) + (s.errors ?? 0), 0);
-  if (totalFail === 0) return `✓ All passed (${totalTests})`;
-  return `✗ ${totalFail} failed / ${totalTests}`;
-}
-
-function renderTestHierarchy(packages) {
-  return packages.map(pkg => {
-    const pkgFailed = pkg.suites.some(s => (s.failures ?? 0) + (s.errors ?? 0) > 0);
-    return `<details class="test-pkg" ${pkgFailed ? 'open' : ''}>
-      <summary class="test-pkg-name">${escapeHtml(pkg.name || '(default package)')}</summary>
-      ${pkg.suites.map(suite => renderSuite(suite)).join('')}
-    </details>`;
-  }).join('');
-}
-
-function renderSuite(suite) {
-  const failed = (suite.failures ?? 0) + (suite.errors ?? 0) > 0;
-  const icon = failed ? '✗' : '✓';
-  const cls = failed ? 'test-suite-failed' : 'test-suite-passed';
-  return `<details class="test-suite" ${failed ? 'open' : ''}>
-    <summary class="${cls}">${icon} ${escapeHtml(suite.name)} (${suite.tests - (suite.failures ?? 0) - (suite.errors ?? 0) - (suite.skipped ?? 0)}/${suite.tests})</summary>
-    <ul class="test-case-list">
-      ${(suite.cases ?? []).map(c => renderCase(c)).join('')}
-    </ul>
-  </details>`;
-}
-
-function renderCase(c) {
-  if (c.status === 'passed') {
-    return `<li class="tc-passed">✓ ${escapeHtml(c.name)}${c.time != null ? ` <span class="tc-time">${c.time.toFixed(2)}s</span>` : ''}</li>`;
-  }
-  if (c.status === 'skipped') {
-    return `<li class="tc-skipped">- ${escapeHtml(c.name)}</li>`;
-  }
-  const msg = c.message ? ` <span class="tc-msg">${escapeHtml(c.message)}</span>` : '';
-  return `<li class="tc-failed">✗ ${escapeHtml(c.name)}${msg}</li>`;
 }
 
 function getLanguage(filePath) {
@@ -793,12 +731,4 @@ function hideForm(form) {
   form.querySelector('.comment-textarea').value = '';
   form.querySelector('.comment-points-input').value = '';
   delete form.dataset.editId;
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

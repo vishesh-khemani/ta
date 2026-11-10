@@ -1,0 +1,452 @@
+import { existsSync, mkdirSync, rmSync, unlinkSync } from 'fs';
+import { cp, mkdir, rm } from 'fs/promises';
+import { join, dirname, sep } from 'path';
+import { tmpdir } from 'os';
+import { randomBytes } from 'crypto';
+import {
+  buildTree, readRepoFile, writeRepoFile, normalizeRepoPath, resolveRepoPath, RepoPathError,
+} from '../../../../../shared/server/repoFiles.mjs';
+import { testDelta, summarize } from '../../testDelta.mjs';
+import { runGit } from '../../git.mjs';
+
+const GIT_TIMEOUT_MS = 2 * 60 * 1000;
+const GITHUB_USER = /^[A-Za-z0-9-]+$/;
+const SOLUTION_REFRESH_MS = 5 * 60 * 1000;
+
+// GitHub logins are case-insensitive.
+function isSameGithubUser(a, b) {
+  return !!a && !!b && a.toLowerCase() === b.toLowerCase();
+}
+
+class HttpError extends Error {
+  constructor(status, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+// `git status --porcelain -z` entries: { code: 'XY', path }. Renames carry a
+// second (source) path, which is skipped.
+export function parseStatus(output) {
+  const parts = output.split('\0').filter(Boolean);
+  const entries = [];
+  for (let i = 0; i < parts.length; i++) {
+    const code = parts[i].slice(0, 2);
+    entries.push({ code, path: parts[i].slice(3) });
+    if (code[0] === 'R' || code[0] === 'C') i++;
+  }
+  return entries;
+}
+
+// Runs fn after every earlier fn for the same key has settled.
+function makeMutex() {
+  const tails = new Map();
+  return (key, fn) => {
+    const run = (tails.get(key) ?? Promise.resolve()).then(fn, fn);
+    const tail = run.catch(() => {});
+    tails.set(key, tail);
+    tail.then(() => { if (tails.get(key) === tail) tails.delete(key); });
+    return run;
+  };
+}
+
+function makeSemaphore(limit) {
+  let active = 0;
+  const waiting = [];
+  return async fn => {
+    if (active >= limit) await new Promise(resolve => waiting.push(resolve));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  };
+}
+
+// A student's server-side working copy of their assignment repo: browse,
+// edit the graded files, run the tests in the sandbox and commit to GitHub.
+// The repo is always derived from the logged-in user, never from the URL.
+export class WorkspaceHandler {
+  constructor({
+    getAssignmentWithCourse, getAcceptance, workspaceStore, workspacesDir,
+    remoteUrl, secret = null, editableFiles, authorEmail, runTests, maxConcurrentRuns = 2,
+  }) {
+    this._getAssignmentWithCourse = getAssignmentWithCourse;
+    this._getAcceptance = getAcceptance;
+    this._store = workspaceStore;
+    this._workspacesDir = workspacesDir;
+    this._remoteUrl = remoteUrl; // (org, repo, { auth }) -> clone/push URL
+    this._secret = secret; // masked out of git error messages
+    this._editableFiles = editableFiles; // async (user, courseId, assignmentId) -> paths
+    this._authorEmail = authorEmail; // async (login) -> commit email
+    this._runTests = runTests; // async (dir, { org, templateRepo }) -> shared test runner results
+    this._lock = makeMutex();
+    this._testSlot = makeSemaphore(maxConcurrentRuns);
+    this._solutionFetchedAt = new Map(); // assignmentId -> ms
+  }
+
+  status()    { return this._wrap((req, res, ws) => this._status(req, res, ws)); }
+  clone()     { return this._wrap((req, res, ws) => this._clone(req, res, ws)); }
+  pull()      { return this._wrap((req, res, ws) => this._pull(req, res, ws)); }
+  tree()      { return this._wrap((req, res, ws) => this._tree(req, res, ws)); }
+  file()      { return this._wrap((req, res, ws) => this._file(req, res, ws)); }
+  saveFile()  { return this._wrap((req, res, ws) => this._saveFile(req, res, ws)); }
+  discard()   { return this._wrap((req, res, ws) => this._discard(req, res, ws)); }
+  runTests()  { return this._wrap((req, res, ws) => this._runTestsHandler(req, res, ws)); }
+  listTests() { return this._wrap((req, res, ws) => this._listTests(req, res, ws)); }
+  commit()    { return this._wrap((req, res, ws) => this._commit(req, res, ws)); }
+  solutionFile() { return this._wrap((req, res, ws) => this._solutionFile(req, res, ws)); }
+
+  _wrap(fn) {
+    return async (req, res) => {
+      try {
+        const ws = this._workspace(req);
+        await fn(req, res, ws);
+      } catch (err) {
+        const status = err instanceof HttpError || err instanceof RepoPathError ? err.status
+          : err.code === 'ENOENT' ? 404 : 500;
+        this._json(res, status, { error: this._mask(err.message), ...(err.extra ?? {}) });
+      }
+    };
+  }
+
+  _json(res, status, body) {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  }
+
+  _mask(message) {
+    return this._secret ? String(message).replaceAll(this._secret, '***') : String(message);
+  }
+
+  // Everything a request needs about the caller's own workspace, or an
+  // HttpError when they have none.
+  _workspace(req) {
+    const m = new URL(req.url, 'http://localhost').pathname.match(/^\/api\/assignments\/(\d+)\/workspace/);
+    if (!m) throw new HttpError(400, 'invalid id');
+    const assignmentId = parseInt(m[1], 10);
+    const githubUser = req.user?.github_username;
+    if (!githubUser || !GITHUB_USER.test(githubUser)) throw new HttpError(403, 'forbidden');
+
+    const assignment = this._getAssignmentWithCourse(assignmentId);
+    const isSolutionUser = isSameGithubUser(assignment?.solution_github_user, githubUser);
+    const visible = assignment && (
+      ['PUBLISHED', 'LOCKED', 'SOLUTION'].includes(assignment.status)
+      || (assignment.status === 'PREVIEW' && isSolutionUser));
+    if (!visible) throw new HttpError(404, 'assignment not found');
+    if (!assignment.repo_prefix || !assignment.github_org) throw new HttpError(422, 'assignment has no repo');
+    const acceptance = this._getAcceptance({ assignment_id: assignmentId, github_user: githubUser });
+    if (!acceptance?.repo_url) throw new HttpError(403, 'accept the assignment first');
+
+    return {
+      assignmentId,
+      courseId: assignment.course_id,
+      githubUser,
+      user: req.user,
+      org: assignment.github_org,
+      repo: `${assignment.repo_prefix}-${githubUser}`,
+      templateRepo: assignment.template_repo,
+      // Once the solution is opened, students may read the solution user's repo.
+      solutionRepo: assignment.status === 'SOLUTION' && assignment.solution_github_user && !isSolutionUser
+        ? `${assignment.repo_prefix}-${assignment.solution_github_user}` : null,
+      status: assignment.status,
+      writable: assignment.status === 'PUBLISHED' || (assignment.status === 'PREVIEW' && isSolutionUser),
+      dir: join(this._workspacesDir, String(assignmentId), githubUser),
+      key: `${assignmentId}/${githubUser}`,
+    };
+  }
+
+  _requireCloned(ws) {
+    if (!existsSync(join(ws.dir, '.git'))) throw new HttpError(404, 'workspace not cloned');
+  }
+
+  _requireWritable(ws) {
+    if (!ws.writable) throw new HttpError(403, 'this assignment is locked');
+  }
+
+  async _git(ws, args) {
+    try {
+      const { stdout } = await runGit(args, { cwd: ws.dir, timeout: GIT_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024 });
+      return stdout;
+    } catch (err) {
+      throw new HttpError(500, this._mask((err.stderr || err.message).trim()));
+    }
+  }
+
+  async _editableSet(ws) {
+    const files = await this._editableFiles(ws.user, ws.courseId, ws.assignmentId);
+    return new Set(files.map(normalizeRepoPath).filter(Boolean));
+  }
+
+  async _requireEditable(ws, relPath) {
+    const normalized = normalizeRepoPath(relPath);
+    if (!normalized || !(await this._editableSet(ws)).has(normalized)) {
+      throw new HttpError(403, 'this file is not editable');
+    }
+    return normalized;
+  }
+
+  async _branch(ws) {
+    return (await this._git(ws, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+  }
+
+  async _changes(ws) {
+    return parseStatus(await this._git(ws, ['status', '--porcelain', '-z', '--untracked-files=all']));
+  }
+
+  // Defense in depth: only graded files may change, whatever wrote to disk.
+  async _restoreNonEditable(ws, editable) {
+    for (const { code, path } of await this._changes(ws)) {
+      if (editable.has(path)) continue;
+      if (code === '??') {
+        unlinkSync(resolveRepoPath(ws.dir, path));
+      } else {
+        await this._git(ws, ['restore', '--source=HEAD', '--staged', '--worktree', '--', path]);
+      }
+    }
+  }
+
+  async _status(req, res, ws) {
+    const editableFiles = [...await this._editableSet(ws)];
+    const base = {
+      repo: ws.repo, assignmentStatus: ws.status, writable: ws.writable && editableFiles.length > 0,
+      locked: !ws.writable, editableFiles, solutionAvailable: !!ws.solutionRepo,
+    };
+    if (!existsSync(join(ws.dir, '.git'))) return this._json(res, 200, { ...base, cloned: false });
+
+    const info = await this._lock(ws.key, async () => {
+      const branch = await this._branch(ws);
+      let behind = null;
+      try {
+        await this._git(ws, ['fetch', '--quiet', this._remoteUrl(ws.org, ws.repo, { auth: true }), branch]);
+        behind = parseInt(await this._git(ws, ['rev-list', '--count', 'HEAD..FETCH_HEAD']), 10);
+      } catch {
+        // Offline or GitHub hiccup: still show the local state.
+      }
+      return {
+        branch,
+        headSha: (await this._git(ws, ['rev-parse', 'HEAD'])).trim(),
+        behind,
+        changes: await this._changes(ws),
+      };
+    });
+    const latest = this._store.getLatestTestRun({ assignment_id: ws.assignmentId, github_user: ws.githubUser });
+    this._json(res, 200, {
+      ...base,
+      cloned: true,
+      ...info,
+      workspace: this._store.getWorkspace({ assignment_id: ws.assignmentId, github_user: ws.githubUser }),
+      latestTest: latest && { ran_at: latest.ran_at, passed: latest.passed, total: latest.total },
+    });
+  }
+
+  async _clone(req, res, ws) {
+    const reset = new URL(req.url, 'http://localhost').searchParams.get('reset') === 'true';
+    await this._lock(ws.key, async () => {
+      if (existsSync(ws.dir)) {
+        if (!reset) throw new HttpError(409, 'already cloned');
+        rmSync(ws.dir, { recursive: true, force: true });
+      }
+      mkdirSync(dirname(ws.dir), { recursive: true });
+      try {
+        await runGit(['clone', '--quiet', this._remoteUrl(ws.org, ws.repo, { auth: true }), ws.dir], { timeout: GIT_TIMEOUT_MS });
+      } catch (err) {
+        rmSync(ws.dir, { recursive: true, force: true });
+        throw new HttpError(502, this._mask((err.stderr || err.message).trim()));
+      }
+      // Keep the token out of .git/config; it is passed per fetch/push instead.
+      await this._git(ws, ['remote', 'set-url', 'origin', this._remoteUrl(ws.org, ws.repo, { auth: false })]);
+      this._store.recordClone({ assignment_id: ws.assignmentId, github_user: ws.githubUser });
+    });
+    this._json(res, 200, { cloned: true });
+  }
+
+  async _pull(req, res, ws) {
+    this._requireCloned(ws);
+    this._requireWritable(ws);
+    await this._lock(ws.key, () => this._pullRebase(ws));
+    this._json(res, 200, { pulled: true });
+  }
+
+  // Rebases local commits onto the remote and keeps uncommitted edits. Not
+  // --autostash: it exits 0 when re-applying the stash conflicts, leaving
+  // conflict markers in the student's files. On any conflict the workspace is
+  // put back exactly as it was and a 409 lists the files.
+  async _pullRebase(ws) {
+    const branch = await this._branch(ws);
+    const preHead = (await this._git(ws, ['rev-parse', 'HEAD'])).trim();
+    const stashed = (await this._changes(ws)).length > 0;
+    if (stashed) await this._git(ws, ['stash', 'push', '--quiet', '--include-untracked']);
+
+    try {
+      await runGit(['pull', '--quiet', '--rebase', this._remoteUrl(ws.org, ws.repo, { auth: true }), branch], { cwd: ws.dir, timeout: GIT_TIMEOUT_MS });
+    } catch (err) {
+      const conflicts = await this._conflicts(ws);
+      const rebasing = existsSync(join(ws.dir, '.git', 'rebase-merge')) || existsSync(join(ws.dir, '.git', 'rebase-apply'));
+      if (rebasing) await this._git(ws, ['rebase', '--abort']).catch(() => {});
+      if (stashed) await this._git(ws, ['stash', 'pop', '--quiet']);
+      if (conflicts.length > 0 || rebasing) {
+        throw new HttpError(409, 'Your changes conflict with newer commits on GitHub', { conflicts });
+      }
+      throw new HttpError(502, this._mask((err.stderr || err.message).trim()));
+    }
+
+    if (stashed) {
+      try {
+        await runGit(['stash', 'pop', '--quiet'], { cwd: ws.dir, timeout: GIT_TIMEOUT_MS });
+      } catch {
+        const conflicts = await this._conflicts(ws);
+        await this._git(ws, ['reset', '--hard', '--quiet', preHead]);
+        await this._git(ws, ['stash', 'pop', '--quiet']);
+        throw new HttpError(409, 'Your unsaved changes conflict with newer commits on GitHub', { conflicts });
+      }
+    }
+  }
+
+  async _conflicts(ws) {
+    return (await this._git(ws, ['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
+      .split('\n').filter(Boolean);
+  }
+
+  async _tree(req, res, ws) {
+    this._requireCloned(ws);
+    this._json(res, 200, { tree: buildTree(ws.dir) });
+  }
+
+  async _file(req, res, ws) {
+    this._requireCloned(ws);
+    const relPath = new URL(req.url, 'http://localhost').searchParams.get('path') ?? '';
+    const normalized = normalizeRepoPath(relPath);
+    const editable = !!normalized && ws.writable && (await this._editableSet(ws)).has(normalized);
+    this._json(res, 200, { ...readRepoFile(ws.dir, relPath), editable });
+  }
+
+  async _saveFile(req, res, ws) {
+    this._requireCloned(ws);
+    this._requireWritable(ws);
+    const relPath = new URL(req.url, 'http://localhost').searchParams.get('path') ?? '';
+    const normalized = await this._requireEditable(ws, relPath);
+    const body = await readJson(req);
+    await this._lock(ws.key, async () => writeRepoFile(ws.dir, normalized, body.content));
+    this._json(res, 200, { saved: true });
+  }
+
+  async _discard(req, res, ws) {
+    this._requireCloned(ws);
+    this._requireWritable(ws);
+    const relPath = new URL(req.url, 'http://localhost').searchParams.get('path') ?? '';
+    const normalized = await this._requireEditable(ws, relPath);
+    await this._lock(ws.key, () => this._git(ws, ['restore', '--source=HEAD', '--staged', '--worktree', '--', normalized]));
+    this._json(res, 200, { discarded: true });
+  }
+
+  async _runTestsHandler(req, res, ws) {
+    this._requireCloned(ws);
+    const editable = await this._editableSet(ws);
+    const scratch = join(tmpdir(), `hw_ws_${Date.now()}_${randomBytes(4).toString('hex')}`);
+    try {
+      // Snapshot under the lock so saves aren't blocked while tests run.
+      const { headSha, dirty } = await this._lock(ws.key, async () => {
+        if (ws.writable) await this._restoreNonEditable(ws, editable);
+        await mkdir(scratch, { recursive: true });
+        await cp(ws.dir, scratch, { recursive: true, filter: src => src.split(sep).pop() !== '.git' });
+        return {
+          headSha: (await this._git(ws, ['rev-parse', 'HEAD'])).trim(),
+          dirty: (await this._changes(ws)).length > 0,
+        };
+      });
+      const results = await this._testSlot(() => this._runTests(scratch, { org: ws.org, templateRepo: ws.templateRepo }));
+      const key = { assignment_id: ws.assignmentId, github_user: ws.githubUser };
+      const previous = this._store.getLatestTestRun(key);
+      const delta = testDelta(previous?.results ?? null, results);
+      this._store.addTestRun({ ...key, head_sha: headSha, dirty, ...summarize(results), results });
+      this._json(res, 200, { results, delta, headSha, dirty });
+    } finally {
+      await rm(scratch, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  // One read-only clone of the solution repo per assignment, shared by every
+  // student. Its directory starts with '.', which no GitHub login can.
+  async _solutionFile(req, res, ws) {
+    if (!ws.solutionRepo) throw new HttpError(403, 'the solution is not available');
+    const relPath = new URL(req.url, 'http://localhost').searchParams.get('path') ?? '';
+    const dir = join(this._workspacesDir, String(ws.assignmentId), '.solution');
+    await this._lock(`${ws.assignmentId}/.solution`, async () => {
+      const fetchedAt = this._solutionFetchedAt.get(ws.assignmentId) ?? 0;
+      if (existsSync(join(dir, '.git')) && Date.now() - fetchedAt < SOLUTION_REFRESH_MS) return;
+      const url = this._remoteUrl(ws.org, ws.solutionRepo, { auth: true });
+      try {
+        if (existsSync(join(dir, '.git'))) {
+          await runGit(['fetch', '--quiet', url, 'HEAD'], { cwd: dir, timeout: GIT_TIMEOUT_MS });
+          await runGit(['reset', '--quiet', '--hard', 'FETCH_HEAD'], { cwd: dir, timeout: GIT_TIMEOUT_MS });
+        } else {
+          rmSync(dir, { recursive: true, force: true });
+          mkdirSync(dirname(dir), { recursive: true });
+          await runGit(['clone', '--quiet', '--depth', '1', url, dir], { timeout: GIT_TIMEOUT_MS });
+          await runGit(['remote', 'set-url', 'origin', this._remoteUrl(ws.org, ws.solutionRepo, { auth: false })], { cwd: dir });
+        }
+      } catch (err) {
+        if (!existsSync(join(dir, '.git'))) throw new HttpError(502, this._mask((err.stderr || err.message).trim()));
+        // Serve the copy we have if GitHub is unreachable.
+      }
+      this._solutionFetchedAt.set(ws.assignmentId, Date.now());
+    });
+    try {
+      this._json(res, 200, readRepoFile(dir, relPath));
+    } catch (err) {
+      if (err.code === 'ENOENT') return this._json(res, 200, { missing: true });
+      throw err;
+    }
+  }
+
+  async _listTests(req, res, ws) {
+    const key = { assignment_id: ws.assignmentId, github_user: ws.githubUser };
+    this._json(res, 200, { latest: this._store.getLatestTestRun(key), history: this._store.listTestRuns(key) });
+  }
+
+  async _commit(req, res, ws) {
+    this._requireCloned(ws);
+    this._requireWritable(ws);
+    const body = await readJson(req);
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (!message) throw new HttpError(400, 'commit message is required');
+    const editable = await this._editableSet(ws);
+    const email = await this._authorEmail(ws.githubUser);
+
+    const sha = await this._lock(ws.key, async () => {
+      await this._restoreNonEditable(ws, editable);
+      const changed = (await this._changes(ws)).map(c => c.path).filter(p => editable.has(p));
+      if (changed.length === 0) throw new HttpError(400, 'nothing to commit');
+      await this._git(ws, ['add', '--', ...changed]);
+      await this._git(ws, [
+        '-c', `user.name=${ws.githubUser}`, '-c', `user.email=${email}`,
+        'commit', '--quiet', '-m', message,
+      ]);
+      await this._pullRebase(ws);
+      const branch = await this._branch(ws);
+      await this._git(ws, ['push', '--quiet', this._remoteUrl(ws.org, ws.repo, { auth: true }), `HEAD:${branch}`]);
+      return (await this._git(ws, ['rev-parse', 'HEAD'])).trim();
+    });
+    this._store.recordCommit({ assignment_id: ws.assignmentId, github_user: ws.githubUser, sha });
+    this._json(res, 200, { committed: true, sha });
+  }
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 2 * 1024 * 1024) throw new HttpError(413, 'request too large');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+  } catch {
+    throw new HttpError(400, 'invalid JSON');
+  }
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { runMavenTests, parseSurefireReports } from '../server/testRunner.mjs';
+import { runMavenTests, parseSurefireReports } from '../server/tests/testRunner.mjs';
 
 function tmpDir() {
   const d = path.join(os.tmpdir(), `runner-test-${Math.random().toString(36).slice(2)}`);
@@ -173,5 +173,28 @@ test('parseSurefireReports: handles test class with no package (default package)
     const suite = result.packages[0].suites[0];
     assert.equal(suite.fqn, 'MyTest');
     assert.equal(suite.name, 'MyTest');
+  } finally { cleanup(d); }
+});
+
+test('parseSurefireReports: decodes XML entities in failure messages', () => {
+  const d = tmpDir();
+  try {
+    writeSurefireXml(d, 'TEST-hw.Q1Test.xml', `<testsuite name="hw.Q1Test" tests="1" failures="1" errors="0" skipped="0">
+  <testcase name="adds"><failure message="expected: &lt;3&gt; but was: &lt;0&gt; &amp; &quot;x&quot; &#65;" type="T"/></testcase>
+</testsuite>`);
+    const [c] = parseSurefireReports(d).packages[0].suites[0].cases;
+    assert.equal(c.message, 'expected: <3> but was: <0> & "x" A');
+  } finally { cleanup(d); }
+});
+
+test('parseSurefireReports: truncates very long failure messages', () => {
+  const d = tmpDir();
+  try {
+    writeSurefireXml(d, 'TEST-hw.Q1Test.xml', `<testsuite name="hw.Q1Test" tests="1" failures="1" errors="0" skipped="0">
+  <testcase name="adds"><failure message="${'x'.repeat(10000)}" type="T"/></testcase>
+</testsuite>`);
+    const [c] = parseSurefireReports(d).packages[0].suites[0].cases;
+    assert.ok(c.message.length < 4200);
+    assert.match(c.message, /truncated/);
   } finally { cleanup(d); }
 });

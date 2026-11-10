@@ -24,6 +24,10 @@ npm run dev
 | `AUTH_URL`          | no       | `https://auth.visheshk.org`      | Public URL of the auth service                                    |
 | `AUTH_INTERNAL_URL` | no       | `http://localhost:3003`          | Internal URL of the auth service                                  |
 | `ACCESS_LOG`        | no       | `~/Documents/hw-data/access.log` | Access log path                                                   |
+| `GRADE_INTERNAL_URL` | no      | `http://localhost:3007`          | Internal URL of the grade service (source of editable files)      |
+| `HW_DATA_DIR`       | no       | `~/Documents/hw-data`            | Student workspaces live under `workspaces/<assignment>/<user>`    |
+| `HW_MAX_TEST_RUNS`  | no       | `2`                              | Test containers allowed to run at once; extra runs queue          |
+| `M2_CACHE_DIR`      | no       | `~/.m2/repository`               | Read-only Maven cache mounted into the test sandbox               |
 
 ## Key routes
 
@@ -46,6 +50,30 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced) |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
+
+## Student workspace
+
+`/workspace/?assignment=:id` (linked as "Open workspace" from the student home page) lets a student work on their accepted assignment without leaving the browser:
+
+- **Clone** their own repo to the server. The repo is always `${repo_prefix}-${github_username}` for the logged-in user, never taken from the URL.
+- **Browse** every file, but **edit** only files that have points assigned in grade (fetched from grade's `editable-files`). The server enforces this: saving or discarding other paths returns 403, new files can't be created, and stray changes to other files are reverted before tests run or a commit is made.
+- **Run tests** in the shared Docker sandbox (no network). The first run for a template warms the Maven cache by running the *template's* build on the host. Each run reports pass/fail per test plus a delta against the previous run (newly passing, newly failing, still failing).
+- **Commit & push** to GitHub with `GITHUB_TOKEN`, authored as the student (`<id>+<login>@users.noreply.github.com`). The commit is rebased onto newer remote commits first. **Pull** brings in commits made elsewhere, such as template updates. If either conflicts with the student's edits, the workspace is left exactly as it was and the conflicting files are listed.
+
+`LOCKED` and `SOLUTION` assignments open read-only: students can still browse and run tests. `PREVIEW` works for the solution user only. Once the solution is opened (`SOLUTION`), the open file is shown side by side with the solution repo's version of the same path (a "Show solution" toggle, remembered per browser). The server keeps one shallow, read-only clone of the solution repo per assignment and refreshes it at most every 5 minutes.
+
+| Method | Path (under `/api/assignments/:id/workspace`) | Description |
+| ------ | ---- | ----------- |
+| `GET` | `` | Status: cloned, branch, `behind`, uncommitted `changes`, `editableFiles`, `writable`, latest test summary |
+| `POST` | `/clone` | Clone (`?reset=true` discards the workspace and clones again) |
+| `POST` | `/pull` | Rebase onto the remote, keeping uncommitted edits (409 on conflict) |
+| `GET` | `/tree`, `/file?path=` | File tree / file contents (`editable` flag included) |
+| `PUT` | `/file?path=` | Save an editable file. Body: `{ content }` |
+| `POST` | `/discard?path=` | Restore an editable file to the last commit |
+| `POST` | `/tests/run` | Run tests. Returns `{ results, delta, headSha, dirty }` |
+| `GET` | `/tests` | Latest run and history (last 20 runs kept) |
+| `POST` | `/commit` | Commit editable files and push. Body: `{ message }` |
+| `GET` | `/solution-file?path=` | The solution repo's version of a file (`SOLUTION` only, not for the solution user). `{ missing: true }` when the solution has no such file |
 
 ## Tests
 

@@ -19,14 +19,28 @@ export const BASE_FLAGS = [
   '--tmpfs', '/tmp:rw,nosuid,size=256m',
 ];
 
+// Value-taking BASE_FLAGS that extraFlags may override (e.g. Maven needs a
+// higher --pids-limit, since cgroups count every JVM thread as a pid). The
+// base pair is dropped rather than relying on docker's last-flag-wins.
+const OVERRIDABLE = new Set(['--cpus', '--pids-limit']);
+
+export function mergeFlags(base, extra) {
+  const overridden = new Set(extra.filter(f => OVERRIDABLE.has(f)));
+  const merged = [];
+  for (let i = 0; i < base.length; i++) {
+    if (overridden.has(base[i])) { i++; continue; }
+    merged.push(base[i]);
+  }
+  return [...merged, ...extra];
+}
+
 export function dockerRun(image, tmpDir, cmd, timeout, memory = '256m', extraFlags = [], stdin = '') {
   return new Promise(resolve => {
     const name = `sandbox_${randomBytes(8).toString('hex')}`;
     const args = [
       'run',
       '--name', name,
-      ...BASE_FLAGS,
-      ...extraFlags,
+      ...mergeFlags(BASE_FLAGS, extraFlags),
       '--memory', memory,
       '-v', `${tmpDir}:/sandbox:rw`,
       '-w', '/sandbox',

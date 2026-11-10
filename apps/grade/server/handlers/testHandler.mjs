@@ -1,5 +1,5 @@
 import { join } from 'path';
-import { runTests } from '../testRunner.mjs';
+import { runTests } from '../../../../shared/server/tests/testRunner.mjs';
 import { startNdjson } from '../ndjson.mjs';
 
 export class TestHandler {

@@ -1,0 +1,276 @@
+import { WorkspaceModel } from './model.js';
+import { WorkspaceView } from './view.js';
+
+const AUTORUN_KEY = 'hw.workspace.autorun';
+const SOLUTION_KEY = 'hw.workspace.showSolution';
+
+function readAutorun() {
+  try { return localStorage.getItem(AUTORUN_KEY) === '1'; } catch { return false; }
+}
+
+function writeAutorun(on) {
+  try { localStorage.setItem(AUTORUN_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+}
+
+// Shown by default once the solution is open.
+function readShowSolution() {
+  try { return localStorage.getItem(SOLUTION_KEY) !== '0'; } catch { return true; }
+}
+
+function writeShowSolution(on) {
+  try { localStorage.setItem(SOLUTION_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+}
+
+class WorkspaceController {
+  constructor(assignmentId) {
+    this._model = new WorkspaceModel(assignmentId);
+    this._view = new WorkspaceView();
+    this._status = null;
+    this._editable = new Set();
+    this._file = null; // { path, saved, current, editable }
+    this._running = false;
+    this._showSolution = readShowSolution();
+  }
+
+  async init() {
+    this._model.getMe().then(user => this._view.renderUser(user)).catch(() => {});
+    window.addEventListener('beforeunload', e => {
+      if (this._isDirty()) e.preventDefault();
+    });
+    try {
+      await this._loadStatus();
+    } catch (err) {
+      this._view.renderMessage(err.message, { error: true });
+      return;
+    }
+    if (!this._status.cloned) {
+      this._view.renderNotCloned(async () => {
+        await this._model.clone();
+        await this._loadStatus();
+        await this._openWorkspace();
+      });
+      return;
+    }
+    await this._openWorkspace();
+  }
+
+  async _loadStatus() {
+    this._status = await this._model.getStatus();
+    this._editable = new Set(this._status.editableFiles);
+    this._view.renderRepoName(this._status.repo);
+  }
+
+  async _openWorkspace() {
+    this._view.renderWorkspace({
+      autorun: readAutorun(),
+      onAutorunChange: writeAutorun,
+      solutionAvailable: this._status.solutionAvailable,
+      showSolution: this._showSolution,
+      onShowSolutionChange: on => this._onShowSolutionChange(on),
+      onOpenFile: path => this._openFile(path),
+      onEdit: value => this._onEdit(value),
+      onSave: () => this._save(),
+      onDiscard: () => this._discard(),
+      onRunTests: () => this._runTests(),
+      onPull: () => this._pull(),
+      onCommit: () => this._commit(),
+    });
+    this._view.setSolutionVisible(this._status.solutionAvailable && this._showSolution);
+    if (this._status.editableFiles.length === 0 && !this._status.locked) {
+      this._view.showNotice('Your instructor hasn\'t marked any files as editable yet. You can still browse files and run the tests.');
+    }
+    await this._refreshTree();
+    this._renderSync();
+    const { latest } = await this._model.getTests();
+    this._view.renderFeedback(latest && this._runFromLatest(latest));
+    const first = this._status.editableFiles[0];
+    if (first) await this._openFile(first);
+  }
+
+  _runFromLatest(latest) {
+    return {
+      results: latest.results,
+      ranAt: `Last run ${latest.ran_at} UTC`,
+      delta: { passed: latest.passed, total: latest.total, previousPassed: null },
+    };
+  }
+
+  async _refreshTree() {
+    const { tree } = await this._model.getTree();
+    const modified = new Set((this._status.changes ?? []).map(c => c.path));
+    this._view.renderTree(tree, this._editable, modified);
+    if (this._file) this._view.setActiveFile(this._file.path);
+  }
+
+  _renderSync() {
+    this._view.renderSyncStatus({
+      writable: this._status.writable,
+      locked: this._status.locked,
+      changes: (this._status.changes ?? []).length,
+      behind: this._status.behind,
+      editableCount: this._status.editableFiles.length,
+    });
+  }
+
+  _isDirty() {
+    return !!this._file && this._file.editable && this._file.current !== this._file.saved;
+  }
+
+  async _openFile(path) {
+    if (this._file?.path === path) return;
+    // Switching files saves the current one rather than asking.
+    if (this._isDirty() && !(await this._save({ autorun: false }))) return;
+    try {
+      const data = await this._model.getFile(path);
+      const editable = !!data.editable && typeof data.content === 'string';
+      this._file = { path, saved: data.content ?? '', current: data.content ?? '', editable };
+      this._view.setActiveFile(path);
+      this._view.renderFile(path, data, { editable, writable: !this._status.locked });
+      this._view.renderDirty(false);
+    } catch (err) {
+      this._view.showNotice(err.message, { error: true });
+      return;
+    }
+    await this._loadSolution();
+  }
+
+  _onShowSolutionChange(on) {
+    this._showSolution = on;
+    writeShowSolution(on);
+    this._view.setSolutionVisible(on);
+    this._loadSolution();
+  }
+
+  async _loadSolution() {
+    if (!this._status.solutionAvailable || !this._showSolution || !this._file) return;
+    const { path } = this._file;
+    this._view.renderSolution(path, null);
+    let data;
+    try {
+      data = await this._model.getSolutionFile(path);
+    } catch (err) {
+      data = { error: `Couldn't load the solution: ${err.message}` };
+    }
+    if (this._file?.path === path) this._view.renderSolution(path, data);
+  }
+
+  _onEdit(value) {
+    if (!this._file?.editable) return;
+    this._file.current = value;
+    this._view.renderDirty(this._isDirty());
+  }
+
+  // Returns true when there was nothing to save or the save succeeded.
+  async _save({ autorun = readAutorun() } = {}) {
+    if (!this._isDirty()) return true;
+    const { path, current } = this._file;
+    this._view.renderBusy('save', true);
+    try {
+      await this._model.saveFile(path, current);
+      if (this._file?.path === path) this._file.saved = current;
+      this._view.showNotice('');
+      await this._refreshStatus();
+    } catch (err) {
+      this._view.showNotice(`Couldn't save: ${err.message}`, { error: true });
+      return false;
+    } finally {
+      this._view.renderBusy('save', false);
+      this._view.renderDirty(this._isDirty());
+    }
+    if (autorun) this._runTests();
+    return true;
+  }
+
+  async _refreshStatus() {
+    await this._loadStatus();
+    this._renderSync();
+    await this._refreshTree();
+  }
+
+  async _discard() {
+    if (!this._file?.editable) return;
+    const { path } = this._file;
+    try {
+      await this._model.discard(path);
+      this._file = null;
+      await this._refreshStatus();
+      await this._openFile(path);
+    } catch (err) {
+      this._view.showNotice(err.message, { error: true });
+    }
+  }
+
+  async _runTests() {
+    if (this._running) return;
+    if (!(await this._save({ autorun: false }))) return;
+    this._running = true;
+    this._view.renderBusy('run', true);
+    this._view.renderFeedback(null, { running: true });
+    try {
+      const { results, delta } = await this._model.runTests();
+      this._view.renderFeedback({ results, delta, ranAt: `Ran at ${new Date().toLocaleTimeString()}` });
+    } catch (err) {
+      this._view.renderFeedback(null);
+      this._view.showNotice(`Couldn't run tests: ${err.message}`, { error: true });
+    } finally {
+      this._running = false;
+      this._view.renderBusy('run', false);
+    }
+  }
+
+  async _pull() {
+    if (!(await this._save({ autorun: false }))) return;
+    this._view.renderBusy('pull', true);
+    try {
+      await this._model.pull();
+      this._view.showNotice('');
+      await this._reloadAfterSync();
+    } catch (err) {
+      const files = err.data?.conflicts?.length ? `\nConflicting files: ${err.data.conflicts.join(', ')}` : '';
+      this._view.showNotice(`${err.message}${files}`, { error: true });
+    } finally {
+      this._view.renderBusy('pull', false);
+      this._renderSync();
+    }
+  }
+
+  async _commit() {
+    if (!(await this._save({ autorun: false }))) return;
+    await this._refreshStatus();
+    const files = (this._status.changes ?? []).map(c => c.path).filter(p => this._editable.has(p));
+    if (files.length === 0) {
+      this._view.showNotice('Nothing to commit.');
+      return;
+    }
+    const message = await this._view.askCommitMessage(files);
+    if (!message) return;
+    this._view.renderBusy('commit', true);
+    try {
+      const { sha } = await this._model.commit(message);
+      this._view.showNotice(`Pushed ${sha.slice(0, 7)} to GitHub.`);
+      await this._reloadAfterSync();
+    } catch (err) {
+      const files = err.data?.conflicts?.length ? `\nConflicting files: ${err.data.conflicts.join(', ')}` : '';
+      this._view.showNotice(`Couldn't commit: ${err.message}${files}`, { error: true });
+    } finally {
+      this._view.renderBusy('commit', false);
+      this._renderSync();
+    }
+  }
+
+  // After a pull or commit the open file may have changed on disk.
+  async _reloadAfterSync() {
+    const path = this._file?.path;
+    this._file = null;
+    await this._refreshStatus();
+    if (path) await this._openFile(path);
+  }
+}
+
+const assignmentId = parseInt(new URLSearchParams(location.search).get('assignment'), 10);
+const controller = new WorkspaceController(assignmentId);
+if (Number.isFinite(assignmentId)) {
+  controller.init();
+} else {
+  new WorkspaceView().renderMessage('No assignment selected.', { error: true });
+}

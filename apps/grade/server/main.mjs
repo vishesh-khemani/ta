@@ -137,6 +137,7 @@ router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/repos\/[\w.-]+\/tests\/run$/.test(url), access.course(testHandler.runOne()));
 
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/file-points$/.test(url), access.course(commentHandler.listFilePoints()));
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/editable-files$/.test(url), commentHandler.listEditableFiles()); // any logged-in user (hw workspace)
 router.addRoute('PUT', url => /^\/api\/courses\/\d+\/assignments\/\d+\/file-points$/.test(url), access.course(commentHandler.setFilePoints()));
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/scores$/.test(url), access.course(commentHandler.scores()));
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/assignments\/\d+\/grading-data$/.test(url), access.admin(commentHandler.deleteAssignmentData()));

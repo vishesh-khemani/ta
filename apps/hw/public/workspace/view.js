@@ -1,0 +1,291 @@
+import { renderUserBadge } from '/user.js';
+import { escapeHtml, renderTestHierarchy } from '/testResults.js';
+import { renderFileTree, autoExpandDir } from '/fileTree.js';
+import { CodeEditor } from '/codeEditor.js';
+
+const MODES = { java: 'java', cpp: 'cpp', cc: 'cpp', h: 'cpp', hpp: 'cpp', py: 'python', js: 'javascript', mjs: 'javascript' };
+
+export class WorkspaceView {
+  constructor() {
+    this._content = document.getElementById('content');
+    this._editor = null;
+  }
+
+  renderUser(user) {
+    renderUserBadge(document.getElementById('user-badge'), user);
+  }
+
+  renderRepoName(name) {
+    document.getElementById('repo-name').textContent = name;
+  }
+
+  renderMessage(text, { error = false } = {}) {
+    this._content.innerHTML = `<div class="center-msg"><p class="${error ? 'error-msg' : ''}">${escapeHtml(text)}</p></div>`;
+  }
+
+  renderNotCloned(onClone) {
+    this._content.innerHTML = `<div class="center-msg">
+      <p>Make a copy of your repo on the server to edit files, run the tests and commit your work.</p>
+      <button id="clone-btn" class="primary-btn">Open workspace</button>
+      <p id="clone-error" class="error-msg"></p>
+    </div>`;
+    const btn = document.getElementById('clone-btn');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Cloning…';
+      try {
+        await onClone();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Open workspace';
+        document.getElementById('clone-error').textContent = err.message;
+      }
+    });
+  }
+
+  // Builds the three-panel layout once; later updates go through the
+  // narrower render* methods below.
+  renderWorkspace(handlers) {
+    this._handlers = handlers;
+    this._content.innerHTML = `
+      <div class="toolbar">
+        <button id="save-btn" class="primary-btn" title="Save (Ctrl/Cmd-S)" disabled>Save</button>
+        <button id="run-btn">Run tests</button>
+        <label><input type="checkbox" id="autorun"> Run tests on save</label>
+        ${handlers.solutionAvailable ? '<label><input type="checkbox" id="show-solution"> Show solution</label>' : ''}
+        <span class="spacer"></span>
+        <span id="sync-status" class="status-pill"></span>
+        <button id="pull-btn" hidden>Pull</button>
+        <button id="commit-btn">Commit &amp; push</button>
+      </div>
+      <div id="notice"></div>
+      <div class="workspace">
+        <div class="tree-panel" id="tree-panel">
+          <label class="tree-filter"><input type="checkbox" id="editable-only"> Editable files only</label>
+          <ul class="file-tree" id="file-tree"></ul>
+        </div>
+        <div class="editor-panel">
+          <div class="editor-header" id="editor-header"><span class="editor-empty">Select a file</span></div>
+          <div id="readonly-banner" class="readonly-banner" hidden></div>
+          <div class="editor-body">
+            <div class="editor-pane"><textarea id="editor"></textarea></div>
+            <div class="editor-pane solution-pane" id="solution-pane" hidden>
+              <div class="pane-label">Solution</div>
+              <div class="pane-body"><div class="pane-note" id="solution-note" hidden></div><textarea id="solution-editor"></textarea></div>
+            </div>
+          </div>
+        </div>
+        <div class="feedback-panel" id="feedback"></div>
+      </div>`;
+
+    this._editor = new CodeEditor(document.getElementById('editor'));
+    this._editor.setReadOnly('nocursor');
+    this._editor.onChange(value => handlers.onEdit(value));
+    if (handlers.solutionAvailable) {
+      this._solution = new CodeEditor(document.getElementById('solution-editor'));
+      this._solution.setReadOnly(true);
+      const toggle = document.getElementById('show-solution');
+      toggle.checked = handlers.showSolution;
+      toggle.addEventListener('change', () => handlers.onShowSolutionChange(toggle.checked));
+    }
+
+    document.getElementById('save-btn').addEventListener('click', () => handlers.onSave());
+    document.getElementById('run-btn').addEventListener('click', () => handlers.onRunTests());
+    document.getElementById('pull-btn').addEventListener('click', () => handlers.onPull());
+    document.getElementById('commit-btn').addEventListener('click', () => handlers.onCommit());
+    const autorun = document.getElementById('autorun');
+    autorun.checked = handlers.autorun;
+    autorun.addEventListener('change', () => handlers.onAutorunChange(autorun.checked));
+    document.getElementById('editable-only').addEventListener('change', e => {
+      document.getElementById('tree-panel').classList.toggle('editable-only', e.target.checked);
+    });
+
+    const treePanel = document.getElementById('tree-panel');
+    treePanel.addEventListener('toggle', e => { if (e.target.open) autoExpandDir(e.target); }, true);
+    treePanel.addEventListener('click', e => {
+      const el = e.target.closest('.tree-file-name');
+      if (el?.dataset.path) handlers.onOpenFile(el.dataset.path);
+    });
+    document.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault();
+        handlers.onSave();
+      }
+    });
+  }
+
+  renderTree(tree, editable, modified) {
+    const el = document.getElementById('file-tree');
+    const openDirs = new Set([...el.querySelectorAll('details.tree-dir[open] > summary')].map(s => s.textContent));
+    el.innerHTML = renderFileTree(tree, {
+      fileExtra: node => {
+        if (modified.has(node.path)) return '<span class="tree-mark modified" title="Changed since last commit">M</span>';
+        if (editable.has(node.path)) return '<span class="tree-mark editable" title="You can edit this file">✎</span>';
+        return '';
+      },
+    });
+    for (const item of el.querySelectorAll('.tree-file-item')) {
+      if (editable.has(item.querySelector('.tree-file-name').dataset.path)) item.classList.add('is-editable');
+    }
+    // Keep directories open across refreshes, and reveal every editable file
+    // on first render so students see where to work.
+    for (const details of el.querySelectorAll('details.tree-dir')) {
+      const name = details.querySelector(':scope > summary').textContent;
+      if (openDirs.has(name) || details.querySelector('.is-editable')) details.open = true;
+    }
+  }
+
+  setActiveFile(path) {
+    for (const el of document.querySelectorAll('.tree-file-name')) {
+      el.classList.toggle('active', el.dataset.path === path);
+    }
+  }
+
+  renderFile(path, data, { editable, writable }) {
+    const header = document.getElementById('editor-header');
+    const banner = document.getElementById('readonly-banner');
+    if (data.binary || data.tooBig) {
+      header.innerHTML = `<span>${escapeHtml(path)}</span>`;
+      banner.hidden = false;
+      banner.textContent = data.binary ? 'Binary file — not shown.' : 'File is too large to show.';
+      this._editor.load('');
+      this._editor.setReadOnly('nocursor');
+      return;
+    }
+    header.innerHTML = `<span id="editor-path">${escapeHtml(path)}</span><span class="dirty-dot" id="dirty-dot" hidden>●</span>
+      <span class="editor-actions">${editable ? '<button id="discard-btn" title="Restore the last committed version">Discard changes</button>' : ''}</span>`;
+    document.getElementById('discard-btn')?.addEventListener('click', () => this._handlers.onDiscard());
+    banner.hidden = editable;
+    banner.textContent = !writable ? 'View only — this assignment is locked.' : 'View only — this file isn\'t graded, so it can\'t be edited here.';
+    this._editor.setMode(MODES[path.split('.').pop().toLowerCase()] ?? '');
+    this._editor.load(data.content);
+    this._editor.setReadOnly(!editable);
+    this._editor.refresh();
+  }
+
+  setSolutionVisible(visible) {
+    if (!this._solution) return;
+    document.getElementById('solution-pane').hidden = !visible;
+    this._editor.refresh();
+    if (visible) this._solution.refresh();
+  }
+
+  // data: the solution-file response, or null while loading.
+  renderSolution(path, data) {
+    if (!this._solution) return;
+    const note = document.getElementById('solution-note');
+    const wrapper = document.querySelector('.pane-body > .CodeMirror');
+    const message = !data ? 'Loading…'
+      : data.missing ? 'The solution has no file at this path.'
+      : data.binary ? 'Binary file — not shown.'
+      : data.tooBig ? 'File is too large to show.'
+      : data.error ?? null;
+    note.hidden = !message;
+    note.textContent = message ?? '';
+    wrapper.style.display = message ? 'none' : '';
+    if (message) return;
+    this._solution.setMode(MODES[path.split('.').pop().toLowerCase()] ?? '');
+    this._solution.load(data.content);
+    this._solution.refresh();
+  }
+
+  renderDirty(dirty) {
+    const dot = document.getElementById('dirty-dot');
+    if (dot) dot.hidden = !dirty;
+    document.getElementById('save-btn').disabled = !dirty;
+  }
+
+  renderSyncStatus({ writable, locked, changes, behind, editableCount }) {
+    const pill = document.getElementById('sync-status');
+    const pull = document.getElementById('pull-btn');
+    const commit = document.getElementById('commit-btn');
+    pill.className = 'status-pill';
+    if (locked) {
+      pill.classList.add('locked');
+      pill.textContent = 'Locked — view and test only';
+    } else if (editableCount === 0) {
+      pill.classList.add('warn');
+      pill.textContent = 'No editable files yet';
+    } else if (changes > 0) {
+      pill.classList.add('warn');
+      pill.textContent = `${changes} uncommitted file${changes === 1 ? '' : 's'}`;
+    } else {
+      pill.textContent = 'Up to date with your last commit';
+    }
+    pull.hidden = !(writable && behind > 0);
+    pull.textContent = `Pull ${behind ?? ''} new commit${behind === 1 ? '' : 's'}`;
+    commit.hidden = !writable;
+    commit.disabled = changes === 0;
+  }
+
+  renderBusy(action, busy) {
+    const ids = { run: 'run-btn', commit: 'commit-btn', pull: 'pull-btn', save: 'save-btn' };
+    const labels = { run: ['Run tests', 'Running tests…'], commit: ['Commit & push', 'Pushing…'], pull: [null, 'Pulling…'], save: ['Save', 'Saving…'] };
+    const btn = document.getElementById(ids[action]);
+    if (!btn) return;
+    if (busy) {
+      btn.dataset.label = btn.textContent;
+      btn.textContent = labels[action][1];
+      btn.disabled = true;
+    } else {
+      btn.textContent = labels[action][0] ?? btn.dataset.label;
+      btn.disabled = false;
+    }
+  }
+
+  showNotice(text, { error = false } = {}) {
+    document.getElementById('notice').innerHTML = text
+      ? `<p class="notice${error ? ' error' : ''}">${escapeHtml(text)}</p>`
+      : '';
+  }
+
+  renderFeedback(run, { running = false } = {}) {
+    const el = document.getElementById('feedback');
+    if (running) {
+      el.innerHTML = '<h2>Test feedback</h2><p class="ran-at">Running tests…</p>';
+      return;
+    }
+    if (!run) {
+      el.innerHTML = '<h2>Test feedback</h2><p class="ran-at">Run the tests to see which pass. Each run shows what changed since the last one.</p>';
+      return;
+    }
+    const { results, delta, ranAt } = run;
+    const change = delta?.previousPassed != null ? delta.passed - delta.previousPassed : 0;
+    const changeHtml = change
+      ? `<span class="score-change ${change > 0 ? 'up' : 'down'}">(${change > 0 ? '+' : ''}${change})</span>`
+      : '';
+    const chips = (title, keys, cls) => keys?.length
+      ? `<div class="chip-group"><h3>${title}</h3>${keys.map(k => `<span class="chip ${cls}">${escapeHtml(shortKey(k))}</span>`).join('')}</div>`
+      : '';
+    const body = results.run_error
+      ? `<pre class="test-run-error-msg">${escapeHtml(results.run_error)}</pre>`
+      : `<div class="test-hierarchy">${renderTestHierarchy(results.packages ?? [])}</div>`;
+    el.innerHTML = `<h2>Test feedback</h2>
+      <p class="score-line">${delta.passed} / ${delta.total} passing${changeHtml}</p>
+      <p class="ran-at">${escapeHtml(ranAt ?? '')}</p>
+      ${chips('Newly passing', delta.newlyPassing, 'pass')}
+      ${chips('Newly failing', delta.newlyFailing, 'fail')}
+      ${chips('Still failing', delta.stillFailing, 'still')}
+      ${body}`;
+  }
+
+  // Resolves with the commit message, or null if cancelled.
+  askCommitMessage(files) {
+    const dialog = document.getElementById('commit-dialog');
+    document.getElementById('commit-files').innerHTML = files.map(f => `<li>${escapeHtml(f)}</li>`).join('');
+    const message = document.getElementById('commit-message');
+    message.value = '';
+    dialog.showModal();
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => {
+        resolve(dialog.returnValue === 'commit' && message.value.trim() ? message.value.trim() : null);
+      }, { once: true });
+    });
+  }
+}
+
+// 'pkg/Suite/case' -> 'Suite.case'
+function shortKey(key) {
+  const [, suite, testCase] = key.split('/');
+  return testCase ? `${suite}.${testCase}` : key;
+}

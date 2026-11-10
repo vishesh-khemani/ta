@@ -17,7 +17,13 @@ JWT auth middleware for client apps (not the auth service itself). Checks for a 
 Serves static files. Requires `publicDir` in the constructor. Maps file extensions to MIME types; falls back to `application/octet-stream`. Returns 404 for missing files and blocks path traversal.
 
 ### `server/dockerSandbox.mjs`
-Locked-down Docker execution for untrusted code: `--network none`, capped cpu/pids, `--cap-drop ALL`, `--security-opt no-new-privileges`, read-only root filesystem with a writable `/tmp` tmpfs. `checkDockerAvailable()` logs a startup warning if the `docker` CLI isn't reachable. `dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin)` bind-mounts `tmpDir` at `/sandbox` and returns `{ output, exitCode }` (exit code `124` on timeout). `shWithArgs(script, args)` builds a `sh -c` invocation that passes `args` as real argv entries (not string-interpolated) to avoid shell injection. Used by `apps/code`'s playground runner and `apps/grade`'s C++ test runner.
+Locked-down Docker execution for untrusted code: `--network none`, capped cpu/pids, `--cap-drop ALL`, `--security-opt no-new-privileges`, read-only root filesystem with a writable `/tmp` tmpfs. `checkDockerAvailable()` logs a startup warning if the `docker` CLI isn't reachable. `dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin)` bind-mounts `tmpDir` at `/sandbox` and returns `{ output, exitCode }` (exit code `124` on timeout). `shWithArgs(script, args)` builds a `sh -c` invocation that passes `args` as real argv entries (not string-interpolated) to avoid shell injection. Used by `apps/code`'s playground runner and the shared test runners (`server/tests/`). Overridable flags in `extraFlags` (`--cpus`, `--pids-limit`) replace the base values (`mergeFlags`).
+
+### `server/tests/`
+Test runners shared by grade and hw. `runTests(repoDir)` picks Maven (`pom.xml`) or GoogleTest (`CMakeLists.txt`) and returns `{ packages: [{ name, suites: [{ name, cases }] }], run_error }`. Both run student code only inside `dockerSandbox.mjs`. Maven runs offline against a read-only cache (`M2_CACHE_DIR`), and the repo's `.mvn/` and wrapper are stripped first. `warmMavenCache(templateDir)` fills that cache by running a **trusted template's** build on the host with network. Failure messages are XML-decoded and truncated to 4 KB.
+
+### `server/repoFiles.mjs`
+Safe access to files in a cloned repo: `buildTree`, `readRepoFile` (returns `{ content }`, `{ binary }` or `{ tooBig }`), `writeRepoFile` (overwrite only, 1 MB cap) and `normalizeRepoPath`. Paths that escape the repo, go into `.git/` or go through a symlink throw `RepoPathError` with an HTTP status.
 
 ### `server/accessLog.mjs`
 Middleware factory. `makeAccessLog({ logPath, getUser, adminUsernames, maxSizeBytes, maxRotations })` returns `{ middleware, handler }`.
@@ -30,7 +36,9 @@ Middleware factory. `makeAccessLog({ logPath, getUser, adminUsernames, maxSizeBy
 ### `client/`
 Browser files that `FileHandler` serves from the site root (`/common.css`, `/user.js`, …) when an app's own `public/` doesn't have them.
 
-- `codeEditor.js` / `codeEditor.css`: the CodeMirror 5 editor used by the code runner and poll coding answers. `new CodeEditor(textarea, { language, onRun, resizable })` replaces a textarea; `setLanguage()` switches highlighting and fills an empty editor with the Java/C++ skeleton the code service requires (`TEMPLATES`). Pages must load CodeMirror and its mode/hint addons from the CDN first, and call `refresh()` after showing an editor that was created hidden.
+- `testResults.js`: `renderTestHierarchy(packages)`, `testSummaryText/Class(result)` and `escapeHtml`, for test-runner results (grade's student page and hw's workspace).
+- `fileTree.js`: `renderFileTree(nodes, { fileExtra, dirExtra })` for `repoFiles.buildTree` output, plus `autoExpandDir`.
+- `codeEditor.js` / `codeEditor.css`: the CodeMirror 5 editor used by the code runner and poll coding answers. `new CodeEditor(textarea, { language, onRun, resizable })` replaces a textarea; `setLanguage()` switches highlighting and fills an empty editor with the Java/C++ skeleton the code service requires (`TEMPLATES`); `setMode()` switches highlighting only, `setReadOnly()` toggles editing and `load()` replaces the content without keeping undo history. Pages must load CodeMirror and its mode/hint addons from the CDN first, and call `refresh()` after showing an editor that was created hidden.
 
 ## Usage
 

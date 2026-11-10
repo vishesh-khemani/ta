@@ -45,11 +45,11 @@ Each answer file can be given a point value (the number button next to it in a s
 
 `POST .../test` auto-detects the project language per repo and runs its tests:
 
-- **Java**: any `pom.xml` in the repo marks a Maven project. Tests run via `mvn test` directly on the host (no sandbox, 5-minute timeout); results come from the generated Surefire XML reports.
+- **Java**: any `pom.xml` in the repo marks a Maven project. Tests run via `mvn -o test` inside the shared Docker sandbox (`maven:3.9-eclipse-temurin-21`, no network, 1 GB, 5-minute timeout) on a scratch copy without `.git`, `.mvn/` or the Maven wrapper. Dependencies come from a read-only Maven cache (`M2_CACHE_DIR`, default `~/.m2/repository`), so a dependency or plugin the cache doesn't already hold fails with a clear message. Results come from the generated Surefire XML reports. The runner lives in `shared/server/tests/` and is shared with hw's student workspace.
 - **C++**: any `CMakeLists.txt` marks a C++ project. `CMakeLists.txt` is used only as a detection marker — its contents are never executed by the grader. Instead:
   - Test files must be named `*_test.cpp` / `*_test.cc`; all other `.cpp`/`.cc` files under the same `CMakeLists.txt` root are compiled alongside them, except non-test files that define `main()` (standalone programs like `q1_main.cpp`), which are skipped.
   - Test files must not define `main()` — GoogleTest's `-lgtest_main` supplies it.
-  - Compilation and execution happen inside a locked-down Docker container (`gcc:13`, no network, capped memory/cpu/pids, read-only root filesystem — the same sandbox `apps/code` uses), linked against a vendored copy of GoogleTest at `server/vendor/gtest/` (see `server/vendor/build-gtest.sh` to rebuild it, e.g. after bumping the `gcc:13` image).
+  - Compilation and execution happen inside a locked-down Docker container (`gcc:13`, no network, capped memory/cpu/pids, read-only root filesystem — the same sandbox `apps/code` uses), linked against a vendored copy of GoogleTest at `shared/server/tests/vendor/gtest/` (see `shared/server/tests/vendor/build-gtest.sh` to rebuild it, e.g. after bumping the `gcc:13` image).
   - Results come from GoogleTest's `--gtest_output=xml` report.
 
 If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one per assignment problem), each is graded independently.
@@ -66,6 +66,7 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/test` | Run tests on a repo |
 | `POST` | `/api/courses/:cid/assignments/:aid/tests/run` | Run tests on all cloned repos (streams progress, see below) |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
+| `GET` | `/api/courses/:cid/assignments/:aid/editable-files` | `{ files }`: paths of files with points. Open to any logged-in user (no points or grading data); hw's student workspace allows editing only these files |
 | `GET/PUT` | `/api/courses/:cid/assignments/:aid/file-points` | Get or set a file's points. PUT body: `{ filePath, totalPoints, extraCredit? }`; `totalPoints: null` clears the file, and omitting `extraCredit` keeps the file's current flag |
 | `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`). Reviews are posted with `GITHUB_TOKEN`, so each starts with _Graded by login_ (no @, so no notification) naming the grader who posted it |
 

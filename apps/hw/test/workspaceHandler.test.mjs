@@ -1,0 +1,332 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import { Readable } from 'node:stream';
+import { execFileSync } from 'node:child_process';
+import { WorkspaceHandler, parseStatus } from '../server/handlers/api/workspaceHandler.mjs';
+import { makeWorkspaceStore } from '../server/store/workspaceStore.mjs';
+
+const ORG = 'course-org';
+const STUDENT = 'alice';
+
+// Without inherited GIT_* variables, so the pre-commit hook's GIT_INDEX_FILE
+// and GIT_AUTHOR_* can't leak into these scratch repos.
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: gitEnv }).trim();
+}
+
+// A bare "GitHub" repo for alice plus a workspace root and store.
+function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser = null } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hw-ws-test-'));
+  const remotes = path.join(root, 'remotes');
+  const seed = path.join(root, 'seed');
+  fs.mkdirSync(path.join(seed, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(seed, 'src', 'Q1.java'), 'class Q1 {}\n');
+  fs.writeFileSync(path.join(seed, 'src', 'Q1Test.java'), 'class Q1Test {}\n');
+  git(seed, 'init', '--quiet', '-b', 'main');
+  git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.');
+  git(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'init');
+  const bare = path.join(remotes, ORG, `hw1-${STUDENT}`);
+  fs.mkdirSync(path.dirname(bare), { recursive: true });
+  git(root, 'clone', '--quiet', '--bare', seed, bare);
+  if (solutionUser) {
+    const solved = path.join(root, 'solved');
+    git(root, 'clone', '--quiet', seed, solved);
+    fs.writeFileSync(path.join(solved, 'src', 'Q1.java'), 'class Q1 { solved }\n');
+    git(solved, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'solve');
+    git(root, 'clone', '--quiet', '--bare', solved, path.join(remotes, ORG, `hw1-${solutionUser}`));
+  }
+
+  const assignment = {
+    id: 7, course_id: 3, status, repo_prefix: 'hw1', template_repo: 'hw1-template',
+    github_org: ORG, solution_github_user: solutionUser,
+  };
+  const runs = [];
+  const handler = new WorkspaceHandler({
+    getAssignmentWithCourse: id => (id === 7 ? assignment : null),
+    getAcceptance: ({ github_user }) => (github_user === STUDENT || github_user === solutionUser
+      ? { repo_url: `https://github.com/${ORG}/hw1-${github_user}` } : null),
+    workspaceStore: makeWorkspaceStore(path.join(root, 'courses.db')),
+    workspacesDir: path.join(root, 'workspaces'),
+    remoteUrl: (org, repo) => path.join(remotes, org, repo),
+    editableFiles: async () => editable,
+    authorEmail: async login => `1+${login}@users.noreply.github.com`,
+    runTests: async (dir) => {
+      runs.push(dir);
+      const passed = fs.readFileSync(path.join(dir, 'src', 'Q1.java'), 'utf8').includes('add');
+      return { packages: [{ name: 'hw', suites: [{ name: 'Q1Test', cases: [
+        { name: 'compiles', status: 'passed' },
+        { name: 'adds', status: passed ? 'passed' : 'failed', message: passed ? null : 'expected 3' },
+      ] }] }], run_error: null };
+    },
+  });
+  return { root, bare, handler, assignment, runs, wsDir: path.join(root, 'workspaces', '7', STUDENT) };
+}
+
+async function call(handlerFn, { method = 'GET', url, user = STUDENT, body } = {}) {
+  const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
+  Object.assign(req, { method, url, user: { github_username: user, sub: 1 } });
+  const res = {
+    status: null, body: null,
+    writeHead(status) { this.status = status; },
+    end(text = '') { this.body = text ? JSON.parse(text) : null; },
+  };
+  await handlerFn(req, res);
+  return res;
+}
+
+const base = '/api/assignments/7/workspace';
+
+async function cloned(opts) {
+  const ctx = setup(opts);
+  const res = await call(ctx.handler.clone(), { method: 'POST', url: `${base}/clone` });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return ctx;
+}
+
+test('parseStatus reads porcelain -z output, skipping rename sources', () => {
+  assert.deepEqual(parseStatus(' M src/A.java\0?? new.txt\0R  b.txt\0a.txt\0'), [
+    { code: ' M', path: 'src/A.java' },
+    { code: '??', path: 'new.txt' },
+    { code: 'R ', path: 'b.txt' },
+  ]);
+});
+
+test('status before cloning reports cloned:false and the editable files', async () => {
+  const { handler, root } = setup();
+  try {
+    const res = await call(handler.status(), { url: base });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.cloned, false);
+    assert.deepEqual(res.body.editableFiles, ['src/Q1.java']);
+    assert.equal(res.body.writable, true);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a student without an acceptance gets 403', async () => {
+  const { handler, root } = setup();
+  try {
+    const res = await call(handler.status(), { url: base, user: 'mallory' });
+    assert.equal(res.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('PREVIEW is hidden from everyone but the solution user', async () => {
+  const { handler, root } = setup({ status: 'PREVIEW', solutionUser: 'sol' });
+  try {
+    assert.equal((await call(handler.status(), { url: base })).status, 404);
+    const res = await call(handler.status(), { url: base, user: 'sol' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.writable, true);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('clone keeps the token-bearing URL out of .git/config', async () => {
+  const { root, wsDir } = await cloned();
+  try {
+    assert.ok(fs.existsSync(path.join(wsDir, 'src', 'Q1.java')));
+    assert.equal(git(wsDir, 'remote', 'get-url', 'origin'), path.join(root, 'remotes', ORG, `hw1-${STUDENT}`));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the workspace is always the caller\'s own repo', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    // Bob has no acceptance, and there is no URL parameter naming a repo.
+    const res = await call(handler.file(), { url: `${base}/file?path=src/Q1.java`, user: 'bob' });
+    assert.equal(res.status, 403);
+    assert.ok(wsDir.endsWith(path.join('7', STUDENT)));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('file reports whether the file is editable', async () => {
+  const { handler, root } = await cloned();
+  try {
+    const editable = await call(handler.file(), { url: `${base}/file?path=src/Q1.java` });
+    assert.equal(editable.body.editable, true);
+    assert.equal(editable.body.content, 'class Q1 {}\n');
+    const readOnly = await call(handler.file(), { url: `${base}/file?path=src/Q1Test.java` });
+    assert.equal(readOnly.body.editable, false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('saving an editable file works, including through path tricks', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    const res = await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=./src/x/../Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(fs.readFileSync(path.join(wsDir, 'src', 'Q1.java'), 'utf8'), 'class Q1 { add }\n');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('saving a non-editable file is refused', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    for (const p of ['src/Q1Test.java', '../../etc/passwd', '.git/config', 'src/New.java']) {
+      const res = await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=${encodeURIComponent(p)}`, body: { content: 'x' } });
+      assert.equal(res.status, 403, p);
+    }
+    assert.equal(fs.readFileSync(path.join(wsDir, 'src', 'Q1Test.java'), 'utf8'), 'class Q1Test {}\n');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('no editable files makes the workspace read-only', async () => {
+  const { handler, root } = await cloned({ editable: [] });
+  try {
+    const status = await call(handler.status(), { url: base });
+    assert.equal(status.body.writable, false);
+    const res = await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'x' } });
+    assert.equal(res.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('LOCKED refuses save and commit but still runs tests', async () => {
+  const ctx = await cloned();
+  try {
+    ctx.assignment.status = 'LOCKED';
+    const save = await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'x' } });
+    assert.equal(save.status, 403);
+    const commit = await call(ctx.handler.commit(), { method: 'POST', url: `${base}/commit`, body: { message: 'm' } });
+    assert.equal(commit.status, 403);
+    const run = await call(ctx.handler.runTests(), { method: 'POST', url: `${base}/tests/run` });
+    assert.equal(run.status, 200);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('test runs report a delta against the previous run', async () => {
+  const { handler, root } = await cloned();
+  try {
+    const first = await call(handler.runTests(), { method: 'POST', url: `${base}/tests/run` });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.delta.passed, 1);
+    assert.deepEqual(first.body.delta.stillFailing, ['hw/Q1Test/adds']);
+
+    await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    const second = await call(handler.runTests(), { method: 'POST', url: `${base}/tests/run` });
+    assert.deepEqual(second.body.delta.newlyPassing, ['hw/Q1Test/adds']);
+    assert.equal(second.body.delta.previousPassed, 1);
+    assert.equal(second.body.dirty, true);
+
+    const list = await call(handler.listTests(), { url: `${base}/tests` });
+    assert.equal(list.body.history.length, 2);
+    assert.equal(list.body.latest.passed, 2);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('tests never see changes to non-editable files', async () => {
+  const { handler, root, wsDir, runs } = await cloned();
+  try {
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1Test.java'), 'tampered');
+    fs.writeFileSync(path.join(wsDir, 'extra.txt'), 'new');
+    await call(handler.runTests(), { method: 'POST', url: `${base}/tests/run` });
+    assert.equal(runs.length, 1);
+    assert.equal(fs.readFileSync(path.join(wsDir, 'src', 'Q1Test.java'), 'utf8'), 'class Q1Test {}\n');
+    assert.equal(fs.existsSync(path.join(wsDir, 'extra.txt')), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('commit pushes only editable files, authored by the student', async () => {
+  const { handler, root, bare, wsDir } = await cloned();
+  try {
+    await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1Test.java'), 'tampered');
+    const res = await call(handler.commit(), { method: 'POST', url: `${base}/commit`, body: { message: 'Solve Q1' } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+
+    assert.equal(git(bare, 'log', '-1', '--format=%an <%ae>|%s', 'main'), `${STUDENT} <1+${STUDENT}@users.noreply.github.com>|Solve Q1`);
+    assert.equal(git(bare, 'show', '--name-only', '--format=', 'main'), 'src/Q1.java');
+    assert.equal(git(bare, 'show', 'main:src/Q1Test.java'), 'class Q1Test {}');
+    assert.equal(res.body.sha, git(bare, 'rev-parse', 'main'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('commit with nothing changed is a 400', async () => {
+  const { handler, root } = await cloned();
+  try {
+    const res = await call(handler.commit(), { method: 'POST', url: `${base}/commit`, body: { message: 'm' } });
+    assert.equal(res.status, 400);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('commit rebases onto newer remote commits', async () => {
+  const { handler, root, bare } = await cloned();
+  try {
+    const other = path.join(root, 'other');
+    git(root, 'clone', '--quiet', bare, other);
+    fs.writeFileSync(path.join(other, 'README.md'), 'template update\n');
+    git(other, 'add', '.');
+    git(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'Push template update');
+    git(other, 'push', '--quiet', 'origin', 'main');
+
+    const status = await call(handler.status(), { url: base });
+    assert.equal(status.body.behind, 1);
+
+    await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    const res = await call(handler.commit(), { method: 'POST', url: `${base}/commit`, body: { message: 'Solve Q1' } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(git(bare, 'log', '--format=%s', 'main').split('\n').slice(0, 2).join('|'), 'Solve Q1|Push template update');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('pull with a conflicting edit returns 409 and keeps the local edit', async () => {
+  const { handler, root, bare, wsDir } = await cloned();
+  try {
+    const other = path.join(root, 'other');
+    git(root, 'clone', '--quiet', bare, other);
+    fs.writeFileSync(path.join(other, 'src', 'Q1.java'), 'class Q1 { remote }\n');
+    git(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'remote edit');
+    git(other, 'push', '--quiet', 'origin', 'main');
+
+    await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { local }\n' } });
+    const res = await call(handler.pull(), { method: 'POST', url: `${base}/pull` });
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(fs.readFileSync(path.join(wsDir, 'src', 'Q1.java'), 'utf8'), 'class Q1 { local }\n');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('discard restores an editable file', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'changed' } });
+    const res = await call(handler.discard(), { method: 'POST', url: `${base}/discard?path=src/Q1.java` });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(fs.readFileSync(path.join(wsDir, 'src', 'Q1.java'), 'utf8'), 'class Q1 {}\n');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('SOLUTION lets a student read the solution repo\'s version of a file', async () => {
+  const { handler, root } = setup({ status: 'SOLUTION', solutionUser: 'sol' });
+  try {
+    const status = await call(handler.status(), { url: base });
+    assert.equal(status.body.solutionAvailable, true);
+    assert.equal(status.body.writable, false);
+
+    const res = await call(handler.solutionFile(), { url: `${base}/solution-file?path=src/Q1.java` });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.content, 'class Q1 { solved }\n');
+
+    const missing = await call(handler.solutionFile(), { url: `${base}/solution-file?path=src/Nope.java` });
+    assert.deepEqual(missing.body, { missing: true });
+    const escape = await call(handler.solutionFile(), { url: `${base}/solution-file?path=../alice/src/Q1.java` });
+    assert.equal(escape.status, 403);
+    const gitDir = await call(handler.solutionFile(), { url: `${base}/solution-file?path=.git/config` });
+    assert.equal(gitDir.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the solution is not available before SOLUTION, or to the solution user', async () => {
+  const ctx = setup({ status: 'LOCKED', solutionUser: 'sol' });
+  try {
+    const locked = await call(ctx.handler.solutionFile(), { url: `${base}/solution-file?path=src/Q1.java` });
+    assert.equal(locked.status, 403);
+    assert.equal((await call(ctx.handler.status(), { url: base })).body.solutionAvailable, false);
+
+    ctx.assignment.status = 'SOLUTION';
+    const own = await call(ctx.handler.solutionFile(), { url: `${base}/solution-file?path=src/Q1.java`, user: 'sol' });
+    assert.equal(own.status, 403);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});

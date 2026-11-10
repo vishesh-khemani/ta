@@ -121,6 +121,20 @@ export class CommentHandler {
     };
   }
 
+  // Student-facing: hw's workspace lets students edit only graded files. Paths
+  // only, no points or grading data, so it needs no grader access.
+  listEditableFiles() {
+    return (req, res) => {
+      const m = new URL(req.url, 'http://localhost').pathname
+        .match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/editable-files$/);
+      if (!m) { res.writeHead(400); res.end(); return; }
+      const [, courseId, assignmentId] = m;
+      const files = this._commentStore.getFilePoints(courseId, assignmentId).map(fp => fp.file_path);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ files }));
+    };
+  }
+
   setFilePoints() {
     return async (req, res) => {
       const m = new URL(req.url, 'http://localhost').pathname

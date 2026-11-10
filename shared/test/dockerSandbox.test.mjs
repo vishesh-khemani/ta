@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shWithArgs, finish, BASE_FLAGS } from '../server/dockerSandbox.mjs';
+import { shWithArgs, finish, BASE_FLAGS, mergeFlags } from '../server/dockerSandbox.mjs';
 
 test('shWithArgs wraps a script for sh -c and rides args in as argv, not string interpolation', () => {
   assert.deepEqual(
@@ -46,4 +46,14 @@ test('BASE_FLAGS locks the sandbox down: no network, dropped caps, read-only roo
   assert.ok(BASE_FLAGS.includes('--cap-drop'));
   assert.ok(BASE_FLAGS.includes('ALL'));
   assert.ok(BASE_FLAGS.includes('--read-only'));
+});
+
+test('mergeFlags drops an overridden base flag and its value', () => {
+  const merged = mergeFlags(['--rm', '--cpus', '0.5', '--pids-limit', '64'], ['--pids-limit', '512']);
+  assert.deepEqual(merged, ['--rm', '--cpus', '0.5', '--pids-limit', '512']);
+});
+
+test('mergeFlags keeps base flags that are not overridable', () => {
+  const merged = mergeFlags(BASE_FLAGS, ['--network', 'bridge']);
+  assert.equal(merged.filter(f => f === '--network').length, 2);
 });

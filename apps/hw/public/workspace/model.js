@@ -1,0 +1,36 @@
+export class WorkspaceModel {
+  constructor(assignmentId) {
+    this._base = `/api/assignments/${assignmentId}/workspace`;
+  }
+
+  async _request(path, { method = 'GET', body } = {}) {
+    const res = await fetch(`${this._base}${path}`, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw Object.assign(new Error(data.error ?? `Request failed (${res.status})`), { status: res.status, data });
+    }
+    return data;
+  }
+
+  async getMe() {
+    const res = await fetch('/api/me');
+    if (!res.ok) throw new Error('Failed to load user');
+    return res.json();
+  }
+
+  getStatus()           { return this._request(''); }
+  clone(reset = false)  { return this._request(`/clone${reset ? '?reset=true' : ''}`, { method: 'POST' }); }
+  pull()                { return this._request('/pull', { method: 'POST' }); }
+  getTree()             { return this._request('/tree'); }
+  getFile(path)         { return this._request(`/file?path=${encodeURIComponent(path)}`); }
+  saveFile(path, content) { return this._request(`/file?path=${encodeURIComponent(path)}`, { method: 'PUT', body: { content } }); }
+  discard(path)         { return this._request(`/discard?path=${encodeURIComponent(path)}`, { method: 'POST' }); }
+  getTests()            { return this._request('/tests'); }
+  runTests()            { return this._request('/tests/run', { method: 'POST' }); }
+  commit(message)       { return this._request('/commit', { method: 'POST', body: { message } }); }
+  getSolutionFile(path) { return this._request(`/solution-file?path=${encodeURIComponent(path)}`); }
+}
