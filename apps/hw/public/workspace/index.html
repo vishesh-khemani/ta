@@ -31,7 +31,12 @@
     .notice { margin: 0; padding: 8px 16px; font-size: 0.85rem; background: #fef9c3; border-bottom: 1px solid #fde68a; color: #854d0e; }
     .notice.error { background: #fee2e2; border-color: #fecaca; color: #991b1b; white-space: pre-wrap; }
 
-    .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px 1fr 380px; }
+    .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--tree-w, 260px) 6px minmax(0, 1fr) 6px var(--feedback-w, 380px); }
+    .resizer { cursor: col-resize; touch-action: none; background: transparent; transition: background 0.1s; }
+    .resizer[hidden] { display: none; }
+    .resizer:hover, .resizer.dragging, .resizer:focus-visible { background: #bfdbfe; outline: none; }
+    .editor-body > .resizer { flex: 0 0 6px; }
+    body.resizing { cursor: col-resize; user-select: none; }
     .tree-panel, .feedback-panel { overflow: auto; background: #fafafa; }
     .tree-panel { border-right: 1px solid var(--border); padding: 8px 0; }
     .feedback-panel { border-left: 1px solid var(--border); padding: 12px 14px; }
@@ -44,7 +49,7 @@
     .readonly-banner { padding: 4px 12px; font-size: 0.78rem; background: #f3f4f6; color: #4b5563; border-bottom: 1px solid var(--border); }
     .editor-body { flex: 1; min-height: 0; display: flex; }
     .editor-pane { flex: 1; min-width: 0; position: relative; }
-    .solution-pane { display: flex; flex-direction: column; border-left: 2px solid #bbf7d0; }
+    .solution-pane { display: flex; flex-direction: column; flex: 0 0 var(--solution-w, 50%); border-left: 2px solid #bbf7d0; }
     .solution-pane[hidden] { display: none; }
     .popout-btn { font-size: 0.68rem; padding: 0 6px; margin-left: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; }
     .pane-label { padding: 3px 10px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #166534; background: #f0fdf4; border-bottom: 1px solid #bbf7d0; }
@@ -133,7 +138,8 @@
       .tree-panel, .feedback-panel { border: none; border-bottom: 1px solid var(--border); }
       .editor-body { min-height: 360px; flex-direction: column; }
       .editor-pane { min-height: 360px; }
-      .solution-pane { border-left: none; border-top: 2px solid #bbf7d0; }
+      .solution-pane { border-left: none; border-top: 2px solid #bbf7d0; flex-basis: auto; }
+      .resizer { display: none; }
     }
   </style>
 </head>

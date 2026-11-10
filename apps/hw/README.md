@@ -62,6 +62,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 
 - **Grader feedback** posted from grade appears in the workspace. Each review (for example the score table) is shown in the side panel, and each inline comment appears under the line it refers to in the editor. It is read back from the repo's "Feedback" PRs on GitHub, so only feedback that was actually posted shows up; GitHub's sanitized HTML is used for the markdown. Comments whose code has since changed are marked outdated.
 
+- **Panel widths** (file tree, solution pane, feedback panel) can be dragged; a focused separator also moves with the arrow keys, double-click resets it, and widths are remembered per browser. The editor always keeps at least 280px.
 - **Open in new window** (in the editor header, and on the solution pane) shows a file read-only in its own window (`/workspace/file/?assignment=:id&path=…`, plus `&source=solution` for the solution's copy). It shows the last saved version and reloads when the window regains focus.
 - **Admins** (`ADMIN_USERNAMES`) can open any student's workspace via the "Workspace" link on the admin assignment page (`/workspace/?assignment=:id&user=:login`; every API route below accepts `?user=`). The admin view is read-only: admins can browse, see feedback and the solution, and run tests, but can't save, discard, pull, commit or reset. Their test runs aren't stored, so the student's "since last run" baseline doesn't move.
 

@@ -2,6 +2,7 @@ import { renderUserBadge } from '/user.js';
 import { escapeHtml, renderTestHierarchy } from '/testResults.js';
 import { renderFileTree, autoExpandDir } from '/fileTree.js';
 import { CodeEditor } from '/codeEditor.js';
+import { initResizers } from './resizers.js';
 
 const MODES = { java: 'java', cpp: 'cpp', cc: 'cpp', h: 'cpp', hpp: 'cpp', py: 'python', js: 'javascript', mjs: 'javascript' };
 
@@ -70,17 +71,20 @@ export class WorkspaceView {
           <label class="tree-filter"><input type="checkbox" id="editable-only"> Editable files only</label>
           <ul class="file-tree" id="file-tree"></ul>
         </div>
+        <div class="resizer" data-resize="tree" role="separator" aria-orientation="vertical" aria-label="Resize file tree" tabindex="0" title="Drag to resize · double-click to reset"></div>
         <div class="editor-panel">
           <div class="editor-header" id="editor-header"><span class="editor-empty">Select a file</span></div>
           <div id="readonly-banner" class="readonly-banner" hidden></div>
           <div class="editor-body">
             <div class="editor-pane"><textarea id="editor"></textarea></div>
+            <div class="resizer" data-resize="solution" id="solution-resizer" role="separator" aria-orientation="vertical" aria-label="Resize solution" tabindex="0" title="Drag to resize · double-click to reset" hidden></div>
             <div class="editor-pane solution-pane" id="solution-pane" hidden>
               <div class="pane-label">Solution <button class="popout-btn" id="solution-popout-btn" title="Open the solution file read-only in a new window">Open in new window</button></div>
               <div class="pane-body"><div class="pane-note" id="solution-note" hidden></div><textarea id="solution-editor"></textarea></div>
             </div>
           </div>
         </div>
+        <div class="resizer" data-resize="feedback" role="separator" aria-orientation="vertical" aria-label="Resize feedback panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
         <div class="feedback-panel">
           <div id="grader-feedback"></div>
           <div id="test-feedback"></div>
@@ -90,6 +94,10 @@ export class WorkspaceView {
     this._editor = new CodeEditor(document.getElementById('editor'));
     this._editor.setReadOnly('nocursor');
     this._editor.onChange(value => handlers.onEdit(value));
+    initResizers(this._content.querySelector('.workspace'), () => {
+      this._editor.refresh();
+      this._solution?.refresh();
+    });
     if (handlers.solutionAvailable) {
       this._solution = new CodeEditor(document.getElementById('solution-editor'));
       this._solution.setReadOnly(true);
@@ -179,6 +187,7 @@ export class WorkspaceView {
   setSolutionVisible(visible) {
     if (!this._solution) return;
     document.getElementById('solution-pane').hidden = !visible;
+    document.getElementById('solution-resizer').hidden = !visible;
     this._editor.refresh();
     if (visible) this._solution.refresh();
   }

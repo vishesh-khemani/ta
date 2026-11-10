@@ -266,3 +266,49 @@ test('a file opens read-only in a new window', async ({ page, context }) => {
   await expect(solutionPopup.locator('#viewer-label')).toHaveText('Solution');
   await expect(solutionPopup.locator('.CodeMirror')).toContainText('class Q1 { solved }');
 });
+
+test('panel widths can be dragged, nudged, remembered and reset', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await mockWorkspace(page, { locked: true, solution: true });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  const width = sel => page.locator(sel).evaluate(el => Math.round(el.getBoundingClientRect().width));
+
+  async function drag(handleSel, dx) {
+    const box = await page.locator(handleSel).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+  }
+
+  const solutionBefore = await width('#solution-pane');
+  await drag('#solution-resizer', -80);
+  await expect.poll(() => width('#solution-pane')).toBe(solutionBefore + 80);
+
+  expect(await width('.tree-panel')).toBe(260);
+  await drag('.resizer[data-resize="tree"]', 100);
+  await expect.poll(() => width('.tree-panel')).toBe(360);
+
+  await drag('.resizer[data-resize="feedback"]', -120);
+  await expect.poll(() => width('.feedback-panel')).toBe(500);
+  // Narrower editor area: the solution gave way so the editor keeps its minimum.
+  expect(await width('.editor-body > .editor-pane:first-child')).toBeGreaterThanOrEqual(279);
+
+  await page.locator('.resizer[data-resize="tree"]').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => width('.tree-panel')).toBe(340);
+
+  await page.reload();
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect.poll(() => width('.tree-panel')).toBe(340);
+  await expect.poll(() => width('.feedback-panel')).toBe(500);
+
+  await page.locator('.resizer[data-resize="tree"]').dblclick();
+  await expect.poll(() => width('.tree-panel')).toBe(260);
+
+  // The editor never gets squeezed below its minimum.
+  await drag('.resizer[data-resize="tree"]', 2000);
+  const editor = await width('.editor-panel');
+  expect(editor).toBeGreaterThanOrEqual(280);
+});
