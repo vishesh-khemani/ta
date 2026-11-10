@@ -166,6 +166,7 @@ export class WorkspaceHandler {
       asAdmin,
       writable: !asAdmin && (assignment.status === 'PUBLISHED' || (assignment.status === 'PREVIEW' && isSolutionUser)),
       prUrl: acceptance.pr_url ?? null,
+      repoUrl: acceptance.repo_url,
       dir: join(this._workspacesDir, String(assignmentId), githubUser),
       key: `${assignmentId}/${githubUser}`,
     };
@@ -224,7 +225,7 @@ export class WorkspaceHandler {
   async _status(req, res, ws) {
     const editableFiles = [...await this._editableSet(ws)];
     const base = {
-      repo: ws.repo, assignmentStatus: ws.status, writable: ws.writable && editableFiles.length > 0,
+      repo: ws.repo, repoUrl: ws.repoUrl, assignmentStatus: ws.status, writable: ws.writable && editableFiles.length > 0,
       locked: !ws.writable && !ws.asAdmin, asAdmin: ws.asAdmin, githubUser: ws.githubUser,
       editableFiles, solutionAvailable: !!ws.solutionRepo,
     };

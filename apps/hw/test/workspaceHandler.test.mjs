@@ -110,6 +110,7 @@ test('status before cloning reports cloned:false and the editable files', async 
     assert.equal(res.body.cloned, false);
     assert.deepEqual(res.body.editableFiles, ['src/Q1.java']);
     assert.equal(res.body.writable, true);
+    assert.equal(res.body.repoUrl, `https://github.com/${ORG}/hw1-${STUDENT}`);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

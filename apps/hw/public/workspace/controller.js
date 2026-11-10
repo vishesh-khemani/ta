@@ -60,7 +60,7 @@ class WorkspaceController {
   async _loadStatus() {
     this._status = await this._model.getStatus();
     this._editable = new Set(this._status.editableFiles);
-    this._view.renderRepoName(this._status.asAdmin ? `${this._status.repo} — viewing as admin` : this._status.repo);
+    this._view.renderRepoName(this._status.asAdmin ? `${this._status.repo} — viewing as admin` : this._status.repo, this._status.repoUrl);
   }
 
   async _openWorkspace() {

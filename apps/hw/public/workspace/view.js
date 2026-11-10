@@ -20,8 +20,11 @@ export class WorkspaceView {
     renderUserBadge(document.getElementById('user-badge'), user);
   }
 
-  renderRepoName(name) {
+  renderRepoName(name, repoUrl) {
     document.getElementById('repo-name').textContent = name;
+    const link = document.getElementById('github-link');
+    link.hidden = !repoUrl;
+    if (repoUrl) link.href = repoUrl;
   }
 
   renderMessage(text, { error = false } = {}) {

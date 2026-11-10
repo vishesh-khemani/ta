@@ -45,7 +45,7 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
   const changes = () => (state.files['src/Q1.java'] !== state.committed['src/Q1.java'] ? [{ code: ' M', path: 'src/Q1.java' }] : []);
 
   await page.route(BASE, route => route.fulfill({ json: {
-    repo: 'hw1-test-student', cloned: state.cloned, writable: !locked, locked, solutionAvailable: solution,
+    repo: 'hw1-test-student', repoUrl: 'https://github.com/my-org/hw1-test-student', cloned: state.cloned, writable: !locked, locked, solutionAvailable: solution,
     editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: 'abc1234',
   } }));
   await page.route(`${BASE}/clone`, route => { state.cloned = true; return route.fulfill({ json: { cloned: true } }); });
@@ -311,4 +311,13 @@ test('panel widths can be dragged, nudged, remembered and reset', async ({ page 
   await drag('.resizer[data-resize="tree"]', 2000);
   const editor = await width('.editor-panel');
   expect(editor).toBeGreaterThanOrEqual(280);
+});
+
+test('the workspace is labelled beta and links to the repo on GitHub', async ({ page }) => {
+  await mockWorkspace(page, { cloned: false });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('.beta-badge')).toHaveText('Beta');
+  const link = page.getByRole('link', { name: 'Continue on GitHub ↗' });
+  await expect(link).toHaveAttribute('href', 'https://github.com/my-org/hw1-test-student');
+  await expect(link).toHaveAttribute('target', '_blank');
 });
