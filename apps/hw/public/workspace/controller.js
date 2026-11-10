@@ -23,6 +23,8 @@ function writeShowSolution(on) {
 
 class WorkspaceController {
   constructor(assignmentId, user) {
+    this._assignmentId = assignmentId;
+    this._user = user;
     this._model = new WorkspaceModel(assignmentId, user);
     this._view = new WorkspaceView();
     this._status = null;
@@ -72,6 +74,8 @@ class WorkspaceController {
       onEdit: value => this._onEdit(value),
       onSave: () => this._save(),
       onDiscard: () => this._discard(),
+      onPopOut: path => this._popOut(path),
+      onPopOutSolution: () => this._file && this._popOut(this._file.path, { solution: true }),
       onRunTests: () => this._runTests(),
       onPull: () => this._pull(),
       onCommit: () => this._commit(),
@@ -160,6 +164,18 @@ class WorkspaceController {
   async _jumpToComment(comment) {
     await this._openFile(comment.path);
     if (this._file?.path === comment.path && comment.line) this._view.scrollToLine(comment.line);
+  }
+
+  // A read-only viewer of the saved file (or the solution's copy) in its own
+  // window, e.g. to keep a test or the solution in view on another screen.
+  _popOut(path, { solution = false } = {}) {
+    const params = new URLSearchParams({ assignment: String(this._assignmentId), path });
+    if (this._user) params.set('user', this._user);
+    if (solution) params.set('source', 'solution');
+    window.open(`/workspace/file/?${params}`, '_blank', 'popup,width=820,height=900');
+    if (!solution && this._isDirty()) {
+      this._view.showNotice('The new window shows the last saved version of this file. Save to update it.');
+    }
   }
 
   _onShowSolutionChange(on) {

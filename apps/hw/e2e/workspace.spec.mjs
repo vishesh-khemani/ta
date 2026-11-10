@@ -248,3 +248,21 @@ test('an admin views a student\'s workspace read-only', async ({ page, context }
   await expect(page.getByRole('button', { name: 'Run tests' })).toBeEnabled();
   expect([...users]).toEqual(['alice']);
 });
+
+test('a file opens read-only in a new window', async ({ page, context }) => {
+  // Routes on the context so the popup is mocked too.
+  await mockWorkspace(context, { locked: true, solution: true });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#popout-btn').click()]);
+  await expect(popup).toHaveURL(/\/workspace\/file\/\?assignment=2&path=src%2FQ1\.java$/);
+  await expect(popup.locator('#viewer-path')).toHaveText('src/Q1.java');
+  await expect(popup.locator('#viewer-label')).toHaveText('Read-only');
+  await expect(popup.locator('.CodeMirror')).toContainText('class Q1 {}');
+  expect(await popup.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getOption('readOnly'))).toBe(true);
+
+  const [solutionPopup] = await Promise.all([page.waitForEvent('popup'), page.locator('#solution-popout-btn').click()]);
+  await expect(solutionPopup.locator('#viewer-label')).toHaveText('Solution');
+  await expect(solutionPopup.locator('.CodeMirror')).toContainText('class Q1 { solved }');
+});

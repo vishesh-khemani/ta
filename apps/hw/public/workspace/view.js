@@ -5,6 +5,10 @@ import { CodeEditor } from '/codeEditor.js';
 
 const MODES = { java: 'java', cpp: 'cpp', cc: 'cpp', h: 'cpp', hpp: 'cpp', py: 'python', js: 'javascript', mjs: 'javascript' };
 
+export function modeFor(path) {
+  return MODES[path.split('.').pop().toLowerCase()] ?? '';
+}
+
 export class WorkspaceView {
   constructor() {
     this._content = document.getElementById('content');
@@ -72,7 +76,7 @@ export class WorkspaceView {
           <div class="editor-body">
             <div class="editor-pane"><textarea id="editor"></textarea></div>
             <div class="editor-pane solution-pane" id="solution-pane" hidden>
-              <div class="pane-label">Solution</div>
+              <div class="pane-label">Solution <button class="popout-btn" id="solution-popout-btn" title="Open the solution file read-only in a new window">Open in new window</button></div>
               <div class="pane-body"><div class="pane-note" id="solution-note" hidden></div><textarea id="solution-editor"></textarea></div>
             </div>
           </div>
@@ -92,6 +96,7 @@ export class WorkspaceView {
       const toggle = document.getElementById('show-solution');
       toggle.checked = handlers.showSolution;
       toggle.addEventListener('change', () => handlers.onShowSolutionChange(toggle.checked));
+      document.getElementById('solution-popout-btn').addEventListener('click', () => handlers.onPopOutSolution());
     }
 
     document.getElementById('save-btn').addEventListener('click', () => handlers.onSave());
@@ -158,13 +163,14 @@ export class WorkspaceView {
       return;
     }
     header.innerHTML = `<span id="editor-path">${escapeHtml(path)}</span><span class="dirty-dot" id="dirty-dot" hidden>●</span>
-      <span class="editor-actions">${editable ? '<button id="discard-btn" title="Restore the last committed version">Discard changes</button>' : ''}</span>`;
+      <span class="editor-actions">${editable ? '<button id="discard-btn" title="Restore the last committed version">Discard changes</button>' : ''}<button id="popout-btn" title="Open the saved version read-only in a new window">Open in new window</button></span>`;
     document.getElementById('discard-btn')?.addEventListener('click', () => this._handlers.onDiscard());
+    document.getElementById('popout-btn').addEventListener('click', () => this._handlers.onPopOut(path));
     banner.hidden = editable;
     banner.textContent = asAdmin ? 'View only — admin view of a student\'s workspace.'
       : !writable ? 'View only — this assignment is locked.'
       : 'View only — this file isn\'t graded, so it can\'t be edited here.';
-    this._editor.setMode(MODES[path.split('.').pop().toLowerCase()] ?? '');
+    this._editor.setMode(modeFor(path));
     this._editor.load(data.content);
     this._editor.setReadOnly(!editable);
     this._editor.refresh();
@@ -191,7 +197,7 @@ export class WorkspaceView {
     note.textContent = message ?? '';
     wrapper.style.display = message ? 'none' : '';
     if (message) return;
-    this._solution.setMode(MODES[path.split('.').pop().toLowerCase()] ?? '');
+    this._solution.setMode(modeFor(path));
     this._solution.load(data.content);
     this._solution.refresh();
   }
