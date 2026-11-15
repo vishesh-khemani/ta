@@ -43,7 +43,8 @@ export class RunnerView {
     this._editor = new CodeEditor(document.getElementById('code-input'), {
       language:  'java',
       onRun:     () => this._runBtn.click(),
-      resizable: true,
+      resizable:   true,
+      plainToggle: true,
     });
 
     this._languageSelect.addEventListener('change', () => this._updateMode());

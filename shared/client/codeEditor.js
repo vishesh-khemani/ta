@@ -41,20 +41,52 @@ export const TEMPLATES = {
   ].join('\n'),
 };
 
+const PLAIN_KEY = 'codeEditor.plain';
+
+// Plain-text mode swaps CodeMirror for the native textarea, which every screen
+// reader handles. The choice is per viewer; storage may be unavailable.
+function prefersPlain() {
+  if (new URLSearchParams(location.search).get('plain') === '1') return true;
+  try { return localStorage.getItem(PLAIN_KEY) === 'true'; } catch { return false; }
+}
+
+function savePlain(plain) {
+  try { localStorage.setItem(PLAIN_KEY, String(plain)); } catch {}
+}
+
+function labelFor(textarea) {
+  const label = textarea.id && document.querySelector(`label[for="${CSS.escape(textarea.id)}"]`);
+  return label?.textContent.trim() || textarea.getAttribute('aria-label') || 'Code editor';
+}
+
 export class CodeEditor {
   // onRun: called on Shift-Enter. resizable: adds a drag handle (mouse only).
-  constructor(textarea, { language = '', onRun = null, resizable = false } = {}) {
+  // plainToggle: shows a "Plain text editor" checkbox before the editor.
+  constructor(textarea, { language = '', onRun = null, resizable = false, plainToggle = false } = {}) {
     this._language = language;
-    this._editor = CodeMirror.fromTextArea(textarea, {
+    this._textarea = textarea;
+    this._resizable = resizable;
+    this._changeFns = [];
+    this._readOnly = false;
+    this._label = labelFor(textarea);
+    this._options = {
       lineNumbers:       true,
-      mode:              CM_MODES[language] ?? 'text/plain',
       indentUnit:        2,
       tabSize:           2,
       indentWithTabs:    false,
       lineWrapping:      false,
       matchBrackets:     true,
       autoCloseBrackets: true,
-      extraKeys:         { 'Ctrl-Space': 'autocomplete', 'Shift-Enter': () => onRun?.() },
+      // The code itself is the editable region, so screen readers can read
+      // every line (the default hidden-textarea input can't).
+      inputStyle:        'contenteditable',
+      screenReaderLabel: this._label,
+      // Tab indents inside the editor; Esc leaves it for keyboard users.
+      extraKeys: {
+        'Ctrl-Space':  'autocomplete',
+        'Shift-Enter': () => onRun?.(),
+        'Esc':         cm => cm.getInputField().blur(),
+      },
       hintOptions: {
         hint: (cm, options) => {
           const fn = this._language === 'javascript'
@@ -64,14 +96,77 @@ export class CodeEditor {
         },
         completeSingle: false,
       },
+    };
+    textarea.addEventListener('input', () => { if (!this._editor) this._emitChange(); });
+    textarea.addEventListener('keydown', e => {
+      if (!this._editor && e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onRun?.(); }
     });
-    if (resizable) this._initResize();
+    if (plainToggle) this._initPlainToggle();
+    if (plainToggle && prefersPlain()) this._enterPlain();
+    else this._enterRich();
+  }
+
+  get plain() { return !this._editor; }
+
+  _initPlainToggle() {
+    const row = document.createElement('label');
+    row.className = 'code-editor-plain-toggle';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = prefersPlain();
+    row.append(box, ' Plain text editor (screen-reader friendly)');
+    this._textarea.before(row);
+    box.addEventListener('change', () => {
+      savePlain(box.checked);
+      this.setPlain(box.checked);
+    });
+  }
+
+  // Switches between CodeMirror and the native textarea, keeping the code.
+  setPlain(plain) {
+    if (plain === this.plain) return;
+    if (plain) this._enterPlain(); else this._enterRich();
+  }
+
+  _enterRich() {
+    this._textarea.classList.remove('code-editor-plain');
+    this._textarea.removeAttribute('aria-label');
+    this._editor = CodeMirror.fromTextArea(this._textarea, {
+      ...this._options,
+      mode:     CM_MODES[this._language] ?? 'text/plain',
+      readOnly: this._readOnly,
+    });
+    this._editor.on('change', () => this._emitChange());
+    if (this._resizable) this._initResize();
+  }
+
+  _enterPlain() {
+    if (this._editor) {
+      this._editor.toTextArea();
+      this._editor = null;
+      this._widgets = [];
+    }
+    this._textarea.classList.add('code-editor-plain');
+    this._textarea.setAttribute('aria-label', this._label);
+    this._textarea.readOnly = !!this._readOnly;
+    this._fitPlain();
+  }
+
+  _fitPlain() {
+    const lines = this._textarea.value.split('\n').length;
+    this._textarea.rows = Math.max(8, Math.min(lines + 1, 30));
+  }
+
+  _emitChange() {
+    const value = this.getValue();
+    for (const fn of this._changeFns) fn(value);
   }
 
   _initResize() {
     const wrapper = this._editor.getWrapperElement();
     const handle = document.createElement('div');
     handle.className = 'editor-resize-handle';
+    handle.setAttribute('aria-hidden', 'true');
     wrapper.appendChild(handle);
 
     let startX, startY, startW, startH;
@@ -84,7 +179,7 @@ export class CodeEditor {
       const onMove = e => {
         const w = Math.max(300, startW + e.clientX - startX);
         const h = Math.max(100, startH + e.clientY - startY);
-        this._editor.setSize(w, h);
+        this._editor?.setSize(w, h);
       };
       const onUp = () => {
         document.removeEventListener('mousemove', onMove);
@@ -95,41 +190,60 @@ export class CodeEditor {
     });
   }
 
-  getValue() { return this._editor.getValue(); }
-  setValue(value) { this._editor.setValue(value); }
+  getValue() { return this._editor ? this._editor.getValue() : this._textarea.value; }
 
-  onChange(fn) { this._editor.on('change', () => fn(this.getValue())); }
+  setValue(value) {
+    if (this._editor) return this._editor.setValue(value);
+    if (this._textarea.value === value) return;
+    this._textarea.value = value;
+    this._fitPlain();
+    this._emitChange();
+  }
+
+  onChange(fn) { this._changeFns.push(fn); }
 
   // Switches highlighting. Fills an empty editor with the language's skeleton;
   // an untouched skeleton is swapped (or cleared) for the new language.
   setLanguage(language) {
-    this._language = language;
-    this._editor.setOption('mode', CM_MODES[language] ?? 'text/plain');
+    this.setMode(language);
     const code = this.getValue();
     if (code.trim() && !Object.values(TEMPLATES).includes(code)) return;
     const template = TEMPLATES[language] ?? '';
     this.setValue(template);
     const lines = template.split('\n');
     const line = lines.findIndex(l => l && !l.trim());
-    if (line !== -1) this._editor.setCursor({ line, ch: lines[line].length });
+    if (line === -1) return;
+    if (this._editor) {
+      this._editor.setCursor({ line, ch: lines[line].length });
+    } else {
+      const offset = lines.slice(0, line + 1).join('\n').length;
+      this._textarea.setSelectionRange(offset, offset);
+    }
   }
 
   // Switches highlighting only, never touching the content (unlike setLanguage).
   setMode(language) {
     this._language = language;
-    this._editor.setOption('mode', CM_MODES[language] ?? 'text/plain');
+    this._editor?.setOption('mode', CM_MODES[language] ?? 'text/plain');
   }
 
-  setReadOnly(readOnly) { this._editor.setOption('readOnly', readOnly); }
+  setReadOnly(readOnly) {
+    this._readOnly = readOnly;
+    if (this._editor) this._editor.setOption('readOnly', readOnly);
+    else this._textarea.readOnly = !!readOnly;
+  }
 
   // Replaces the content as a fresh document, so undo can't reach a previous file.
   load(value) {
+    if (!this._editor) return this.setValue(value);
     this._editor.setValue(value);
     this._editor.clearHistory();
   }
 
   // Shows `node` below 1-based `line` until clearLineWidgets() (e.g. review comments).
+  // Not shown in plain-text mode.
   addLineWidget(line, node) {
+    if (!this._editor) return;
     this._widgets ??= [];
     const index = Math.min(Math.max(line - 1, 0), this._editor.lineCount() - 1);
     this._widgets.push(this._editor.addLineWidget(index, node, { coverGutter: false, noHScroll: true }));
@@ -142,15 +256,22 @@ export class CodeEditor {
 
   scrollToLine(line) {
     const index = Math.max(line - 1, 0);
+    if (!this._editor) {
+      const offset = this._textarea.value.split('\n').slice(0, index).join('\n').length + (index ? 1 : 0);
+      this._textarea.focus();
+      this._textarea.setSelectionRange(offset, offset);
+      return;
+    }
     this._editor.setCursor({ line: index, ch: 0 });
     this._editor.scrollIntoView({ line: index, ch: 0 }, 120);
   }
 
   // CodeMirror can't measure itself while hidden; call after showing it.
-  refresh() { this._editor.refresh(); }
+  refresh() { this._editor?.refresh(); }
 
   // Sizes the editor to its content, between 100px and maxHeight.
   fitToContent(maxHeight) {
+    if (!this._editor) return this._fitPlain();
     this._editor.refresh();
     const contentH = this._editor.getScrollInfo().height;
     this._editor.setSize(null, Math.max(100, Math.min(contentH, maxHeight)));

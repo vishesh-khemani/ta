@@ -88,6 +88,48 @@ test('editor auto-closes and highlights matching brackets', async ({ page, conte
   await expect(page.locator('.CodeMirror-matchingbracket')).toHaveCount(2);
 });
 
+// --- screen-reader accessibility ---
+
+test('editor is a labelled contenteditable region so screen readers can read every line', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=a%20%3D%201%0Ab%20%3D%202');
+  const region = page.locator('.CodeMirror [contenteditable="true"]');
+  await expect(region).toHaveAttribute('aria-label', 'Code');
+  await expect(region).toContainText('a = 1');
+  await expect(region).toContainText('b = 2');
+});
+
+test('Esc leaves the editor so keyboard users are not trapped by Tab', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  await page.locator('.CodeMirror').click();
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => !!document.activeElement.closest('.CodeMirror'))).toBe(false);
+});
+
+test('plain text mode swaps in a native textarea that keeps the code and is remembered', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python&code=x%20%3D%201');
+  await page.getByLabel('Plain text editor (screen-reader friendly)').check();
+  await expect(page.locator('.CodeMirror')).toHaveCount(0);
+  const textarea = page.locator('textarea#code-input');
+  await expect(textarea).toBeVisible();
+  await expect(textarea).toHaveValue('x = 1');
+  await expect(textarea).toHaveAttribute('aria-label', 'Code');
+
+  await textarea.press('End');
+  await textarea.pressSequentially('\nprint(x)');
+  await expect(textarea).toHaveValue('x = 1\nprint(x)');
+
+  await page.reload();
+  await expect(page.getByLabel('Plain text editor (screen-reader friendly)')).toBeChecked();
+  await expect(page.locator('.CodeMirror')).toHaveCount(0);
+  await expect(page.locator('textarea#code-input')).toHaveValue('x = 1');
+
+  await page.getByLabel('Plain text editor (screen-reader friendly)').uncheck();
+  expect(await editorValue(page)).toBe('x = 1');
+});
+
 // --- sync back to the poll page ---
 
 test('playground posts edits back to the poll page that opened it', async ({ page, context, baseURL }) => {

@@ -242,6 +242,39 @@ test('coding question shows starter code and submits the edited code', async ({ 
   expect(await codingEditorValue(page)).toBe('def add(a, b):\n    pass  # done');
 });
 
+test('coding answer can be written in plain text mode for screen readers', async ({ page, request, context }) => {
+  const session = await startSession(request);
+  await setQuestion(request, { type: 'coding', question_text: 'Fix add.', language: 'python', starter_code: 'def add(a, b):\n    pass' });
+
+  await context.addCookies([makeCookie(STUDENT)]);
+  await joinSession(page, session.code);
+  await expect(page.locator('#coding-form .CodeMirror [contenteditable="true"]')).toHaveAttribute('aria-label', 'Your code');
+
+  await page.getByLabel('Plain text editor (screen-reader friendly)').check();
+  await expect(page.locator('#coding-form .CodeMirror')).toHaveCount(0);
+  const textarea = page.locator('textarea#coding-response-text');
+  await expect(textarea).toHaveValue('def add(a, b):\n    pass');
+  await textarea.fill('def add(a, b):\n    return a + b');
+  await page.locator('#submit-coding-btn').click();
+  await expect(page.locator('#submitted-state')).toBeVisible();
+
+  await page.locator('#change-answer-btn').click();
+  await expect(textarea).toHaveValue('def add(a, b):\n    return a + b');
+});
+
+test('code snippet in the question text is shown as a code block', async ({ page, request, context }) => {
+  const session = await startSession(request);
+  await setQuestion(request, {
+    type: 'multiple-choice',
+    question_text: 'What does this code print?\n\n```cpp\nint x = 10;\nstd::cout << x;\n```',
+    choices: ['10', '0'],
+  });
+
+  await context.addCookies([makeCookie(STUDENT)]);
+  await joinSession(page, session.code);
+  await expect(page.locator('#question-text pre code')).toHaveText('int x = 10;\nstd::cout << x;');
+});
+
 test('edits made in the playground sync back to the poll answer', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, { type: 'coding', question_text: 'Print 42.', language: 'java' });

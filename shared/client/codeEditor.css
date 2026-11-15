@@ -29,3 +29,38 @@
 .editor-resize-handle:hover {
   opacity: 0.65;
 }
+
+.code-editor-plain-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+  font-weight: normal;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* Native textarea used in plain-text mode (screen-reader friendly) */
+textarea.code-editor-plain {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+  overflow-x: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  color: var(--text);
+  resize: vertical;
+}
+
+textarea.code-editor-plain:focus {
+  outline: none;
+  border-color: var(--primary);
+}

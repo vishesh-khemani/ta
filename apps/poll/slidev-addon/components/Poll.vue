@@ -8,6 +8,7 @@ const props = defineProps({
   choices:      { type: [Array, String], default: () => [] },
   language:     { type: String, default: '' },
   starter_code: { type: String, default: '' },
+  code:         { type: String, default: '' },
   server:       { type: String, default: () => import.meta.env?.DEV ? '/poll-api' : (import.meta.env?.VITE_POLL_SERVER ?? 'http://localhost:3004') },
 })
 
@@ -20,6 +21,17 @@ const normalizedChoices = computed(() =>
 )
 
 const normalizedType = computed(() => props.type === 'code' ? 'coding' : props.type)
+
+// A code snippet (e.g. for "What does this code print?") is appended to the
+// question as a fenced block, so students and screen readers get it on the
+// poll page, not only on the slide.
+const snippet = computed(() => props.code.replace(/^\s*\n|\s+$/g, ''))
+const questionText = computed(() => {
+  const code = snippet.value
+  if (!code) return props.question
+  const fence = code.includes('```') ? '~~~' : '```'
+  return `${props.question}\n\n${fence}${props.language}\n${code}\n${fence}`
+})
 
 function onMessage(e) {
   if (e.data?.type === 'POLL_AUTH_TOKEN' && e.data.token) {
@@ -60,7 +72,7 @@ async function isQuestionLive() {
     if (!res.ok) return false
     const { liveQuestion } = await res.json()
     const q = liveQuestion?.question
-    return !!q && q.question_text === props.question && q.type === normalizedType.value
+    return !!q && q.question_text === questionText.value.trim() && q.type === normalizedType.value
   } catch {
     return false
   }
@@ -73,7 +85,7 @@ async function makeLive() {
   clearTimeout(pollStatusTimer)
   pollStatus.value = null
 
-  const question = { type: normalizedType.value, question_text: props.question }
+  const question = { type: normalizedType.value, question_text: questionText.value }
   if (normalizedType.value === 'multiple-choice') question.choices = normalizedChoices.value
   if (normalizedType.value === 'coding') {
     question.language = props.language
@@ -117,6 +129,12 @@ async function makeLive() {
       style="width: 100%; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 24px 32px; font-family: inherit;"
     >
       <div style="font-size: 1.25rem; line-height: 1.5; margin-bottom: 20px; white-space: pre-wrap;">🙋 {{ question }}</div>
+
+      <!-- Code snippet the question is about -->
+      <pre
+        v-if="snippet"
+        style="background: #1e1e2e; color: #cdd6f4; border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: 'Menlo', 'Consolas', 'Monaco', monospace; font-size: 0.875rem; line-height: 1.5; white-space: pre; margin: 0 0 16px;"
+      ><code>{{ snippet }}</code></pre>
 
       <!-- Multiple choice -->
       <ul

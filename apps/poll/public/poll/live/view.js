@@ -31,6 +31,7 @@ export class LiveView {
       onRun: () => {
         if (!this._runCodeBtn.classList.contains('hidden')) this._runCodeBtn.click();
       },
+      plainToggle: true,
     });
     this._submitCodingBtn      = document.getElementById('submit-coding-btn');
     this._codingSyncNote       = document.getElementById('coding-sync-note');
