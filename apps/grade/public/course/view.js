@@ -1,8 +1,9 @@
 import { renderUserBadge } from '/user.js';
 
-const PUBLISHED_OR_HIGHER = new Set(['PUBLISHED', 'LOCKED', 'SOLUTION']);
+const VISIBLE_STATUSES = new Set(['PREVIEW', 'PUBLISHED', 'LOCKED', 'SOLUTION']);
 
 const STATUS_LABELS = {
+  PREVIEW: 'Preview',
   PUBLISHED: 'Published',
   LOCKED: 'Locked',
   SOLUTION: 'Solution',
@@ -43,10 +44,10 @@ export class CourseView {
   }
 
   renderAssignments(assignments) {
-    const visible = assignments.filter(a => PUBLISHED_OR_HIGHER.has(a.status));
+    const visible = assignments.filter(a => VISIBLE_STATUSES.has(a.status));
     this._assignments = visible;
     if (visible.length === 0) {
-      this._content.innerHTML = '<p class="empty-msg">No published assignments.</p>';
+      this._content.innerHTML = '<p class="empty-msg">No published or preview assignments.</p>';
       return;
     }
     const rows = visible.map(a => `

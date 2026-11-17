@@ -2,6 +2,7 @@ import { renderUserBadge } from '/user.js';
 import { fileScore, totalMax, pointsLabel } from '/scoring.js';
 
 const STATUS_LABELS = {
+  PREVIEW: 'Preview',
   PUBLISHED: 'Published',
   LOCKED: 'Locked',
   SOLUTION: 'Solution',
