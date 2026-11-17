@@ -6,6 +6,7 @@ const props = defineProps({
   question:     { type: String, required: true },
   type:         { type: String, default: 'open-ended' },
   choices:      { type: [Array, String], default: () => [] },
+  multi_select: { type: Boolean, default: false },
   language:     { type: String, default: '' },
   starter_code: { type: String, default: '' },
   code:         { type: String, default: '' },
@@ -86,7 +87,10 @@ async function makeLive() {
   pollStatus.value = null
 
   const question = { type: normalizedType.value, question_text: questionText.value }
-  if (normalizedType.value === 'multiple-choice') question.choices = normalizedChoices.value
+  if (normalizedType.value === 'multiple-choice') {
+    question.choices = normalizedChoices.value
+    if (props.multi_select) question.multi_select = true
+  }
   if (normalizedType.value === 'coding') {
     question.language = props.language
     if (props.starter_code) question.starter_code = props.starter_code
@@ -137,6 +141,10 @@ async function makeLive() {
       ><code>{{ snippet }}</code></pre>
 
       <!-- Multiple choice -->
+      <div
+        v-if="normalizedType === 'multiple-choice' && multi_select"
+        style="color: #64748b; font-size: 0.9rem; margin-bottom: 8px;"
+      >Select all that apply</div>
       <ul
         v-if="normalizedType === 'multiple-choice'"
         style="list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px;"

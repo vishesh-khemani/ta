@@ -18,6 +18,7 @@ export class PollView {
     this._liveQuestionContent  = document.getElementById('live-question-content');
     this._liveQuestionText     = document.getElementById('live-question-text');
     this._liveQuestionChoices  = document.getElementById('live-question-choices');
+    this._liveQuestionHint     = document.getElementById('live-question-hint');
     this._submissionsPanel     = document.getElementById('submissions-panel');
     this._submissionsToggle    = document.getElementById('submissions-toggle');
     this._submissionCount      = document.getElementById('submission-count');
@@ -87,6 +88,7 @@ export class PollView {
     } else {
       this._liveQuestionChoices.classList.add('hidden');
     }
+    this._liveQuestionHint.classList.toggle('hidden', !(q.type === 'multiple-choice' && q.multi_select));
     this._liveQuestionContent.classList.remove('hidden');
   }
 
@@ -99,6 +101,7 @@ export class PollView {
     this._clearQuestionBtn.classList.add('hidden');
     this._liveQuestionContent.classList.add('hidden');
     this._liveQuestionChoices.classList.add('hidden');
+    this._liveQuestionHint.classList.add('hidden');
   }
 
   showSubmissions(submissions, question) {
@@ -119,8 +122,10 @@ export class PollView {
       const choices = question.question.choices ?? [];
       const counts  = new Array(choices.length).fill(0);
       for (const s of submissions) {
-        const idx = s.answer?.choice_index;
-        if (idx >= 0 && idx < counts.length) counts[idx]++;
+        const picked = Array.isArray(s.answer?.choice_indices) ? s.answer.choice_indices : [s.answer?.choice_index];
+        for (const idx of picked) {
+          if (idx >= 0 && idx < counts.length) counts[idx]++;
+        }
       }
       const ul = document.createElement('ul');
       ul.className = 'submission-choice-list';

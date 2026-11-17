@@ -24,9 +24,12 @@ export class PollModel {
     return data;
   }
 
-  async setLiveQuestion({ type, question_text, choices, language, starter_code, set_by, set_by_username }) {
+  async setLiveQuestion({ type, question_text, choices, multi_select, language, starter_code, set_by, set_by_username }) {
     const body = { type, question_text, set_by, set_by_username };
-    if (type === 'multiple-choice') body.choices = choices;
+    if (type === 'multiple-choice') {
+      body.choices = choices;
+      if (multi_select) body.multi_select = true;
+    }
     if (type === 'coding') {
       body.language = language;
       if (starter_code) body.starter_code = starter_code;

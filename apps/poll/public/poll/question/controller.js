@@ -51,7 +51,7 @@ class QuestionController {
 
     this.view.onSubmit(async () => {
       this.view.clearStatus();
-      const { type, question_text, choices, language, starter_code } = this.view.getFormValues();
+      const { type, question_text, choices, multi_select, language, starter_code } = this.view.getFormValues();
 
       if (!question_text.trim()) {
         return this.view.showError('Question text is required.');
@@ -68,6 +68,7 @@ class QuestionController {
           type,
           question_text: question_text.trim(),
           choices,
+          multi_select,
           language,
           starter_code,
           set_by:          this._sub,

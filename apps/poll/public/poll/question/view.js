@@ -9,6 +9,7 @@ export class QuestionView {
     this._choicesSection = document.getElementById('choices-section');
     this._choicesList    = document.getElementById('choices-list');
     this._addChoiceBtn   = document.getElementById('add-choice');
+    this._multiSelect    = document.getElementById('multi-select');
     this._codingSection  = document.getElementById('coding-section');
     this._codingLanguage = document.getElementById('coding-language');
     this._starterCode    = document.getElementById('starter-code');
@@ -63,7 +64,8 @@ export class QuestionView {
       .filter(Boolean);
     const language     = this._codingLanguage.value.trim();
     const starter_code = this._starterCode.value;
-    return { type, question_text, choices, language, starter_code };
+    const multi_select = this._multiSelect.checked;
+    return { type, question_text, choices, multi_select, language, starter_code };
   }
 
   showSuccess(msg) {

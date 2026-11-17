@@ -228,6 +228,50 @@ test('pollQuestionHandler POST: multiple-choice with a blank choice returns 400 
   assert.equal(get().body.error, 'invalid_question');
 });
 
+test('pollQuestionHandler POST: multi_select multiple-choice stores multi_select', async () => {
+  let stored = null;
+  const h = new PollQuestionHandler({
+    getLiveQuestion: () => stored,
+    setLiveQuestion: (e) => { stored = e; },
+    getSession:      () => ACTIVE_SESSION,
+  });
+  const { res, get } = makeRes();
+  await h.handlePost()(makeReq({ ...validMultiple, multi_select: true }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(stored.question.multi_select, true);
+});
+
+test('pollQuestionHandler POST: single-select multiple-choice omits multi_select', async () => {
+  let stored = null;
+  const h = new PollQuestionHandler({
+    getLiveQuestion: () => stored,
+    setLiveQuestion: (e) => { stored = e; },
+    getSession:      () => ACTIVE_SESSION,
+  });
+  const { res } = makeRes();
+  await h.handlePost()(makeReq({ ...validMultiple, multi_select: false }), res);
+  assert.equal('multi_select' in stored.question, false);
+});
+
+test('pollQuestionHandler POST: non-boolean multi_select returns 400 invalid_question', async () => {
+  const { res, get } = makeRes();
+  await makeHandler().handlePost()(makeAdminReq({ ...validMultiple, multi_select: 'yes' }), res);
+  assert.equal(get().statusCode, 400);
+  assert.equal(get().body.error, 'invalid_question');
+});
+
+test('pollQuestionHandler POST: multi_select is ignored on open-ended questions', async () => {
+  let stored = null;
+  const h = new PollQuestionHandler({
+    getLiveQuestion: () => stored,
+    setLiveQuestion: (e) => { stored = e; },
+    getSession:      () => ACTIVE_SESSION,
+  });
+  const { res } = makeRes();
+  await h.handlePost()(makeReq({ ...validOpenEnded, multi_select: true }), res);
+  assert.equal('multi_select' in stored.question, false);
+});
+
 // POST — admin authorization
 
 test('pollQuestionHandler POST: missing Authorization header returns 403 forbidden', async () => {

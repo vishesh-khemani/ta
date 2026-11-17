@@ -32,6 +32,15 @@ VITE_POLL_SERVER=http://localhost:4004
 ---
 
 <Poll
+  question="Which of these are sorting algorithms?"
+  type="multiple-choice"
+  :choices="['Quicksort', 'Dijkstra', 'Merge sort', 'Binary search']"
+  multi_select
+/>
+
+---
+
+<Poll
   question="Explain the difference between **stack** and **heap** memory."
   type="open-ended"
 />
@@ -73,6 +82,7 @@ For code-reading questions, put the snippet in `code` instead of a fenced block 
 | `question`     | `String`         | *(required)*                     | Question text — markdown supported               |
 | `type`         | `String`         | `'open-ended'`                   | `'multiple-choice'`, `'open-ended'`, or `'coding'` |
 | `choices`      | `Array\|String`  | `[]`                             | Answer choices — array or comma-separated        |
+| `multi_select` | `Boolean`        | `false`                          | Let students pick more than one choice (multiple-choice only) |
 | `language`     | `String`         | `''`                             | Coding language (required when `type='coding'`)  |
 | `starter_code` | `String`         | `''`                             | Pre-filled code for students (coding only)       |
 | `code`         | `String`         | `''`                             | Code snippet the question is about. Shown on the slide and sent with the question (any type). `language` sets its fence label |

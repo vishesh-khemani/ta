@@ -14,6 +14,9 @@ function validate(body) {
     if (body.choices.some(c => typeof c !== 'string' || !c.trim())) {
       return 'all choices must be non-empty strings';
     }
+    if (body.multi_select !== undefined && typeof body.multi_select !== 'boolean') {
+      return 'multi_select must be a boolean';
+    }
   }
   if (body.type === 'coding') {
     if (typeof body.language !== 'string' || !body.language.trim()) {
@@ -91,7 +94,10 @@ export class PollQuestionHandler {
       }
 
       const question = { type: body.type, question_text: body.question_text.trim() };
-      if (body.type === 'multiple-choice') question.choices = body.choices;
+      if (body.type === 'multiple-choice') {
+        question.choices = body.choices;
+        if (body.multi_select) question.multi_select = true;
+      }
       if (body.type === 'coding') {
         question.language = body.language.trim();
         if (body.starter_code) question.starter_code = body.starter_code;

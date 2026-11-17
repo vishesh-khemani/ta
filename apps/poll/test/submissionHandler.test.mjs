@@ -176,6 +176,44 @@ test('submissionHandler POST: multiple-choice non-integer choice_index returns 4
   assert.equal(get().body.error, 'invalid_answer');
 });
 
+// POST — multi-select multiple-choice
+
+const multiQuestion = () => makeLiveQuestion('multiple-choice', { choices: ['A', 'B', 'C'], multi_select: true });
+
+test('submissionHandler POST: multi-select stores sorted choice_indices', async () => {
+  const submissions = new Map();
+  const handler = makeHandler({ liveQuestion: multiQuestion(), submissions });
+  const { res, get } = makeRes();
+  await handler.handlePost()(makeAuthReq({ choice_indices: [2, 0] }, 'bob'), res);
+  assert.equal(get().statusCode, 200);
+  assert.deepEqual(submissions.get('bob'), { choice_indices: [0, 2] });
+});
+
+for (const [desc, body] of [
+  ['missing choice_indices', {}],
+  ['single choice_index instead of choice_indices', { choice_index: 0 }],
+  ['empty choice_indices', { choice_indices: [] }],
+  ['out-of-range index', { choice_indices: [0, 3] }],
+  ['negative index', { choice_indices: [-1] }],
+  ['non-integer index', { choice_indices: [0.5] }],
+  ['repeated index', { choice_indices: [1, 1] }],
+]) {
+  test(`submissionHandler POST: multi-select with ${desc} returns 400 invalid_answer`, async () => {
+    const handler = makeHandler({ liveQuestion: multiQuestion() });
+    const { res, get } = makeRes();
+    await handler.handlePost()(makeAuthReq(body), res);
+    assert.equal(get().statusCode, 400);
+    assert.equal(get().body.error, 'invalid_answer');
+  });
+}
+
+test('submissionHandler POST: single-select rejects choice_indices without choice_index', async () => {
+  const handler = makeHandler({ liveQuestion: makeLiveQuestion('multiple-choice', { choices: ['A', 'B'] }) });
+  const { res, get } = makeRes();
+  await handler.handlePost()(makeAuthReq({ choice_indices: [0] }), res);
+  assert.equal(get().statusCode, 400);
+});
+
 // POST — open-ended
 
 test('submissionHandler POST: valid open-ended text submission returns 200', async () => {

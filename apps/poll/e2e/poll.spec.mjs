@@ -193,6 +193,52 @@ test('student can submit a multiple-choice answer', async ({ page, request, cont
   await expect(page.locator('#submitted-answer')).toContainText('B. 4');
 });
 
+test('admin can set a multi-select question and the dashboard tallies every pick', async ({ page, browser, request, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  const session = await startSession(request);
+
+  await page.goto('/poll/question/');
+  await expect(page.locator('[type="submit"]')).toBeEnabled();
+  await page.locator('#question-text').fill('Which are sorting algorithms?');
+  await page.locator('#add-choice').click();
+  await page.locator('#choices-list input[type="text"]').nth(0).fill('Quicksort');
+  await page.locator('#choices-list input[type="text"]').nth(1).fill('Dijkstra');
+  await page.locator('#choices-list input[type="text"]').nth(2).fill('Merge sort');
+  await page.locator('#multi-select').check();
+  await page.locator('[type="submit"]').click();
+  await expect(page).toHaveURL('/poll/');
+  await expect(page.locator('#live-question-hint')).toBeVisible();
+
+  const studentContext = await browser.newContext();
+  await studentContext.addCookies([makeCookie(STUDENT)]);
+  const student = await studentContext.newPage();
+  await joinSession(student, session.code);
+  await expect(student.locator('#multi-select-hint')).toBeVisible();
+
+  // Clicking toggles rather than submitting.
+  await student.locator('.choice-btn').nth(0).click();
+  await student.locator('.choice-btn').nth(1).click();
+  await student.locator('.choice-btn').nth(1).click();
+  await student.locator('.choice-btn').nth(2).click();
+  await expect(student.locator('#submitted-state')).toBeHidden();
+  await expect(student.locator('.choice-btn').nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect(student.locator('.choice-btn').nth(1)).toHaveAttribute('aria-pressed', 'false');
+
+  await student.locator('#submit-choices-btn').click();
+  await expect(student.locator('#submitted-answer')).toHaveText('A. Quicksort, C. Merge sort');
+
+  // Change restores the selection.
+  await student.locator('#change-answer-btn').click();
+  await expect(student.locator('.choice-btn.selected')).toHaveCount(2);
+  await studentContext.close();
+
+  await page.reload();
+  await page.locator('#submissions-toggle').click();
+  await expect(page.locator('#submissions-list')).toContainText('A. Quicksort — 1');
+  await expect(page.locator('#submissions-list')).toContainText('B. Dijkstra — 0');
+  await expect(page.locator('#submissions-list')).toContainText('C. Merge sort — 1');
+});
+
 test('student can submit an open-ended answer', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.' });

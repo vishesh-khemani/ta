@@ -1,5 +1,18 @@
-function validateAnswer(body, questionType) {
-  if (questionType === 'multiple-choice') {
+function validateAnswer(body, question) {
+  const questionType = question.type;
+  if (questionType === 'multiple-choice' && question.multi_select) {
+    const n = question.choices?.length ?? 0;
+    const idx = body.choice_indices;
+    if (!Array.isArray(idx) || idx.length === 0) {
+      return 'choice_indices must be a non-empty array';
+    }
+    if (idx.some(i => !Number.isInteger(i) || i < 0 || i >= n)) {
+      return `choice_indices must be integers from 0 to ${n - 1}`;
+    }
+    if (new Set(idx).size !== idx.length) {
+      return 'choice_indices must not repeat';
+    }
+  } else if (questionType === 'multiple-choice') {
     if (typeof body.choice_index !== 'number' || !Number.isInteger(body.choice_index) || body.choice_index < 0) {
       return 'choice_index must be a non-negative integer';
     }
@@ -74,14 +87,17 @@ export class SubmissionHandler {
         return res.end(JSON.stringify({ error: 'invalid_body' }));
       }
 
-      const err = validateAnswer(body, liveQuestion.question.type);
+      const err = validateAnswer(body, liveQuestion.question);
       if (err) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'invalid_answer', details: err }));
       }
 
-      const answer = liveQuestion.question.type === 'multiple-choice'
-        ? { choice_index: body.choice_index }
+      const q = liveQuestion.question;
+      const answer = q.type === 'multiple-choice'
+        ? (q.multi_select
+            ? { choice_indices: [...body.choice_indices].sort((a, b) => a - b) }
+            : { choice_index: body.choice_index })
         : {
             ...(typeof body.response_text === 'string' && body.response_text.trim() ? { response_text: body.response_text.trim() } : {}),
             ...(typeof body.image_data === 'string' && body.image_data.startsWith('data:image/') ? { image_data: body.image_data } : {}),

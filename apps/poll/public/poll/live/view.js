@@ -17,6 +17,8 @@ export class LiveView {
     this._questionEl      = document.getElementById('question-state');
     this._questionText    = document.getElementById('question-text');
     this._choicesList     = document.getElementById('choices-list');
+    this._multiSelectHint = document.getElementById('multi-select-hint');
+    this._submitChoicesBtn = document.getElementById('submit-choices-btn');
     this._openEndedForm   = document.getElementById('open-ended-form');
     this._responseText    = document.getElementById('response-text');
     this._imageInput      = document.getElementById('image-input');
@@ -147,6 +149,7 @@ export class LiveView {
     this._syncToken = null;
     this._hideAll();
     this._currentQuestion = question;
+    this._previousAnswer = null;
     this._questionText.innerHTML = DOMPurify.sanitize(marked.parse(question.question_text));
 
     this._submittedState.classList.add('hidden');
@@ -174,12 +177,15 @@ export class LiveView {
         btn.append(marker, span);
         btn.dataset.index = i;
         btn.dataset.text  = text;
+        if (question.multi_select) btn.setAttribute('aria-pressed', 'false');
         li.append(btn);
         this._choicesList.append(li);
       });
       this._choicesList.classList.remove('hidden');
+      this._setMultiSelectControls(!!question.multi_select);
     } else if (question.type === 'coding') {
       this._choicesList.classList.add('hidden');
+      this._setMultiSelectControls(false);
       this._openEndedForm.classList.add('hidden');
       this._syncToken = crypto.randomUUID();
       this._syncedSinceSubmit = false;
@@ -195,6 +201,7 @@ export class LiveView {
       this._codingForm.classList.remove('hidden');
     } else {
       this._choicesList.classList.add('hidden');
+      this._setMultiSelectControls(false);
       this._codingForm.classList.add('hidden');
       this._responseText.value = '';
       this._imageInput.value = '';
@@ -206,12 +213,33 @@ export class LiveView {
     if (question.type === 'coding') this._codingEditor.refresh();
   }
 
+  _setMultiSelectControls(show) {
+    this._multiSelectHint.classList.toggle('hidden', !show);
+    this._submitChoicesBtn.classList.toggle('hidden', !show);
+  }
+
+  // Single-select: a click submits that choice. Multi-select: a click toggles
+  // the choice, and the Submit button (onSubmitChoices) sends the selection.
   onChoiceClick(fn) {
     this._choicesList.addEventListener('click', e => {
       const btn = e.target.closest('.choice-btn');
       if (!btn) return;
+      if (this._currentQuestion?.multi_select) {
+        const selected = btn.classList.toggle('selected');
+        btn.setAttribute('aria-pressed', String(selected));
+        return;
+      }
       fn(parseInt(btn.dataset.index, 10), btn.dataset.text);
     });
+  }
+
+  onSubmitChoices(fn) {
+    this._submitChoicesBtn.addEventListener('click', fn);
+  }
+
+  getSelectedChoices() {
+    return [...this._choicesList.querySelectorAll('.choice-btn.selected')]
+      .map(btn => ({ index: parseInt(btn.dataset.index, 10), text: btn.dataset.text }));
   }
 
   onSubmitOpenEnded(fn) {
@@ -269,6 +297,7 @@ export class LiveView {
     this._previousAnswer = answer ?? null;
     this._syncedSinceSubmit = false;
     this._choicesList.classList.add('hidden');
+    this._setMultiSelectControls(false);
     this._openEndedForm.classList.add('hidden');
     this._codingForm.classList.add('hidden');
     this._submitError.classList.add('hidden');
@@ -286,11 +315,14 @@ export class LiveView {
     this._submitError.classList.add('hidden');
     if (!this._currentQuestion) return;
     if (this._currentQuestion.type === 'multiple-choice') {
-      const prevIndex = this._previousAnswer?.choice_index ?? -1;
+      const prev = new Set(this._previousAnswer?.choice_indices ?? [this._previousAnswer?.choice_index]);
+      const multi = !!this._currentQuestion.multi_select;
       this._choicesList.querySelectorAll('.choice-btn').forEach((btn, i) => {
-        btn.classList.toggle('selected', i === prevIndex);
+        btn.classList.toggle('selected', prev.has(i));
+        if (multi) btn.setAttribute('aria-pressed', String(prev.has(i)));
       });
       this._choicesList.classList.remove('hidden');
+      this._setMultiSelectControls(multi);
     } else if (this._currentQuestion.type === 'coding') {
       // Keep playground edits made after submitting rather than the old answer.
       if (!this._syncedSinceSubmit) this._codingEditor.setValue(this._previousAnswer?.response_text ?? '');

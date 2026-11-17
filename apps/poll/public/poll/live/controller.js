@@ -47,6 +47,7 @@ class LiveController {
     });
 
     this.view.onChoiceClick((index, text) => this._submitChoice(index, text));
+    this.view.onSubmitChoices(() => this._submitChoices());
     this.view.onSubmitOpenEnded(() => this._submitOpenEnded());
     this.view.onSubmitCoding(() => this._submitCoding());
     this.view.onRunCode(() => this._runCode());
@@ -106,6 +107,22 @@ class LiveController {
       await this.model.submitAnswer({ choice_index: index });
       const letter = String.fromCharCode(65 + index);
       this.view.showSubmitted(`${letter}. ${text}`, { choice_index: index });
+    } catch (err) {
+      this.view.showSubmitError(err.details ?? err.error ?? 'Failed to submit.');
+    }
+  }
+
+  async _submitChoices() {
+    const selected = this.view.getSelectedChoices();
+    if (selected.length === 0) {
+      this.view.showSubmitError('Select at least one choice.');
+      return;
+    }
+    const choice_indices = selected.map(c => c.index);
+    try {
+      await this.model.submitAnswer({ choice_indices });
+      const label = selected.map(c => `${String.fromCharCode(65 + c.index)}. ${c.text}`).join(', ');
+      this.view.showSubmitted(label, { choice_indices });
     } catch (err) {
       this.view.showSubmitError(err.details ?? err.error ?? 'Failed to submit.');
     }
