@@ -42,6 +42,8 @@ export class AssignmentsView {
     this._repoPrefixInput = document.getElementById('repo-prefix');
     this._submitBtn = document.getElementById('submit-btn');
     this._errorMsg = document.getElementById('error-msg');
+    this._pointsNotice = document.getElementById('points-notice');
+    this._actionError = document.getElementById('action-error');
     this._sortCol = null;
     this._sortDir = 'asc';
     this._assignments = [];
@@ -123,6 +125,37 @@ export class AssignmentsView {
   clearFormError() {
     this._errorMsg.textContent = '';
     this._errorMsg.classList.add('hidden');
+  }
+
+  // Errors from row actions (transition, delete). The form's own error slot is
+  // hidden unless the create form is open.
+  showActionError(msg) {
+    this._actionError.textContent = msg;
+    this._actionError.classList.remove('hidden');
+  }
+
+  clearActionError() {
+    this._actionError.textContent = '';
+    this._actionError.classList.add('hidden');
+  }
+
+  // Students can edit only files that carry points in grade, so until points
+  // are assigned the workspace is read-only.
+  showPointsNotice({ name, url, status }) {
+    const verb = status === 'PUBLISHED' ? 'published' : 'in preview';
+    this._pointsNotice.innerHTML = `
+      <p><strong>${escapeHtml(name)}</strong> is ${verb} but has no points assigned in grade yet.
+      Students can't edit any files in the workspace until you
+      <a href="${escapeHtml(url)}" target="_blank" rel="noopener">assign points in grade</a>.</p>
+      <button type="button" class="points-notice-dismiss" aria-label="Dismiss">&times;</button>`;
+    this._pointsNotice.querySelector('.points-notice-dismiss')
+      .addEventListener('click', () => this.hidePointsNotice());
+    this._pointsNotice.classList.remove('hidden');
+  }
+
+  hidePointsNotice() {
+    this._pointsNotice.classList.add('hidden');
+    this._pointsNotice.innerHTML = '';
   }
 
   resetForm() {

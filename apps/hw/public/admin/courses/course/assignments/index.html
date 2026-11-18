@@ -48,6 +48,11 @@
     .transition-backward:hover { background: #f3f4f6; border-color: #888; }
     .delete-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #c00; border: 1px solid #fca5a5; border-radius: 3px; cursor: pointer; margin-left: auto; }
     .delete-btn:hover { background: #fee2e2; border-color: #c00; }
+    .points-notice { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; background: #fef9c3; color: #713f12; border: 1px solid #fde047; border-radius: 4px; }
+    .points-notice.hidden { display: none; }
+    .points-notice p { margin: 0; flex: 1; }
+    .points-notice a { color: #713f12; font-weight: 600; }
+    .points-notice-dismiss { background: transparent; border: none; color: #713f12; font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0 2px; }
   </style>
 </head>
 <body>
@@ -80,6 +85,10 @@
       <p id="error-msg" class="error-msg hidden"></p>
     </form>
   </div>
+
+  <p id="action-error" class="error-msg hidden" role="alert"></p>
+
+  <div id="points-notice" class="points-notice hidden" role="status"></div>
 
   <div id="assignments-container"></div>
 

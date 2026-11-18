@@ -126,3 +126,59 @@ test('admin assignment page shows repo access and resends invites', async ({ pag
   await expect(row('lapsed')).toContainText('Invite pending');
   await expect(row('gone')).toContainText('Invite pending');
 });
+
+// --- admin assignments page: points setup ---
+
+test('admin assignments page sends you to grade when a previewed assignment has no points', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  let status = 'UNPUBLISHED';
+  const assignment = () => ({ id: 4, course_id: 1, template_repo: 'hw1-template', repo_prefix: 'hw1', status, created_at: '2026-06-07 12:00:00' });
+  await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+  await page.route('**/api/courses/1/assignments', route => route.fulfill({ json: { assignments: [assignment()] } }));
+  await page.route('**/api/assignments/4', route => {
+    status = route.request().postDataJSON().status;
+    return route.fulfill({ json: { assignment: assignment(), pointsSetupUrl: 'https://grade.example/assignment/?courseId=1&id=4' } });
+  });
+  await page.goto('/admin/courses/course/assignments/?id=1');
+
+  const notice = page.locator('#points-notice');
+  await expect(notice).toBeHidden();
+  await page.getByRole('button', { name: 'Preview →' }).click();
+  await expect(notice).toContainText('hw1-template is in preview but has no points assigned');
+  await expect(notice.getByRole('link', { name: 'assign points in grade' }))
+    .toHaveAttribute('href', 'https://grade.example/assignment/?courseId=1&id=4');
+  await notice.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(notice).toBeHidden();
+});
+
+for (const [from, button, action] of [
+  ['PUBLISHED', 'Lock →', 'lock'],
+  ['LOCKED', '← Publish', 'unlock'],
+  ['LOCKED', 'Release Solution →', 'open-solution'],
+  ['SOLUTION', '← Retract Solution', 'close-solution'],
+]) {
+  test(`admin assignments page: ${button} on a ${from} assignment opens the ${action} flow`, async ({ page, context }) => {
+    await context.addCookies([makeCookie(ADMIN)]);
+    await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+    await page.route('**/api/courses/1/assignments', route => route.fulfill({
+      json: { assignments: [{ id: 4, course_id: 1, template_repo: 'hw1-template', status: from, created_at: '2026-06-07 12:00:00' }] },
+    }));
+    await page.route('**/api/assignments/4**', route => route.abort());
+    await page.goto('/admin/courses/course/assignments/?id=1');
+    await page.getByRole('button', { name: button }).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/courses/course/assignments/assignment/\\?id=4&action=${action}$`));
+  });
+}
+
+test('admin assignments page shows a failed transition without opening the create form', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+  await page.route('**/api/courses/1/assignments', route => route.fulfill({
+    json: { assignments: [{ id: 4, course_id: 1, template_repo: 'hw1-template', status: 'UNPUBLISHED', created_at: '2026-06-07 12:00:00' }] },
+  }));
+  await page.route('**/api/assignments/4', route => route.fulfill({ status: 422, json: { error: 'cannot transition from PREVIEW to PREVIEW' } }));
+  await page.goto('/admin/courses/course/assignments/?id=1');
+  await page.getByRole('button', { name: 'Preview →' }).click();
+  await expect(page.getByRole('alert')).toHaveText('cannot transition from PREVIEW to PREVIEW');
+  await expect(page.locator('#form-section')).toBeHidden();
+});

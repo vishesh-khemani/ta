@@ -53,7 +53,7 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, githubClient = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, githubClient = null, editableFiles = null, gradeUrl = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
@@ -79,6 +79,8 @@ export class CourseHandler {
     this._getAssignmentWithCourse = getAssignmentWithCourse;
     this._setCourseCollaborators = setCourseCollaborators;
     this._githubClient = githubClient;
+    this._editableFiles = editableFiles; // async (user, courseId, assignmentId) -> graded paths, from grade
+    this._gradeUrl = gradeUrl;
     this._repoInfoCache = new Map(); // assignmentId -> { data, fetchedAt }
   }
 
@@ -918,8 +920,26 @@ export class CourseHandler {
       return res.end(JSON.stringify({ error: `cannot transition from ${existing.status} to ${status}` }));
     }
     const assignment = this._updateAssignment({ id, status });
+    const pointsSetupUrl = await this._pointsSetupUrl(req.user, assignment, status);
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ assignment }));
+    res.end(JSON.stringify({ assignment, ...(pointsSetupUrl && { pointsSetupUrl }) }));
+  }
+
+  // The workspace lets students edit only files that carry points in grade, so
+  // a PREVIEW/PUBLISHED assignment with no points is read-only for everyone.
+  // Returns grade's assignment page (where points are assigned) in that case.
+  // Best-effort: if grade can't be reached, say nothing rather than fail the
+  // transition.
+  async _pointsSetupUrl(user, assignment, status) {
+    if (status !== 'PREVIEW' && status !== 'PUBLISHED') return null;
+    if (!this._editableFiles || !this._gradeUrl) return null;
+    try {
+      const files = await this._editableFiles(user, assignment.course_id, assignment.id);
+      if (files.length > 0) return null;
+    } catch {
+      return null;
+    }
+    return `${this._gradeUrl}/assignment/?courseId=${assignment.course_id}&id=${assignment.id}`;
   }
 
   _deleteAssignmentHandler(req, res) {

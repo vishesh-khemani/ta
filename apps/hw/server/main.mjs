@@ -32,6 +32,7 @@ const {
   COURSES_DB,
   GITHUB_TOKEN,
   GRADE_INTERNAL_URL = 'http://localhost:3007',
+  GRADE_URL = 'https://grade.visheshk.org',
   HW_DATA_DIR = `~/Documents/${APP_NAME}-data`,
   HW_MAX_TEST_RUNS = '2',
 } = process.env;
@@ -56,7 +57,12 @@ const courseStore = makeCourseStore(COURSES_DB ?? `~/Documents/${APP_NAME}-data/
 const githubClient = GITHUB_TOKEN
   ? makeGithubClient({ token: GITHUB_TOKEN })
   : null;
-const courseHandler = new CourseHandler({ adminUsernames, ...courseStore, githubClient });
+const gradeClient = makeGradeClient({ gradeUrl: GRADE_INTERNAL_URL, jwtSecret: JWT_SECRET });
+const courseHandler = new CourseHandler({
+  adminUsernames, ...courseStore, githubClient,
+  editableFiles: gradeClient.editableFiles,
+  gradeUrl: GRADE_URL.replace(/\/+$/, ''),
+});
 
 const dataDir = HW_DATA_DIR.startsWith('~/') ? resolve(process.env.HOME ?? '~', HW_DATA_DIR.slice(2)) : resolve(HW_DATA_DIR);
 const githubUrl = (org, repo, { auth }) => auth && GITHUB_TOKEN
@@ -71,7 +77,7 @@ const workspaceHandler = new WorkspaceHandler({
   workspacesDir: resolve(dataDir, 'workspaces'),
   remoteUrl: githubUrl,
   secret: GITHUB_TOKEN ?? null,
-  editableFiles: makeGradeClient({ gradeUrl: GRADE_INTERNAL_URL, jwtSecret: JWT_SECRET }).editableFiles,
+  editableFiles: gradeClient.editableFiles,
   // GitHub's noreply address links the commit to the student's account.
   authorEmail: async (login) => {
     if (!authorEmails.has(login)) {

@@ -24,7 +24,7 @@ class AssignmentsController {
     this._view.showUser(user);
     this._view.onSubmit(({ template_repo, repo_prefix }) => this._onCreate({ template_repo, repo_prefix }));
     this._view.onDelete((id, name) => this._onDelete(id, name));
-    this._view.onTransition((id, status) => this._onTransition(id, status));
+    this._view.onTransition((id, status, fromStatus) => this._onTransition(id, status, fromStatus));
     this._view.onFormOpen(() => this._loadRepos());
 
     try {
@@ -69,23 +69,29 @@ class AssignmentsController {
       window.location.href = `/admin/courses/course/assignments/assignment/?id=${id}&action=open-solution`;
       return;
     }
+    this._view.hidePointsNotice();
+    this._view.clearActionError();
     try {
-      await this._model.transitionAssignment(id, status);
+      const { assignment, pointsSetupUrl } = await this._model.transitionAssignment(id, status);
       const { assignments } = await this._model.getAssignments(this._courseId);
       this._view.renderAssignments(assignments);
+      if (pointsSetupUrl) {
+        this._view.showPointsNotice({ name: assignment.template_repo ?? 'This assignment', url: pointsSetupUrl, status });
+      }
     } catch (err) {
-      this._view.showFormError(err.message);
+      this._view.showActionError(err.message);
     }
   }
 
   async _onDelete(id, name) {
     if (!confirm(`Delete ${name}? Any acceptances (e.g. the solution user's) are removed too; GitHub repos are left in place.`)) return;
+    this._view.clearActionError();
     try {
       await this._model.deleteAssignment(id);
       const { assignments } = await this._model.getAssignments(this._courseId);
       this._view.renderAssignments(assignments);
     } catch (err) {
-      this._view.showFormError(err.message);
+      this._view.showActionError(err.message);
     }
   }
 

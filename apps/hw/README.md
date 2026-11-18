@@ -25,6 +25,7 @@ npm run dev
 | `AUTH_INTERNAL_URL` | no       | `http://localhost:3003`          | Internal URL of the auth service                                  |
 | `ACCESS_LOG`        | no       | `~/Documents/hw-data/access.log` | Access log path                                                   |
 | `GRADE_INTERNAL_URL` | no      | `http://localhost:3007`          | Internal URL of the grade service (source of editable files)      |
+| `GRADE_URL`         | no       | `https://grade.visheshk.org`     | Public URL of the grade app, linked when an assignment needs points |
 | `HW_DATA_DIR`       | no       | `~/Documents/hw-data`            | Student workspaces live under `workspaces/<assignment>/<user>`    |
 | `HW_MAX_TEST_RUNS`  | no       | `2`                              | Test containers allowed to run at once; extra runs queue          |
 | `M2_CACHE_DIR`      | no       | `~/.m2/repository`               | Read-only Maven cache mounted into the test sandbox               |
@@ -33,7 +34,7 @@ npm run dev
 
 Most routes are admin-only. Graders (roster role `TA` or `Teacher`, case-insensitive) may also read their own courses via `GET /api/courses/:id`, `GET /api/courses/:id/assignments` (full list, including unpublished) and `GET /api/assignments/:id`.
 
-Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED` → `SOLUTION`. In `PREVIEW`, only the course's `solution_github_user` can see and accept the assignment, so the solution repo can be set up before students get access.
+Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED` → `SOLUTION`. In `PREVIEW`, only the course's `solution_github_user` can see and accept the assignment, so the solution repo can be set up before students get access. Moving an assignment to `PREVIEW` or `PUBLISHED` while grade has no file points for it returns `pointsSetupUrl` (its grade page), and the admin list prompts you to assign points there, since the workspace only lets students edit files that carry points.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |

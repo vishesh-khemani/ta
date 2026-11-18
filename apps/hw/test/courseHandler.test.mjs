@@ -4,7 +4,7 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, listCourseRolesForUser } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, listCourseRolesForUser, editableFiles, gradeUrl } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
@@ -67,6 +67,8 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
     setAcceptanceUrls: setAcceptanceUrls ?? (() => {}),
     getAssignmentWithCourse: getAssignmentWithCourse ?? (() => null),
     githubClient: githubClient ?? null,
+    editableFiles: editableFiles ?? null,
+    gradeUrl: gradeUrl ?? null,
   });
 }
 
@@ -818,6 +820,59 @@ test('courseHandler patchAssignment: calls updateAssignment with correct id and 
   await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/5', body: { status: 'LOCKED' } }), res);
   assert.equal(receivedArgs.id, 5);
   assert.equal(receivedArgs.status, 'LOCKED');
+});
+
+function makePointsHandler({ from, files, editableFiles }) {
+  const assignment = { id: 7, course_id: 3, template_repo: 'hw1', status: from, created_at: '2026-06-07 12:00:00' };
+  const calls = [];
+  const handler = makeHandler({
+    getAssignment: (id) => id === 7 ? { ...assignment } : null,
+    updateAssignment: ({ status }) => { assignment.status = status; return { ...assignment }; },
+    gradeUrl: 'https://grade.example',
+    editableFiles: editableFiles ?? (async (user, courseId, assignmentId) => { calls.push({ user, courseId, assignmentId }); return files; }),
+  });
+  return { handler, calls };
+}
+
+for (const [from, to] of [['UNPUBLISHED', 'PREVIEW'], ['PREVIEW', 'PUBLISHED']]) {
+  test(`courseHandler patchAssignment: ${from} -> ${to} with no points in grade returns the grade page to assign them`, async () => {
+    const { handler, calls } = makePointsHandler({ from, files: [] });
+    const { res, get } = makeRes();
+    await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/7', body: { status: to } }), res);
+    assert.equal(get().statusCode, 200);
+    assert.equal(get().body.assignment.status, to);
+    assert.equal(get().body.pointsSetupUrl, 'https://grade.example/assignment/?courseId=3&id=7');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].courseId, 3);
+    assert.equal(calls[0].assignmentId, 7);
+    assert.equal(calls[0].user.github_username, ADMIN);
+  });
+}
+
+test('courseHandler patchAssignment: PREVIEW with points in grade returns no pointsSetupUrl', async () => {
+  const { handler } = makePointsHandler({ from: 'UNPUBLISHED', files: ['src/Main.java'] });
+  const { res, get } = makeRes();
+  await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/7', body: { status: 'PREVIEW' } }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.pointsSetupUrl, undefined);
+});
+
+test('courseHandler patchAssignment: transitions away from student access skip the points check', async () => {
+  const { handler, calls } = makePointsHandler({ from: 'PREVIEW', files: [] });
+  const { res, get } = makeRes();
+  await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/7', body: { status: 'UNPUBLISHED' } }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.pointsSetupUrl, undefined);
+  assert.equal(calls.length, 0);
+});
+
+test('courseHandler patchAssignment: grade being unreachable does not fail the transition', async () => {
+  const { handler } = makePointsHandler({ from: 'UNPUBLISHED', editableFiles: async () => { throw new Error('grade editable-files 502'); } });
+  const { res, get } = makeRes();
+  await handler.patchAssignment()(makeReq({ method: 'PATCH', url: '/api/assignments/7', body: { status: 'PREVIEW' } }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.assignment.status, 'PREVIEW');
+  assert.equal(get().body.pointsSetupUrl, undefined);
 });
 
 // acceptAssignment
