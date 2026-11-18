@@ -2951,15 +2951,17 @@ test('courseHandler resendExpiredInvites: replaces only expired invites, leaving
   assert.deepEqual(calls, [['delete', 'hw1-expired', 2], ['add', 'hw1-expired', 'expired', 'push']]);
 });
 
-test('courseHandler resendExpiredInvites: sweeps every course, skipping unpublished assignments', async () => {
+test('courseHandler resendExpiredInvites: sweeps every course, skipping assignments that are not PUBLISHED', async () => {
   const calls = [];
   const handler = makeSweepHandler({ calls, assignments: [
-    { id: 5, course_id: 1, status: 'UNPUBLISHED' },
+    { id: 4, course_id: 1, status: 'UNPUBLISHED' },
+    { id: 5, course_id: 1, status: 'PREVIEW' },
     { id: 6, course_id: 2, status: 'LOCKED' },
+    { id: 7, course_id: 2, status: 'PUBLISHED' },
   ] });
   const summary = await handler.resendExpiredInvites();
-  assert.deepEqual(summary.map(s => s.assignment_id), [6]);
-  assert.deepEqual(calls.filter(c => c[0] === 'add'), [['add', 'hw1-expired', 'expired', 'pull']]);
+  assert.deepEqual(summary.map(s => s.assignment_id), [7]);
+  assert.deepEqual(calls.filter(c => c[0] === 'add'), [['add', 'hw1-expired', 'expired', 'push']]);
 });
 
 test('courseHandler resendExpiredInvites: reports failures and keeps going', async () => {

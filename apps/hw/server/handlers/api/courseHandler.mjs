@@ -674,14 +674,14 @@ export class CourseHandler {
   }
 
   // Scheduled sweep: replace expired invitations across every course's
-  // non-UNPUBLISHED assignments. Assignments run one at a time to keep the
+  // PUBLISHED assignments. Assignments run one at a time to keep the
   // GitHub API load even. Returns per-assignment results that did anything.
   async resendExpiredInvites() {
     if (!this._githubClient) return [];
     const summary = [];
     for (const course of this._listCourses()) {
       for (const assignment of this._listAssignments(course.id)) {
-        if (assignment.status === 'UNPUBLISHED') continue;
+        if (assignment.status !== 'PUBLISHED') continue;
         try {
           const { resent, failed } = await this.resendInvitesForAssignment(assignment, { expiredOnly: true });
           if (resent.length || failed.length) summary.push({ assignment_id: assignment.id, resent, failed });
