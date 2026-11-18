@@ -629,6 +629,16 @@ export class CourseHandler {
       return res.end(JSON.stringify({ error: 'github not configured' }));
     }
 
+    const { resent, failed } = await this.resendInvitesForAssignment(assignment);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ resent, failed }));
+  }
+
+  // With expiredOnly, only students whose invitation expired are re-invited;
+  // students who declined (or were never invited) are left alone so a
+  // scheduled sweep doesn't keep re-inviting someone who said no.
+  async resendInvitesForAssignment(assignment, { expiredOnly = false } = {}) {
+    const { id } = assignment;
     const solutionGithubUser = this._getAssignmentWithCourse(id)?.solution_github_user;
     const repoOpen = assignment.status === 'PUBLISHED' || assignment.status === 'PREVIEW';
     const students = this._getAssignmentPeople(id).filter(p => p.repo_url && p.github_user);
@@ -646,6 +656,7 @@ export class CourseHandler {
       if (hasAccess(permission, wanted)) return null;
       const mine = invitations.filter(inv => isSameGithubUser(inv.invitee?.login, github_user));
       if (mine.some(inv => !inv.expired)) return null;
+      if (expiredOnly && mine.length === 0) return null;
       await Promise.all(mine.map(inv => this._githubClient.deleteRepoInvitation(owner, repo, inv.id)));
       await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
       return { github_user };
@@ -659,8 +670,27 @@ export class CourseHandler {
       .filter(Boolean);
 
     this._repoInfoCache.delete(id);
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ resent, failed }));
+    return { resent, failed };
+  }
+
+  // Scheduled sweep: replace expired invitations across every course's
+  // non-UNPUBLISHED assignments. Assignments run one at a time to keep the
+  // GitHub API load even. Returns per-assignment results that did anything.
+  async resendExpiredInvites() {
+    if (!this._githubClient) return [];
+    const summary = [];
+    for (const course of this._listCourses()) {
+      for (const assignment of this._listAssignments(course.id)) {
+        if (assignment.status === 'UNPUBLISHED') continue;
+        try {
+          const { resent, failed } = await this.resendInvitesForAssignment(assignment, { expiredOnly: true });
+          if (resent.length || failed.length) summary.push({ assignment_id: assignment.id, resent, failed });
+        } catch (err) {
+          summary.push({ assignment_id: assignment.id, resent: [], failed: [{ github_user: '', error: err.message }] });
+        }
+      }
+    }
+    return summary;
   }
 
   async _lockAssignmentHandler(req, res) {

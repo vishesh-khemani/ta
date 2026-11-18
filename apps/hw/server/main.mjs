@@ -94,6 +94,24 @@ const workspaceHandler = new WorkspaceHandler({
 courseStore.purgeOrphanedPeople();
 setInterval(courseStore.purgeOrphanedPeople, MS_PER_DAY).unref();
 
+// GitHub collaborator invitations expire after 7 days. Periodically replace
+// expired ones so students who were slow to accept aren't locked out.
+const INVITE_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+async function sweepExpiredInvites() {
+  try {
+    for (const { assignment_id, resent, failed } of await courseHandler.resendExpiredInvites()) {
+      if (resent.length) console.log(`[invites] assignment ${assignment_id}: re-invited ${resent.map(r => r.github_user).join(', ')}`);
+      for (const f of failed) console.error(`[invites] assignment ${assignment_id}: ${f.github_user || '(all)'}: ${f.error}`);
+    }
+  } catch (err) {
+    console.error(`[invites] sweep failed: ${err.message}`);
+  }
+}
+if (githubClient) {
+  setTimeout(sweepExpiredInvites, 60 * 1000).unref();
+  setInterval(sweepExpiredInvites, INVITE_SWEEP_INTERVAL_MS).unref();
+}
+
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),
   sharedPublicDir: resolve(__dirname, '../../../shared/client'),

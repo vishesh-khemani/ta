@@ -2930,3 +2930,58 @@ test('courseHandler resendInvites: reports per-student failures and clears the r
   assert.deepEqual(get().body.failed, [{ github_user: 'declined', error: 'GitHub API 422' }]);
   assert.equal(handler._repoInfoCache.has(5), false);
 });
+
+// resendExpiredInvites (scheduled sweep)
+
+function makeSweepHandler({ assignments, calls = [], githubClient } = {}) {
+  return makeHandler({
+    listCourses: () => [{ id: 1 }, { id: 2 }],
+    listAssignments: (courseId) => assignments.filter(a => a.course_id === courseId),
+    getAssignmentPeople: () => RESEND_PEOPLE,
+    getAssignmentWithCourse: () => ({ solution_github_user: 'solver' }),
+    githubClient: githubClient ?? makeResendGithubClient(calls),
+  });
+}
+
+test('courseHandler resendExpiredInvites: replaces only expired invites, leaving declined students alone', async () => {
+  const calls = [];
+  const handler = makeSweepHandler({ calls, assignments: [{ id: 5, course_id: 1, status: 'PUBLISHED' }] });
+  const summary = await handler.resendExpiredInvites();
+  assert.deepEqual(summary, [{ assignment_id: 5, resent: [{ github_user: 'expired' }], failed: [] }]);
+  assert.deepEqual(calls, [['delete', 'hw1-expired', 2], ['add', 'hw1-expired', 'expired', 'push']]);
+});
+
+test('courseHandler resendExpiredInvites: sweeps every course, skipping unpublished assignments', async () => {
+  const calls = [];
+  const handler = makeSweepHandler({ calls, assignments: [
+    { id: 5, course_id: 1, status: 'UNPUBLISHED' },
+    { id: 6, course_id: 2, status: 'LOCKED' },
+  ] });
+  const summary = await handler.resendExpiredInvites();
+  assert.deepEqual(summary.map(s => s.assignment_id), [6]);
+  assert.deepEqual(calls.filter(c => c[0] === 'add'), [['add', 'hw1-expired', 'expired', 'pull']]);
+});
+
+test('courseHandler resendExpiredInvites: reports failures and keeps going', async () => {
+  const calls = [];
+  const githubClient = makeResendGithubClient(calls);
+  const addCollaborator = githubClient.addCollaborator;
+  githubClient.addCollaborator = async (...args) => {
+    if (calls.length === 1) { calls.push(['fail']); throw new Error('GitHub API 422'); }
+    return addCollaborator(...args);
+  };
+  const handler = makeSweepHandler({ githubClient, assignments: [
+    { id: 5, course_id: 1, status: 'PUBLISHED' },
+    { id: 6, course_id: 2, status: 'PUBLISHED' },
+  ] });
+  const summary = await handler.resendExpiredInvites();
+  assert.deepEqual(summary, [
+    { assignment_id: 5, resent: [], failed: [{ github_user: 'expired', error: 'GitHub API 422' }] },
+    { assignment_id: 6, resent: [{ github_user: 'expired' }], failed: [] },
+  ]);
+});
+
+test('courseHandler resendExpiredInvites: does nothing without a GitHub client', async () => {
+  const handler = makeHandler({ listCourses: () => { throw new Error('should not be called'); } });
+  assert.deepEqual(await handler.resendExpiredInvites(), []);
+});
