@@ -151,12 +151,51 @@ export function makeCommentStore(dbPath) {
     return stmtGetById.get(id);
   }
 
-  function updateComment(studentCommentId, body, points) {
+  const stmtFindStudent = db.prepare(`
+    SELECT id, created_at FROM student_comments WHERE comment_id = ? AND repo = ? AND line_number = ?
+  `);
+  const stmtListStudentsForCanonical = db.prepare(`
+    SELECT id, repo, line_number, created_at FROM student_comments WHERE comment_id = ?
+  `);
+  const stmtMoveStudent = db.prepare(`
+    UPDATE student_comments SET comment_id = ? WHERE id = ?
+  `);
+  const stmtKeepEarliestCreatedAt = db.prepare(`
+    UPDATE student_comments SET created_at = MIN(created_at, ?) WHERE id = ?
+  `);
+  const stmtDeleteCanonical = db.prepare(`
+    DELETE FROM grading_comments WHERE id = ?
+  `);
+
+  // Edits apply to the canonical comment, so every repo sharing it sees the change.
+  // If the new body matches another canonical comment in the same file, the two are
+  // merged into that one (rewriting the body would violate the UNIQUE constraint).
+  const updateComment = db.transaction((studentCommentId, body, points) => {
     const existing = stmtGetById.get(studentCommentId);
     if (!existing) return null;
-    stmtUpdateCanonical.run({ id: existing.comment_id, body, points: points ?? null });
-    return stmtGetById.get(studentCommentId);
-  }
+    const target = stmtGetCanonicalId.get(existing.course_id, existing.assignment_id, existing.file_path, body);
+    if (!target || target.id === existing.comment_id) {
+      stmtUpdateCanonical.run({ id: existing.comment_id, body, points: points ?? null });
+      return stmtGetById.get(studentCommentId);
+    }
+
+    let resultId = studentCommentId;
+    for (const sc of stmtListStudentsForCanonical.all(existing.comment_id)) {
+      const dup = stmtFindStudent.get(target.id, sc.repo, sc.line_number);
+      if (dup) {
+        // Same line already carries the target comment: keep that row, preserving the
+        // earlier created_at so an already-posted comment still counts as posted.
+        stmtKeepEarliestCreatedAt.run(sc.created_at, dup.id);
+        stmtDeleteStudent.run(sc.id);
+        if (sc.id === studentCommentId) resultId = dup.id;
+      } else {
+        stmtMoveStudent.run(target.id, sc.id);
+      }
+    }
+    stmtDeleteCanonical.run(existing.comment_id);
+    stmtUpdateCanonical.run({ id: target.id, body, points: points ?? null });
+    return stmtGetById.get(resultId);
+  });
 
   function deleteComment(studentCommentId) {
     stmtDeleteStudent.run(studentCommentId);

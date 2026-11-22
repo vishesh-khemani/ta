@@ -96,3 +96,15 @@ test('router: global returning truthy stops further processing', async () => {
   await router.handle({ method: 'GET', url: '/x' }, makeRes().res);
   assert.ok(!routeCalled);
 });
+
+test('router: a throwing handler returns 500 instead of rejecting', async () => {
+  const router = new Router();
+  router.addRoute('GET', () => true, () => { throw new Error('boom'); });
+  const { res, get } = makeRes();
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    await router.handle({ method: 'GET', url: '/test' }, res);
+  } finally { console.error = origError; }
+  assert.equal(get().statusCode, 500);
+});

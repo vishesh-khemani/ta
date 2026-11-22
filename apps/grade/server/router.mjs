@@ -14,7 +14,23 @@ export class Router {
     this.routes.push({ methodSet, urlPredicate, handler });
   }
 
+  // Never let a handler error escape: it would be an unhandled rejection in the
+  // http request callback and take down the whole process.
   async handle(req, res) {
+    try {
+      await this._dispatch(req, res);
+    } catch (err) {
+      console.error(`${req.method} ${req.url} failed:`, err);
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Internal server error' }));
+      } else {
+        res.end();
+      }
+    }
+  }
+
+  async _dispatch(req, res) {
     const pathname = new URL(req.url, 'http://localhost').pathname;
 
     for (const global of this.globals) {

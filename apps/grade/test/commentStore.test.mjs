@@ -152,6 +152,48 @@ test('commentStore: updateComment returns null for non-existent id', () => {
   } finally { cleanup(p); }
 });
 
+test('commentStore: updateComment to a body already used in the file merges instead of throwing', () => {
+  const p = tmpDb();
+  try {
+    const store = makeCommentStore(p);
+    const a = store.addComment('1', '1', 'hw1-alice', 'Foo.java', 10, 'Typo body', -1);
+    const b = store.addComment('1', '1', 'hw1-bob',   'Foo.java', 20, 'Real body', -2);
+    const updated = store.updateComment(a.id, 'Real body', -3);
+    assert.equal(updated.id, a.id);
+    assert.equal(updated.body, 'Real body');
+    assert.equal(updated.points, -3);
+    assert.equal(updated.comment_id, b.comment_id);
+    assert.equal(store.getComment(b.id).points, -3);
+    const bodies = store.listSuggestions('1', '1', 'Foo.java').map(s => s.body);
+    assert.deepEqual(bodies, ['Real body']);
+  } finally { cleanup(p); }
+});
+
+test('commentStore: merging onto a line that already has the target comment keeps one row', () => {
+  const p = tmpDb();
+  try {
+    const store = makeCommentStore(p);
+    const a = store.addComment('1', '1', 'hw1-alice', 'Foo.java', 10, 'Typo body', -1);
+    const b = store.addComment('1', '1', 'hw1-alice', 'Foo.java', 10, 'Real body', -2);
+    const updated = store.updateComment(a.id, 'Real body', -2);
+    assert.equal(updated.id, b.id);
+    assert.equal(store.getComment(a.id), null);
+    assert.equal(store.listComments('1', '1', 'hw1-alice', 'Foo.java').length, 1);
+  } finally { cleanup(p); }
+});
+
+test('commentStore: updateComment with the same body in another file does not merge', () => {
+  const p = tmpDb();
+  try {
+    const store = makeCommentStore(p);
+    const a = store.addComment('1', '1', 'hw1-alice', 'Foo.java', 10, 'Old', -1);
+    const b = store.addComment('1', '1', 'hw1-alice', 'Bar.java', 10, 'New', -2);
+    const updated = store.updateComment(a.id, 'New', -1);
+    assert.notEqual(updated.comment_id, b.comment_id);
+    assert.equal(store.getComment(b.id).points, -2);
+  } finally { cleanup(p); }
+});
+
 // ── deleteComment ──────────────────────────────────────────────────────────────
 
 test('commentStore: deleteComment removes the comment', () => {
