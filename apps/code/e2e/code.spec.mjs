@@ -289,3 +289,62 @@ test('files section is hidden for languages without program input', async ({ pag
   await page.selectOption('#language-select', 'mips');
   await expect(page.locator('#files-field')).toBeHidden();
 });
+
+// --- multi-file sources ---
+
+const setEditor = (page, code) =>
+  page.evaluate(c => document.querySelector('.CodeMirror').CodeMirror.setValue(c), code);
+
+test('a Java program can use a class from another source tab', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=java');
+  await setEditor(page, 'public class Main {\n  public static void main(String[] args) {\n    System.out.println(new Node(3).value);\n  }\n}');
+  await expect(page.locator('.source-tab-entry')).toHaveText('Main.java');
+  await page.click('.source-tab-add');
+  await page.locator('.source-tab-name').fill('Node.java');
+  await setEditor(page, 'class Node {\n  int value;\n  Node(int v) { value = v; }\n}');
+  await page.click('#run-btn');
+  await expect(page.locator('#output-text')).toHaveText('3', { timeout: 30_000 });
+});
+
+test('a C++ program links a function from another source tab through a header', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=cpp');
+  await setEditor(page, '#include <iostream>\n#include "list.h"\nint main() { std::cout << twice(21); }');
+  await page.click('.source-tab-add');
+  await expect(page.locator('.source-tab-name')).toHaveValue('helper.h');
+  await page.locator('.source-tab-name').fill('list.h');
+  await setEditor(page, 'int twice(int x);');
+  await page.click('.source-tab-add');
+  await page.locator('.source-tab-name').fill('list.cpp');
+  await setEditor(page, '#include "list.h"\nint twice(int x) { return 2 * x; }');
+  await page.click('#run-btn');
+  await expect(page.locator('#output-text')).toHaveText('42', { timeout: 30_000 });
+  // Sources aren't listed as files the program left behind.
+  await expect(page.locator('#workdir-files-hint')).not.toContainText('list.h');
+});
+
+test('switching source tabs keeps each file, and removing one returns to the entry file', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=cpp');
+  await setEditor(page, 'int main() { return 0; }');
+  await page.click('.source-tab-add');
+  await setEditor(page, '// header');
+  await page.click('.source-tab-entry');
+  const value = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  expect(await value()).toBe('int main() { return 0; }');
+  await page.locator('.source-tab-label', { hasText: 'helper.h' }).click();
+  expect(await value()).toBe('// header');
+  await page.click('.source-tab-remove');
+  await expect(page.locator('.source-tab-label')).toHaveCount(1);
+  expect(await value()).toBe('int main() { return 0; }');
+});
+
+test('source tabs are hidden for single-file languages', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=python');
+  await expect(page.locator('#user-badge')).toHaveText('test-student');
+  await expect(page.locator('#source-tabs')).toBeHidden();
+  await page.selectOption('#language-select', 'java');
+  await expect(page.locator('#source-tabs')).toBeVisible();
+});

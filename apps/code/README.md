@@ -2,7 +2,7 @@
 
 Sandboxed code execution service. Runs user-submitted code in isolated Docker containers with strict resource limits (0.5 CPUs, 256 MB RAM, read-only filesystem, no network). Used by the poll app for coding questions and available as a standalone runner.
 
-Supported languages: Python, JavaScript, Java, ToyScript (custom JAR-based language), MIPS assembly, LEGv8 assembly, [ARM Cortex-M assembly](docs/armcortexm.md) (real QEMU boot of `stm32vldiscovery`/`cortex-m3`).
+Supported languages: Python, JavaScript, Java (multi-file), C++ (multi-file), ToyScript (custom JAR-based language), MIPS assembly, LEGv8 assembly, [ARM Cortex-M assembly](docs/armcortexm.md) (real QEMU boot of `stm32vldiscovery`/`cortex-m3`).
 
 **Requires Docker.**
 
@@ -44,15 +44,16 @@ docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cort
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `POST` | `/api/run` | Execute code (requires auth; max 10 concurrent) |
+| `GET` | `/api/usage` | Execution usage stats (admin only) |
+| `GET` | `/api/me` | Current user |
+| `GET` | `/logs/access` | Access log viewer (admin only) |
 
-`POST /api/run` takes JSON `{ language, code, args?, stdin?, files? }`:
+`POST /api/run` takes JSON `{ language, code, args?, stdin?, files?, sources? }`:
 
 - `args`: array of command-line argument strings
 - `stdin`: string fed to the program's standard input
 - `files`: up to 10 `{ name, content }` text files written into the program's working directory before it runs, so it can open them by name (e.g. `new Scanner(new File("scores.txt"))`). Names are plain file names (letters, digits, `_`, `.`, `-`; no paths or leading dot) and can't reuse the source file's name (e.g. `Main.java`). The runner page's **Files** section fills this in.
-| `GET` | `/api/usage` | Execution usage stats (admin only) |
-| `GET` | `/api/me` | Current user |
-| `GET` | `/logs/access` | Access log viewer (admin only) |
+- `sources` (Java and C++ only): up to 10 extra `{ name, content }` source files compiled together with `code`, which stays the entry file holding `main`. Java sources must end in `.java`, and all of them are passed to `javac`. C++ sources may end in `.cpp`, `.cc`, `.h` or `.hpp`; `.cpp`/`.cc` files are compiled and linked with the entry file (`code.cpp`), and headers are only written so `#include "list.h"` resolves. Source names follow the same rules as `files`, and can't repeat a `files` name or the entry file's name. Sources aren't returned in the result's `files`. On the runner page, Java and C++ show file tabs above the editor: **+** adds a source, the active tab's name can be edited, and **×** removes it.
 
 ## Runner page URL parameters
 

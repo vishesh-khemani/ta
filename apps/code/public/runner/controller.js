@@ -1,5 +1,5 @@
-import { RunnerModel, LANGUAGES, applyUrlParams, getSyncTarget } from './model.js?v=11';
-import { RunnerView }                                     from './view.js?v=12';
+import { RunnerModel, LANGUAGES, applyUrlParams, getSyncTarget } from './model.js?v=12';
+import { RunnerView }                                     from './view.js?v=13';
 
 class RunnerController {
   constructor() {
@@ -39,7 +39,7 @@ class RunnerController {
     this.view.setLoading(true);
     const stdin = this.view.getStdin();
     try {
-      const { stdout, stderr, exitCode, files } = await this.model.run(this.view.getLanguage(), this.view.getCode(), this.view.getArgs(), stdin, this.view.getFiles());
+      const { stdout, stderr, exitCode, files } = await this.model.run(this.view.getLanguage(), this.view.getCode(), this.view.getArgs(), stdin, this.view.getFiles(), this.view.getSources());
       this.view.showOutput(stdout, stderr, exitCode, stdin, files ?? []);
     } catch (err) {
       const msg = err.status === 429

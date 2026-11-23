@@ -205,6 +205,63 @@ input[type="text"]:focus {
 }
 
 
+.source-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: -1px;
+}
+
+.source-tab {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: var(--bg);
+}
+
+.source-tab.active {
+  background: var(--surface);
+  border-color: var(--primary);
+}
+
+.source-tab-label,
+.source-tab-remove,
+.source-tab-add {
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.source-tab-remove {
+  padding: 4px 8px 4px 2px;
+  color: var(--muted);
+}
+
+.source-tab-remove:hover { color: var(--text); }
+
+.source-tab-add {
+  border: 1px dashed var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+
+.source-tab-add:hover { border-color: var(--primary); }
+
+.source-tabs input.source-tab-name {
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.8rem;
+  width: auto;
+  margin: 2px 4px;
+  padding: 2px 6px;
+}
+
 .output-panel {
   margin-top: 28px;
   border: 1px solid var(--border);

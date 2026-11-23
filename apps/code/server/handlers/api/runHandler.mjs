@@ -1,11 +1,13 @@
 const MAX_BODY = 64 * 1024;
 const MAX_CONCURRENT = 10;
 const MAX_FILES = 10;
+const MAX_SOURCES = 10;
 // A plain file name in the sandbox's working directory: no paths, no dotfiles.
 const FILE_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/;
 
-function validFiles(files) {
-  if (!Array.isArray(files) || files.length > MAX_FILES) return false;
+// [{ name, content }] with plain, unique file names, at most `max` entries.
+function validNamedFiles(files, max) {
+  if (!Array.isArray(files) || files.length > max) return false;
   const names = new Set();
   for (const f of files) {
     if (!f || typeof f.name !== 'string' || typeof f.content !== 'string') return false;
@@ -52,7 +54,7 @@ export class RunHandler {
       return;
     }
 
-    const { language, code, args, stdin, files } = body;
+    const { language, code, args, stdin, files, sources } = body;
     if (!language || !code || !code.trim()) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'missing_language_or_code' }));
@@ -68,15 +70,22 @@ export class RunHandler {
       res.end(JSON.stringify({ error: 'invalid_stdin' }));
       return;
     }
-    if (files !== undefined && !validFiles(files)) {
+    if (files !== undefined && !validNamedFiles(files, MAX_FILES)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_files' }));
+      return;
+    }
+    // Extra source files compiled with `code`; their names can't repeat a data file's.
+    const fileNames = new Set((files ?? []).map(f => f.name));
+    if (sources !== undefined && (!validNamedFiles(sources, MAX_SOURCES) || sources.some(s => fileNames.has(s.name)))) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_sources' }));
       return;
     }
 
     this._inflight++;
     try {
-      const result = await this._run(language, code.trim(), args ?? [], stdin ?? '', files ?? []);
+      const result = await this._run(language, code.trim(), args ?? [], stdin ?? '', files ?? [], sources ?? []);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
     } catch {

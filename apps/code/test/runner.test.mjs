@@ -139,3 +139,50 @@ test('collectWorkdirFiles cuts off large files and marks them truncated', async 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('cpp runner compiles .cpp and .cc sources with the entry file but not headers', () => {
+  const sources = [{ name: 'list.h', content: '' }, { name: 'list.cpp', content: '' }, { name: 'util.cc', content: '' }];
+  const { cmd } = RUNNERS.cpp('int main() {}', '/tmp/some-dir', [], sources);
+  assert.equal(cmd[2], 'g++ -o a.out "code.cpp" "list.cpp" "util.cc" && ./a.out "$@"');
+});
+
+test('java runner compiles every source with the entry class and runs the entry class', () => {
+  const code = 'public class Main {\n  public static void main(String[] args) {}\n}';
+  const { cmd } = RUNNERS.java(code, '/tmp/some-dir', ['x'], [{ name: 'Node.java', content: '' }]);
+  assert.deepEqual(cmd, ['sh', '-c', 'javac "Main.java" "Node.java" -d . && java -Xmx256m "Main" "$@"', '_', 'x']);
+});
+
+test('run rejects a source with the wrong extension', async () => {
+  const result = await run('cpp', 'int main() {}', [], '', [], [{ name: 'list.txt', content: '' }]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /list\.txt must end in \.cpp/);
+});
+
+test('run rejects extra sources for languages without multi-file support', async () => {
+  const result = await run('python', 'print(1)', [], '', [], [{ name: 'util.py', content: '' }]);
+  assert.match(result.stderr, /python programs can't have extra source files/);
+});
+
+test('run rejects a source named like the entry file', async () => {
+  const code = 'public class Main {\n  public static void main(String[] args) {}\n}';
+  const result = await run('java', code, [], '', [], [{ name: 'Main.java', content: '' }]);
+  assert.match(result.stderr, /Main\.java is reserved/);
+});
+
+test('run rejects a data file named like a source', async () => {
+  const result = await run('cpp', 'int main() {}', [], '', [{ name: 'list.h', content: '' }], [{ name: 'list.h', content: '' }]);
+  assert.match(result.stderr, /list\.h is already used by a source file/);
+});
+
+test('collectWorkdirFiles skips every listed source name', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'workdir-test-'));
+  try {
+    await writeFile(join(dir, 'code.cpp'), 'int main() {}');
+    await writeFile(join(dir, 'list.h'), '#pragma once');
+    await writeFile(join(dir, 'out.txt'), 'ok');
+    const files = await collectWorkdirFiles(dir, ['code.cpp', 'list.h']);
+    assert.deepEqual(files.map(f => f.name), ['out.txt']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

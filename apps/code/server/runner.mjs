@@ -39,6 +39,17 @@ function checkCppHasMain(code) {
   return code;
 }
 
+// Extra source files (`sources`) are supported only for these languages, with
+// these extensions. C++ headers are written but not passed to the compiler.
+export const SOURCE_EXTENSIONS = {
+  java: ['.java'],
+  cpp:  ['.cpp', '.cc', '.h', '.hpp'],
+};
+const CPP_UNIT_RE = /\.(?:cpp|cc)$/;
+
+// Source names are validated by the handler ([A-Za-z0-9_.-]), so quoting is enough.
+const quoteNames = names => names.map(n => `"${n}"`).join(' ');
+
 function wrapArmCortexMIfNeeded(code) {
   if (/\.section\s+\.vectors/.test(code)) return code;
 
@@ -97,14 +108,17 @@ export const RUNNERS = {
     timeout: 10000,
     extraFlags: ['-v', `${TOYSCRIPT_JAR}:/app/toyscript.jar:ro`],
   }),
-  cpp: (code, tmpDir, args = []) => ({
-    file: join(tmpDir, 'code.cpp'),
-    content: checkCppHasMain(code),
-    image: 'gcc:13',
-    cmd: shWithArgs('g++ -o a.out code.cpp && ./a.out "$@"', args),
-    timeout: 20000,
-    memory: '512m',
-  }),
+  cpp: (code, tmpDir, args = [], sources = []) => {
+    const units = ['code.cpp', ...sources.map(s => s.name).filter(n => CPP_UNIT_RE.test(n))];
+    return {
+      file: join(tmpDir, 'code.cpp'),
+      content: checkCppHasMain(code),
+      image: 'gcc:13',
+      cmd: shWithArgs(`g++ -o a.out ${quoteNames(units)} && ./a.out "$@"`, args),
+      timeout: sources.length ? 30000 : 20000,
+      memory: '512m',
+    };
+  },
   typescript: (code, tmpDir, args = []) => ({
     file: join(tmpDir, 'code.ts'),
     content: code,
@@ -121,14 +135,15 @@ export const RUNNERS = {
     memory: '512m',
     extraFlags: ['--tmpfs', '/root/.cache:rw,nosuid,size=256m'],
   }),
-  java: (code, tmpDir, args = []) => {
+  java: (code, tmpDir, args = [], sources = []) => {
     const { code: prepared, className } = prepareJava(code);
+    const units = [`${className}.java`, ...sources.map(s => s.name)];
     return {
       file: join(tmpDir, `${className}.java`),
       content: prepared,
       image: 'eclipse-temurin:21-jdk-alpine',
-      cmd: shWithArgs(`javac "${className}.java" -d . && java -Xmx256m "${className}" "$@"`, args),
-      timeout: 20000,
+      cmd: shWithArgs(`javac ${quoteNames(units)} -d . && java -Xmx256m "${className}" "$@"`, args),
+      timeout: sources.length ? 30000 : 20000,
       memory: '512m',
     };
   },
@@ -209,12 +224,14 @@ function failure(message) {
 }
 
 // Text files left in the working directory after the run, so the runner page can
-// show what the program wrote. Skips the source file, dotfiles, subdirectories and
-// binaries (compiled classes, executables); large files are cut off.
-export async function collectWorkdirFiles(tmpDir, sourceName) {
+// show what the program wrote. Skips the source files (`sourceNames`, one name or
+// a list), dotfiles, subdirectories and binaries (compiled classes, executables);
+// large files are cut off.
+export async function collectWorkdirFiles(tmpDir, sourceNames) {
+  const skip = new Set([sourceNames].flat());
   const entries = await readdir(tmpDir, { withFileTypes: true });
   const names = entries
-    .filter(e => e.isFile() && e.name !== sourceName && !e.name.startsWith('.'))
+    .filter(e => e.isFile() && !skip.has(e.name) && !e.name.startsWith('.'))
     .map(e => e.name)
     .sort()
     .slice(0, MAX_WORKDIR_FILES);
@@ -228,23 +245,42 @@ export async function collectWorkdirFiles(tmpDir, sourceName) {
   return files;
 }
 
+// Checks extra source files against the language's allowed extensions; returns
+// an error message, or null when they are fine.
+function checkSources(language, sources) {
+  if (!sources.length) return null;
+  const exts = SOURCE_EXTENSIONS[language];
+  if (!exts) return `${language} programs can't have extra source files`;
+  const bad = sources.find(s => !exts.some(ext => s.name.endsWith(ext)));
+  if (bad) return `Source file ${bad.name} must end in ${exts.join(', ')}`;
+  return null;
+}
+
 // `files` ([{ name, content }], names already validated by the handler) are
-// written next to the source file, so the program can open them by name. The
-// result's `files` holds the working directory's text files after the run.
-export async function run(language, code, args = [], stdin = '', files = []) {
+// written next to the source file, so the program can open them by name.
+// `sources` (same shape) are extra source files compiled with `code`, which
+// stays the entry file (Java and C++ only). The result's `files` holds the
+// working directory's text files after the run, without the sources.
+export async function run(language, code, args = [], stdin = '', files = [], sources = []) {
   if (!(language in RUNNERS)) return failure(`Unsupported language: ${language}`);
+  const sourceError = checkSources(language, sources);
+  if (sourceError) return failure(sourceError);
   const tag = `runner_${Date.now()}_${randomBytes(4).toString('hex')}`;
   const tmpDir = join(tmpdir(), tag);
   const cleanup = () => rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   try {
     await mkdir(tmpDir);
-    const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir, args);
-    const clash = files.find(f => f.name === basename(file));
+    const { file, content, image, cmd, timeout, memory, extraFlags } = RUNNERS[language](code, tmpDir, args, sources);
+    const entryName = basename(file);
+    const clash = [...files, ...sources].find(f => f.name === entryName);
     if (clash) return failure(`File name ${clash.name} is reserved for the program's source`);
-    for (const f of files) await writeFile(join(tmpDir, f.name), f.content, 'utf8');
+    const sourceNames = new Set(sources.map(s => s.name));
+    const dataClash = files.find(f => sourceNames.has(f.name));
+    if (dataClash) return failure(`File name ${dataClash.name} is already used by a source file`);
+    for (const f of [...files, ...sources]) await writeFile(join(tmpDir, f.name), f.content, 'utf8');
     await writeFile(file, content, 'utf8');
     const result = await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin);
-    return { ...result, files: await collectWorkdirFiles(tmpDir, basename(file)) };
+    return { ...result, files: await collectWorkdirFiles(tmpDir, [entryName, ...sourceNames]) };
   } catch (err) {
     return failure(err.message ?? 'Internal error');
   } finally {

@@ -187,3 +187,30 @@ test('runHandler: returns 413 for body exceeding 64KB', async () => {
   assert.equal(get().statusCode, 413);
 });
 
+
+// ── sources ───────────────────────────────────────────────────────────────────
+
+test('runHandler: passes sources through to run, defaulting to an empty array', async () => {
+  const calls = [];
+  const handler = new RunHandler({ run: async (...a) => { calls.push(a[5]); return { output: '', exitCode: 0 }; } });
+  const sources = [{ name: 'list.h', content: 'int f();' }];
+  await handler.handle()(makeReq({ language: 'cpp', code: 'int main() {}', sources }), makeRes().res);
+  await handler.handle()(makeReq({ language: 'cpp', code: 'int main() {}' }), makeRes().res);
+  assert.deepEqual(calls, [sources, []]);
+});
+
+for (const [label, sources, files] of [
+  ['non-array', 'x'],
+  ['more than 10', Array.from({ length: 11 }, (_, i) => ({ name: `f${i}.h`, content: '' }))],
+  ['a path name', [{ name: '../x.h', content: '' }]],
+  ['non-string content', [{ name: 'x.h', content: 1 }]],
+  ['duplicate names', [{ name: 'x.h', content: '' }, { name: 'x.h', content: '' }]],
+  ['a name shared with files', [{ name: 'x.h', content: '' }], [{ name: 'x.h', content: '' }]],
+]) {
+  test(`runHandler: sources with ${label} returns 400 invalid_sources`, async () => {
+    const { res, get } = makeRes();
+    await makeHandler().handle()(makeReq({ language: 'cpp', code: 'int main() {}', sources, files }), res);
+    assert.equal(get().statusCode, 400);
+    assert.equal(get().body.error, 'invalid_sources');
+  });
+}

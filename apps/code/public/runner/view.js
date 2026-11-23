@@ -4,6 +4,15 @@ const INPUTS_OPEN_KEY = 'runner.inputsOpen';
 
 const NO_INPUT_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript']);
 
+// Languages whose programs can span several source files, shown as editor tabs.
+// `entry` names the tab holding main (Java names it after the class, below);
+// `newName` is the default for an added file.
+const MULTI_FILE = {
+  java: { entry: 'Main.java', newName: ['Helper', '.java'] },
+  cpp:  { entry: 'code.cpp',  newName: ['helper', '.h'] },
+};
+const JAVA_CLASS_RE = /(?:class|record|interface|enum)\s+(\w+)/;
+
 // Java programs see the streams as System.out/System.err; others get the generic names.
 const STREAM_LABELS = {
   java:    { stdout: 'System.out', stderr: 'System.err' },
@@ -39,12 +48,24 @@ export class RunnerView {
     this._userBadge      = document.getElementById('user-badge');
     this._adminBadge     = document.getElementById('admin-badge');
     this._syncHint       = document.getElementById('sync-hint');
+    this._sourceTabs     = document.getElementById('source-tabs');
+    // Source files for multi-file languages: index 0 is the entry file (the
+    // editor's code); the rest are extra sources. Only the active tab's content
+    // lives in the editor; the others are kept here.
+    this._tabs           = [{ name: null, content: '' }];
+    this._active         = 0;
+    this._switching      = false;
 
     this._editor = new CodeEditor(document.getElementById('code-input'), {
       language:  'java',
       onRun:     () => this._runBtn.click(),
       resizable:   true,
       plainToggle: true,
+    });
+    // Keep the tabs directly above the editor, below its plain-text toggle.
+    document.getElementById('code-input').before(this._sourceTabs);
+    this._editor.onChange(() => {
+      if (this._active === 0 && !this._switching) this._updateEntryLabel();
     });
 
     this._languageSelect.addEventListener('change', () => this._updateMode());
@@ -66,7 +87,10 @@ export class RunnerView {
 
   _updateMode() {
     const lang = this._languageSelect.value;
+    this._selectTab(0);
     this._editor.setLanguage(lang);
+    this._sourceTabs.classList.toggle('hidden', !MULTI_FILE[lang]);
+    this._renderTabs();
     const hideInputs = NO_INPUT_LANGUAGES.has(lang);
     this._argsField.classList.toggle('hidden', hideInputs);
     this._stdinField.classList.toggle('hidden', hideInputs);
@@ -75,6 +99,129 @@ export class RunnerView {
     const labels = STREAM_LABELS[lang] ?? STREAM_LABELS.default;
     this._stdoutLabel.textContent = labels.stdout;
     this._stderrLabel.textContent = labels.stderr;
+  }
+
+  // Saves the editor's content into the active tab.
+  _flush() {
+    this._tabs[this._active].content = this._editor.getValue();
+  }
+
+  _selectTab(index) {
+    if (index === this._active) return;
+    this._flush();
+    this._active = index;
+    this._switching = true;
+    try { this._editor.load(this._tabs[index].content); }
+    finally { this._switching = false; }
+    this._renderTabs();
+  }
+
+  _entryLabel() {
+    const multi = MULTI_FILE[this.getLanguage()];
+    if (this.getLanguage() !== 'java') return multi?.entry ?? '';
+    const match = this.getCode().match(JAVA_CLASS_RE);
+    return match ? `${match[1]}.java` : multi.entry;
+  }
+
+  _updateEntryLabel() {
+    const tab = this._sourceTabs.querySelector('.source-tab-entry');
+    if (tab) tab.textContent = this._entryLabel();
+  }
+
+  _uniqueSourceName() {
+    const [base, ext] = MULTI_FILE[this.getLanguage()].newName;
+    const taken = new Set(this._tabs.map(t => t.name));
+    for (let i = 1; ; i++) {
+      const name = `${base}${i === 1 ? '' : i}${ext}`;
+      if (!taken.has(name)) return name;
+    }
+  }
+
+  _addSource() {
+    this._tabs.push({ name: this._uniqueSourceName(), content: '' });
+    this._selectTab(this._tabs.length - 1);
+    const input = this._sourceTabs.querySelector('.source-tab-name');
+    input?.focus();
+    input?.select();
+  }
+
+  _removeSource(index) {
+    if (this._active === index) this._selectTab(0);
+    this._tabs.splice(index, 1);
+    if (this._active > index) this._active--;
+    this._renderTabs();
+  }
+
+  // The entry tab, one tab per extra source (the active one's name is editable),
+  // and a button that adds a file.
+  _renderTabs() {
+    if (!MULTI_FILE[this.getLanguage()]) {
+      this._sourceTabs.replaceChildren();
+      return;
+    }
+    const tabs = this._tabs.map((tab, i) => {
+      const active = i === this._active;
+      const wrap = document.createElement('div');
+      wrap.className = 'source-tab' + (active ? ' active' : '');
+      if (i === 0) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'source-tab-label source-tab-entry';
+        btn.textContent = this._entryLabel();
+        btn.title = 'Entry file (has main)';
+        btn.setAttribute('aria-pressed', String(active));
+        btn.addEventListener('click', () => this._selectTab(0));
+        wrap.append(btn);
+        return wrap;
+      }
+      if (active) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'source-tab-name';
+        input.value = tab.name;
+        input.spellcheck = false;
+        input.setAttribute('aria-label', 'Source file name');
+        input.size = Math.max(8, tab.name.length);
+        input.addEventListener('input', () => {
+          tab.name = input.value.trim();
+          input.size = Math.max(8, input.value.length);
+        });
+        wrap.append(input);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'source-tab-label';
+        btn.textContent = tab.name || '(unnamed)';
+        btn.setAttribute('aria-pressed', 'false');
+        btn.addEventListener('click', () => this._selectTab(i));
+        wrap.append(btn);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'source-tab-remove';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Remove ${tab.name || 'file'}`);
+      remove.addEventListener('click', () => this._removeSource(i));
+      wrap.append(remove);
+      return wrap;
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'source-tab-add';
+    add.textContent = '+';
+    add.setAttribute('aria-label', 'Add source file');
+    add.title = 'Add source file';
+    add.addEventListener('click', () => this._addSource());
+    this._sourceTabs.replaceChildren(...tabs, add);
+  }
+
+  // Extra source files compiled with the entry file; blank names are skipped.
+  getSources() {
+    if (this._sourceTabs.classList.contains('hidden')) return [];
+    this._flush();
+    return this._tabs.slice(1)
+      .filter(t => t.name)
+      .map(t => ({ name: t.name, content: t.content }));
   }
 
   // One editable file (name + contents) written into the program's working directory.
@@ -138,13 +285,22 @@ export class RunnerView {
     this._languageSelect.value = value;
     this._updateMode();
   }
-  getCode()     { return this._editor.getValue(); }
+  // The entry file's code, whichever tab is showing.
+  getCode() {
+    return this._active === 0 ? this._editor.getValue() : this._tabs[0].content;
+  }
   setCode(value) {
+    this._selectTab(0);
     this._editor.setValue(value);
     this._editor.fitToContent(Math.round(window.innerHeight * 0.6));
   }
 
-  onCodeChange(fn) { this._editor.onChange(fn); }
+  // Fires only for edits to the entry file, not other tabs or tab switches.
+  onCodeChange(fn) {
+    this._editor.onChange(value => {
+      if (this._active === 0 && !this._switching) fn(value);
+    });
+  }
   showSyncHint()   { this._syncHint.classList.remove('hidden'); }
 
   setLoading(loading) {
