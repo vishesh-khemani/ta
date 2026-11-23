@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyUrlParams, getSyncTarget } from '../public/runner/model.js';
+import { applyUrlParams, getSyncTarget, parseSources } from '../public/runner/model.js';
 
 function makeView() {
-  let language, code;
+  let language, code, sources;
   return {
     view: {
       setLanguage: v => { language = v; },
       setCode:     v => { code = v; },
+      setSources:  v => { sources = v; },
     },
-    get: () => ({ language, code }),
+    get: () => ({ language, code, sources }),
   };
 }
 
@@ -112,4 +113,51 @@ test('getSyncTarget: returns null without a token or origin', () => {
 test('getSyncTarget: rejects an origin that is not a bare origin', () => {
   assert.equal(getSyncTarget(new URLSearchParams('sync=abc&syncOrigin=https%3A%2F%2Fpoll.example.org%2Fpath')), null);
   assert.equal(getSyncTarget(new URLSearchParams('sync=abc&syncOrigin=not-a-url')), null);
+});
+
+// ── sources param ─────────────────────────────────────────────────────────────
+
+test('applyUrlParams: sets sources from ?sources= JSON', () => {
+  const { view, get } = makeView();
+  const sources = [{ name: 'list.h', content: 'int f();' }, { name: 'list.cpp', content: 'int f() { return 1; }' }];
+  const params = new URLSearchParams({ lang: 'cpp', code: 'int main() {}', sources: JSON.stringify(sources) });
+  assert.equal(applyUrlParams(params, view), true);
+  assert.deepEqual(get().sources, sources);
+});
+
+test('applyUrlParams: does not set sources when ?sources= is absent', () => {
+  const { view, get } = makeView();
+  applyUrlParams(new URLSearchParams('lang=cpp&code=x'), view);
+  assert.equal(get().sources, undefined);
+});
+
+test('applyUrlParams: ignores malformed ?sources=', () => {
+  const { view, get } = makeView();
+  applyUrlParams(new URLSearchParams('sources=%5Bnot json'), view);
+  assert.equal(get().sources, undefined);
+});
+
+test('parseSources: non-array JSON gives no sources', () => {
+  assert.deepEqual(parseSources('{"name":"a.h","content":""}'), []);
+});
+
+test('parseSources: skips entries without a string name and content', () => {
+  const raw = JSON.stringify([
+    { name: 'ok.h', content: '' },
+    { name: '', content: 'x' },
+    { name: '   ', content: 'x' },
+    { name: 'a.h' },
+    { content: 'x' },
+    null,
+    'b.h',
+    { name: 5, content: 'x' },
+  ]);
+  assert.deepEqual(parseSources(raw), [{ name: 'ok.h', content: '' }]);
+});
+
+test('parseSources: trims names and keeps at most 10', () => {
+  const raw = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ name: ` f${i}.h `, content: `// ${i}` })));
+  const sources = parseSources(raw);
+  assert.equal(sources.length, 10);
+  assert.deepEqual(sources[0], { name: 'f0.h', content: '// 0' });
 });

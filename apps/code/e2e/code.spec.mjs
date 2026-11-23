@@ -324,6 +324,24 @@ test('a C++ program links a function from another source tab through a header', 
   await expect(page.locator('#workdir-files-hint')).not.toContainText('list.h');
 });
 
+test('?sources= opens extra source tabs and runs them with ?code=', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  const sources = [
+    { name: 'list.h', content: 'int twice(int x);' },
+    { name: 'list.cpp', content: '#include "list.h"\nint twice(int x) { return 2 * x; }' },
+  ];
+  const params = new URLSearchParams({
+    lang: 'cpp',
+    code: '#include <iostream>\n#include "list.h"\nint main() { std::cout << twice(21); }',
+    sources: JSON.stringify(sources),
+  });
+  await page.goto(`/runner/?${params}`);
+  await expect(page.locator('#output-text')).toHaveText('42', { timeout: 30_000 });
+  await expect(page.locator('.source-tab-label')).toHaveText(['code.cpp', 'list.h', 'list.cpp']);
+  await page.locator('.source-tab-label', { hasText: 'list.cpp' }).click();
+  await expect(page.locator('.CodeMirror')).toContainText('return 2 * x;');
+});
+
 test('switching source tabs keeps each file, and removing one returns to the entry file', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/?lang=cpp');

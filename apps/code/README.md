@@ -63,6 +63,7 @@ docker build -t ta-qemu-arm-cortexm:latest apps/code/server/images/qemu-arm-cort
 | ----- | ----------- |
 | `lang` | Language to select (e.g. `java`, `cpp`, `python`) |
 | `code` | Code to put in the editor; with `lang`, the code runs on load |
+| `sources` | JSON array of `{ "name", "content" }` extra source files, opened as tabs after the entry file (Java and C++; same names as the `sources` field of `POST /api/run`). Malformed JSON is ignored; at most 10 are kept |
 | `plain` | `1` opens the editor as a plain native textarea (screen-reader friendly), same as checking **Plain text editor** |
 | `sync`, `syncOrigin` | Set by the poll app's "Open in playground" link. While the language still matches `lang`, edits are posted (`postMessage`) to the opening window at `syncOrigin` with the `sync` token, so the student's poll answer follows the playground. |
 

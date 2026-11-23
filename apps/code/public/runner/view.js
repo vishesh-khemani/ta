@@ -224,6 +224,13 @@ export class RunnerView {
       .map(t => ({ name: t.name, content: t.content }));
   }
 
+  // Replaces the extra source tabs (e.g. from ?sources=); the entry file stays active.
+  setSources(sources) {
+    this._selectTab(0);
+    this._tabs = [this._tabs[0], ...sources.map(s => ({ name: s.name, content: s.content }))];
+    this._renderTabs();
+  }
+
   // One editable file (name + contents) written into the program's working directory.
   _addFile() {
     const entry = document.createElement('div');

@@ -28,7 +28,31 @@ export function applyUrlParams(params, view) {
   if (code) {
     view.setCode(code);
   }
+  const sources = parseSources(params.get('sources'));
+  if (sources.length) {
+    view.setSources(sources);
+  }
   return langApplied && !!code;
+}
+
+const MAX_SOURCES = 10;
+
+// ?sources= is a JSON array of { name, content } extra source files (Java and
+// C++ tabs). Malformed JSON gives no sources; entries without a string name
+// and content are skipped, and at most MAX_SOURCES are kept.
+export function parseSources(raw) {
+  if (!raw) return [];
+  let list;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(s => s && typeof s.name === 'string' && s.name.trim() && typeof s.content === 'string')
+    .slice(0, MAX_SOURCES)
+    .map(s => ({ name: s.name.trim(), content: s.content }));
 }
 
 // Set when the poll page opens the playground (?sync=<token>&syncOrigin=<origin>):
