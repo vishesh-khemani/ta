@@ -113,6 +113,11 @@ export class WorkspaceHandler {
       } catch (err) {
         const status = err instanceof HttpError || err instanceof RepoPathError ? err.status
           : err.code === 'ENOENT' ? 404 : 500;
+        if (status >= 500) {
+          // Git's stderr otherwise reaches only the browser.
+          const path = new URL(req.url, 'http://localhost').pathname;
+          console.error(`[workspace] ${req.method} ${path} (${req.user?.github_username ?? '?'}) ${status}: ${this._mask(err.stack ?? err.message)}`);
+        }
         this._json(res, status, { error: this._mask(err.message), ...(err.extra ?? {}) });
       }
     };
