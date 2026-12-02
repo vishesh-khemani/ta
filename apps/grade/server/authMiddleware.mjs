@@ -24,10 +24,20 @@ function getTokenFromCookie(req, cookieName) {
   return match ? match[1] : null;
 }
 
+function getAuthUser(req) {
+  const raw = getTokenFromCookie(req, 'auth_user');
+  if (!raw) return null;
+  try { return decodeURIComponent(raw); } catch { return null; }
+}
+
 function getTokenFromBearer(req) {
   const auth = req.headers.authorization ?? '';
   const match = auth.match(/^Bearer\s+(.+)$/i);
   return match ? match[1] : null;
+}
+
+function clearTokenCookie(res, cookieName) {
+  res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`);
 }
 
 function setTokenCookie(res, cookieName, token) {
@@ -37,6 +47,18 @@ function setTokenCookie(res, cookieName, token) {
 export function makeAuthMiddleware({ authUrl, authInternalUrl = authUrl, appUrl, jwtSecret, cookieName = 'app_token' }) {
   return async function authMiddleware(req, res) {
     const url = new URL(req.url, 'http://localhost');
+
+    // Switch GitHub account: drop this app's token and send the user through
+    // the auth service's account picker, returning to ?return=<path>.
+    if (req.method === 'GET' && url.pathname === '/auth/switch') {
+      const ret = url.searchParams.get('return') ?? '/';
+      const safeReturn = ret.startsWith('/') && !ret.startsWith('//') ? ret : '/';
+      const redirectUri = encodeURIComponent(`${appUrl}${safeReturn}`);
+      clearTokenCookie(res, cookieName);
+      res.writeHead(302, { Location: `${authUrl}/auth/login?switch=1&redirect_uri=${redirectUri}` });
+      res.end();
+      return true;
+    }
 
     // Coming back from auth service with token in URL
     const tokenParam = url.searchParams.get('token');
@@ -62,11 +84,14 @@ export function makeAuthMiddleware({ authUrl, authInternalUrl = authUrl, appUrl,
       }
     }
 
-    // Valid token in cookie
+    // Valid token in cookie, unless the auth service says a different GitHub
+    // user is now signed in (account switched in another app) — then fall
+    // through so the user is sent back through auth for a fresh token.
     const cookieToken = getTokenFromCookie(req, cookieName);
     if (cookieToken) {
       const user = verifyJWT(cookieToken, jwtSecret);
-      if (user) {
+      const authUser = getAuthUser(req);
+      if (user && (!authUser || authUser === user.github_username)) {
         req.user = user;
         return false;
       }

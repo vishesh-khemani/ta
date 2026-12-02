@@ -22,6 +22,7 @@ const {
   PORT,
   DB_PATH = '~/Documents/auth-data/auth.db',
   ADMIN_USERNAMES = 'vishesh-khemani',
+  COOKIE_DOMAIN,
 } = process.env;
 
 if (!GH_CLIENT_ID || !GH_CLIENT_SECRET || !JWT_SECRET) {
@@ -74,6 +75,7 @@ const authHandler = new AuthHandler({
   reqParser,
   resCreator,
   adminUsernames,
+  cookieDomain: COOKIE_DOMAIN || null,
 });
 
 const router = new Router();

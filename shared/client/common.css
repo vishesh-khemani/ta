@@ -42,6 +42,16 @@ body {
   letter-spacing: 0.03em;
 }
 
+.switch-user {
+  margin-left: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+  text-decoration: none;
+}
+
+.switch-user:hover { text-decoration: underline; }
+
 label {
   display: block;
   font-size: 0.875rem;

@@ -35,7 +35,7 @@ function makeRedirectRes() {
   };
 }
 
-function makeHandler({ sessionState, db, jwtSecret = JWT_SECRET, adminUsernames } = {}) {
+function makeHandler({ sessionState, db, jwtSecret = JWT_SECRET, adminUsernames, cookieDomain } = {}) {
   const localDb = db ?? makeDb();
   let captured;
   const resCreator = (status, body) => { captured = { status, body }; };
@@ -48,6 +48,7 @@ function makeHandler({ sessionState, db, jwtSecret = JWT_SECRET, adminUsernames 
     reqParser: () => Promise.resolve({}),
     resCreator,
     ...(adminUsernames !== undefined && { adminUsernames }),
+    ...(cookieDomain !== undefined && { cookieDomain }),
   });
   return { handler, db: localDb, getResult: () => captured };
 }
@@ -160,7 +161,7 @@ test('logout: returns 200 with ok:true and clears cookie', () => {
   handler._logout({ headers: { cookie: 'auth_session=sess1' }, url: '/api/auth/logout' }, res);
   assert.equal(getResult().status, 200);
   assert.equal(getResult().body.ok, true);
-  assert.ok(setCookieHeader.includes('Max-Age=0'));
+  assert.ok([].concat(setCookieHeader).some(c => c.startsWith('auth_session=;') && c.includes('Max-Age=0')));
   assert.equal(deletedSession, 'sess1');
 });
 
@@ -254,4 +255,55 @@ test('callback: redirects with token after successful OAuth', async () => {
   const payload = jwt.verify(location.split('?token=')[1], JWT_SECRET);
   assert.equal(payload.github_username, 'alice');
   assert.ok(db.getUser('alice'), 'user was created in DB');
+});
+
+// ── switch account ────────────────────────────────────────────────────────────
+
+test('login: switch=1 skips existing session and asks GitHub for account picker', async () => {
+  const db = makeDb();
+  const usersState = new UsersState(db);
+  usersState.upsertUser({ id: 1, login: 'alice', name: 'Alice', avatar_url: null });
+  const { handler } = makeHandler({ db, sessionState: makeSessionState({ username: 'alice' }) });
+  const { res, getRedirect } = makeRedirectRes();
+  await handler._login({ headers: { cookie: 'auth_session=sess1' }, url: '/auth/login?switch=1&redirect_uri=/app' }, res);
+  const { statusCode, location } = getRedirect();
+  assert.equal(statusCode, 302);
+  assert.ok(location.startsWith('https://github.com/login/oauth/authorize'));
+  assert.match(location, /prompt=select_account/);
+});
+
+test('login: normal login does not force account picker', async () => {
+  const { handler } = makeHandler();
+  const { res, getRedirect } = makeRedirectRes();
+  await handler._login({ headers: { cookie: '' }, url: '/auth/login?redirect_uri=/app' }, res);
+  assert.doesNotMatch(getRedirect().location, /prompt=/);
+});
+
+// ── auth_user parent-domain cookie ────────────────────────────────────────────
+
+test('login: existing session refreshes auth_user cookie on the parent domain', async () => {
+  const db = makeDb();
+  db.upsertUser('u1', 'alice', 'Alice GH', null);
+  const { handler } = makeHandler({ db, cookieDomain: '.example.com', sessionState: makeSessionState({ username: 'alice' }) });
+  const { res, getRedirect } = makeRedirectRes();
+  await handler._login({ headers: { cookie: 'auth_session=sess1' }, url: '/auth/login?redirect_uri=/app' }, res);
+  const { cookie } = getRedirect();
+  assert.match(cookie, /^auth_user=alice;/);
+  assert.match(cookie, /Domain=\.example\.com/);
+});
+
+test('login: no auth_user cookie when cookieDomain is unset', async () => {
+  const db = makeDb();
+  db.upsertUser('u1', 'alice', 'Alice GH', null);
+  const { handler } = makeHandler({ db, sessionState: makeSessionState({ username: 'alice' }) });
+  const { res, getRedirect } = makeRedirectRes();
+  await handler._login({ headers: { cookie: 'auth_session=sess1' }, url: '/auth/login?redirect_uri=/app' }, res);
+  assert.equal(getRedirect().cookie, undefined);
+});
+
+test('logout: clears auth_user cookie on the parent domain', () => {
+  const { handler } = makeHandler({ cookieDomain: '.example.com' });
+  let setCookieHeader;
+  handler._logout({ headers: { cookie: 'auth_session=sess1' }, url: '/api/auth/logout' }, { setHeader: (k, v) => { setCookieHeader = v; } });
+  assert.ok(setCookieHeader.some(c => /^auth_user=;.*Domain=\.example\.com.*Max-Age=0/.test(c)));
 });

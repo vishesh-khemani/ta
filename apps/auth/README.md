@@ -21,13 +21,14 @@ npm run dev
 | `JWT_SECRET` | yes | - | Shared JWT signing secret (used by all apps) |
 | `PORT` | yes | - | Port to listen on (3003 in production) |
 | `DB_PATH` | no | `~/Documents/auth-data/auth.db` | SQLite database path |
+| `COOKIE_DOMAIN` | no | - | Parent domain (e.g. `.visheshk.org`) for the `auth_user` cookie that lets other apps notice an account switch. Unset disables it. |
 | `ADMIN_USERNAMES` | no | `vishesh-khemani` | Comma-separated list of admin GitHub usernames |
 
 ## Key routes
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET` | `/auth/login` | Redirect to GitHub OAuth |
+| `GET` | `/auth/login` | Redirect to GitHub OAuth (`?switch=1` skips the existing session and shows GitHub's account picker) |
 | `GET` | `/auth/callback` | GitHub OAuth callback; sets JWT cookie |
 | `POST` | `/api/auth/logout` | Clear session and cookie |
 | `GET` | `/api/auth/me` | Current user from JWT |

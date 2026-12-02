@@ -13,13 +13,24 @@ function clearSessionCookie() {
   return `auth_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
+// Non-secret cookie on the parent domain naming the signed-in GitHub user, so
+// apps on sibling subdomains can notice an account switch and refresh their token.
+function makeUserCookie(cookieDomain, username) {
+  return `auth_user=${encodeURIComponent(username)}; HttpOnly; Path=/; Domain=${cookieDomain}; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax`;
+}
+
+function clearUserCookie(cookieDomain) {
+  return `auth_user=; HttpOnly; Path=/; Domain=${cookieDomain}; Max-Age=0; SameSite=Lax`;
+}
+
 function parseSessionCookie(req) {
   const match = (req.headers.cookie ?? '').match(/auth_session=([^;]+)/);
   return match ? match[1] : null;
 }
 
 export class AuthHandler {
-  constructor({ sessionState, usersState, jwtSecret, ghClientId, ghClientSecret, reqParser, resCreator, adminUsernames = new Set() }) {
+  constructor({ sessionState, usersState, jwtSecret, ghClientId, ghClientSecret, reqParser, resCreator, adminUsernames = new Set(), cookieDomain = null }) {
+    this.cookieDomain = cookieDomain;
     this.sessionState = sessionState;
     this.usersState = usersState;
     this.jwtSecret = jwtSecret;
@@ -41,18 +52,22 @@ export class AuthHandler {
     return (req, res) => this.router.handle(req, res);
   }
 
-  // GET /auth/login?redirect_uri=<url>
+  // GET /auth/login?redirect_uri=<url>[&switch=1]
+  // switch=1 skips the existing-session shortcut and asks GitHub to show its
+  // account picker, so a different GitHub user can sign in.
   async _login(req, res) {
     const params = new URL(req.url, 'http://localhost').searchParams;
     const redirect_uri = params.get('redirect_uri') ?? '/';
+    const switchAccount = params.get('switch') === '1';
 
     const sessionId = parseSessionCookie(req);
-    if (sessionId) {
+    if (sessionId && !switchAccount) {
       const github_username = this.sessionState.getUserSession(sessionId);
       if (github_username) {
         const user = this.usersState.getUser(github_username);
         if (user) {
           const token = this._issueJWT(github_username, user);
+          if (this.cookieDomain) res.setHeader('Set-Cookie', makeUserCookie(this.cookieDomain, github_username));
           const sep = redirect_uri.includes('?') ? '&' : '?';
           res.writeHead(302, { Location: `${redirect_uri}${sep}token=${token}` });
           return res.end();
@@ -61,7 +76,7 @@ export class AuthHandler {
     }
 
     const state = this.sessionState.createOAuthState(redirect_uri);
-    const ghUrl = `https://github.com/login/oauth/authorize?client_id=${this.ghClientId}&state=${state}&scope=read:user`;
+    const ghUrl = `https://github.com/login/oauth/authorize?client_id=${this.ghClientId}&state=${state}&scope=read:user${switchAccount ? '&prompt=select_account' : ''}`;
     res.writeHead(302, { Location: ghUrl });
     res.end();
   }
@@ -84,9 +99,13 @@ export class AuthHandler {
       const githubUser = await this._fetchGitHubUser(accessToken);
 
       const user = this.usersState.upsertUser(githubUser);
+      const oldSessionId = parseSessionCookie(req);
+      if (oldSessionId) this.sessionState.deleteUserSession(oldSessionId);
       const sessionId = this.sessionState.createUserSession(githubUser.login);
 
-      res.setHeader('Set-Cookie', makeSessionCookie(sessionId));
+      const cookies = [makeSessionCookie(sessionId)];
+      if (this.cookieDomain) cookies.push(makeUserCookie(this.cookieDomain, githubUser.login));
+      res.setHeader('Set-Cookie', cookies);
 
       const token = this._issueJWT(githubUser.login, user);
       const sep = redirect_uri.includes('?') ? '&' : '?';
@@ -134,7 +153,9 @@ export class AuthHandler {
     if (sessionId) {
       this.sessionState.deleteUserSession(sessionId);
     }
-    res.setHeader('Set-Cookie', clearSessionCookie());
+    const cookies = [clearSessionCookie()];
+    if (this.cookieDomain) cookies.push(clearUserCookie(this.cookieDomain));
+    res.setHeader('Set-Cookie', cookies);
     this.resCreator(200, { ok: true }, res);
   }
 

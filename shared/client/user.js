@@ -13,4 +13,10 @@ export function renderUserBadge(el, user) {
     badge.textContent = 'admin';
     el.appendChild(badge);
   }
+  const link = document.createElement('a');
+  link.className = 'switch-user';
+  link.href = `/auth/switch?return=${encodeURIComponent(location.pathname + location.search)}`;
+  link.textContent = 'switch';
+  link.title = 'Sign in as a different GitHub user';
+  el.appendChild(link);
 }

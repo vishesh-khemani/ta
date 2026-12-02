@@ -257,3 +257,70 @@ test('getTokenFromCookie: returns null when cookie not present', () => {
   const req = makeReq({ headers: { cookie: 'other=x' } });
   assert.equal(getTokenFromCookie(req, 'poll_token'), null);
 });
+
+// ── /auth/switch ──────────────────────────────────────────────────────────────
+
+test('authMiddleware: /auth/switch clears cookie and redirects to auth with switch=1', async () => {
+  const mid = makeAuthMiddleware(CONFIG);
+  const { res, get } = makeRes();
+  const token = makeJWT({ github_username: 'alice' });
+  const handled = await mid({ method: 'GET', url: '/auth/switch?return=%2Fcourse%3Fid%3D1', headers: { cookie: `app_token=${token}` } }, res);
+  assert.equal(handled, true);
+  const { statusCode, headers } = get();
+  assert.equal(statusCode, 302);
+  assert.match(headers['Set-Cookie'], /^app_token=;.*Max-Age=0/);
+  const loc = new URL(headers.Location);
+  assert.equal(loc.origin + loc.pathname, 'https://auth.example.com/auth/login');
+  assert.equal(loc.searchParams.get('switch'), '1');
+  assert.equal(loc.searchParams.get('redirect_uri'), 'https://app.example.com/course?id=1');
+});
+
+test('authMiddleware: /auth/switch ignores off-site return paths', async () => {
+  const mid = makeAuthMiddleware(CONFIG);
+  const { res, get } = makeRes();
+  await mid({ method: 'GET', url: '/auth/switch?return=//evil.com', headers: {} }, res);
+  const loc = new URL(get().headers.Location);
+  assert.equal(loc.searchParams.get('redirect_uri'), 'https://app.example.com/');
+});
+
+// ── auth_user (account switched in another app) ───────────────────────────────
+
+test('authMiddleware: cookie token passes when auth_user matches', async () => {
+  const mid = makeAuthMiddleware(CONFIG);
+  const { res } = makeRes();
+  const token = makeJWT({ github_username: 'alice' });
+  const req = makeReq({ url: '/page', headers: { cookie: `app_token=${token}; auth_user=alice` } });
+  assert.equal(await mid(req, res), false);
+  assert.equal(req.user.github_username, 'alice');
+});
+
+test('authMiddleware: cookie token for a different user than auth_user redirects to auth', async () => {
+  const origFetch = global.fetch;
+  global.fetch = async () => ({ ok: false });
+  try {
+    const mid = makeAuthMiddleware(CONFIG);
+    const { res, get } = makeRes();
+    const token = makeJWT({ github_username: 'alice' });
+    const req = makeReq({ url: '/page', headers: { cookie: `app_token=${token}; auth_user=bob` } });
+    assert.equal(await mid(req, res), true);
+    assert.equal(req.user, undefined);
+    assert.equal(get().statusCode, 302);
+    assert.match(get().headers.Location, /^https:\/\/auth\.example\.com\/auth\/login\?redirect_uri=/);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test('authMiddleware: stale cookie token on an API path returns 401', async () => {
+  const origFetch = global.fetch;
+  global.fetch = async () => ({ ok: false });
+  try {
+    const mid = makeAuthMiddleware(CONFIG);
+    const { res, get } = makeRes();
+    const token = makeJWT({ github_username: 'alice' });
+    assert.equal(await mid(makeReq({ url: '/api/x', headers: { cookie: `app_token=${token}; auth_user=bob` } }), res), true);
+    assert.equal(get().statusCode, 401);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
