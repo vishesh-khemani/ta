@@ -1,0 +1,37 @@
+# Litestream streams each SQLite database to Cloudflare R2 as it changes.
+# Run it through ops/litestream.sh, which loads the ${...} values from
+# ~/.config/ta/ops.env. REPLICA_ROOT is "primary" on the Mac mini and
+# "standby" on the standby Mac, so the two never write over each other.
+#
+# Keep the list in sync with DBS in ops/common.sh.
+
+dbs:
+  - path: ${HOME}/Documents/auth-data/auth.db
+    replica:
+      type: s3
+      bucket: ${R2_BUCKET}
+      path: ${REPLICA_ROOT}/auth
+      endpoint: ${R2_ENDPOINT}
+      region: auto
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+
+  - path: ${HOME}/Documents/hw-data/courses.db
+    replica:
+      type: s3
+      bucket: ${R2_BUCKET}
+      path: ${REPLICA_ROOT}/hw
+      endpoint: ${R2_ENDPOINT}
+      region: auto
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+
+  - path: ${HOME}/Documents/grade-data/grade.db
+    replica:
+      type: s3
+      bucket: ${R2_BUCKET}
+      path: ${REPLICA_ROOT}/grade
+      endpoint: ${R2_ENDPOINT}
+      region: auto
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}

@@ -12,6 +12,7 @@ export function makeCourseStore(dbPath) {
   mkdirSync(dirname(resolvedPath), { recursive: true });
 
   const db = new Database(resolvedPath);
+  db.pragma('journal_mode = WAL'); // Litestream replicates the WAL to R2
   db.exec(`
     CREATE TABLE IF NOT EXISTS courses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -31,6 +31,7 @@ shared/
     handlers/
       fileHandler.mjs     # Static file serving
 launchd/                  # macOS PM2 health monitor (iMessage alerts)
+ops/                      # R2 backups (Litestream), standby failover, uptime checks
 hooks/
   pre-commit              # Runs all test suites before commit
 .github/workflows/
@@ -40,6 +41,7 @@ hooks/
   serve-code.yml
   serve-hw.yml
   serve-grade.yml
+  serve-litestream.yml    # streams the SQLite databases to Cloudflare R2
 ```
 
 ## Running an app
@@ -96,5 +98,8 @@ GitHub Actions with a self-hosted runner and PM2. Each app has a manually-trigge
 | `GITHUB_TOKEN` | hw, grade |
 | `TEST_ADMIN_USERNAME` | poll (post-deploy e2e) |
 | `TEST_ADMIN_NAME` | poll (post-deploy e2e) |
+| `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | litestream |
 
-**Process monitoring**: `launchd/` runs a health check every 60 seconds and sends iMessage alerts on state changes. See [launchd/README.md](launchd/README.md).
+**Process monitoring**: `launchd/` runs a health check every 60 seconds and sends iMessage alerts on state changes. See [launchd/README.md](launchd/README.md). Every app also answers `GET /healthz` without auth, for UptimeRobot.
+
+**Backups and failover**: the databases stream to Cloudflare R2, and a standby Mac can take over when the mini is down. See [ops/README.md](ops/README.md).

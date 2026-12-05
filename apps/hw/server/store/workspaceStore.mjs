@@ -16,6 +16,7 @@ export function makeWorkspaceStore(dbPath) {
   mkdirSync(dirname(resolvedPath), { recursive: true });
 
   const db = new Database(resolvedPath);
+  db.pragma('journal_mode = WAL'); // Litestream replicates the WAL to R2
   db.exec(`
     CREATE TABLE IF NOT EXISTS workspaces (
       assignment_id INTEGER NOT NULL,

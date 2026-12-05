@@ -1,0 +1,49 @@
+name: Serve litestream
+
+# Streams the SQLite databases to Cloudflare R2 (see ops/README.md).
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - 'ops/litestream*'
+      - 'ops/common.sh'
+      - 'ops/install-litestream.sh'
+      - '.github/workflows/serve-litestream.yml'
+
+jobs:
+  serve:
+    runs-on: self-hosted
+    environment: production
+    env:
+      PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Shares the checkout dir with the running pm2 servers; see serve-auth.yml.
+          clean: false
+
+      - name: Install litestream
+        run: ops/install-litestream.sh
+
+      - name: Write ops env
+        run: |
+          mkdir -p "$HOME/.config/ta"
+          umask 077
+          printf 'R2_BUCKET=%s\nR2_ENDPOINT=%s\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\nREPLICA_ROOT=primary\n' \
+            "$R2_BUCKET" "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" > "$HOME/.config/ta/ops.env"
+        env:
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+      - name: Start replication
+        run: |
+          pm2 delete litestream 2>/dev/null || true
+          # The long kill timeout gives litestream time to push its last changes on stop.
+          pm2 start ops/litestream.sh --name litestream --interpreter bash --kill-timeout 15000 -- replicate
+          pm2 save

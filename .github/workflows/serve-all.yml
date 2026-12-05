@@ -36,3 +36,9 @@ jobs:
     needs: [auth]
     uses: ./.github/workflows/serve-dash.yml
     secrets: inherit
+
+  litestream:
+    # After every app that owns a database has (re)created it.
+    needs: [auth, hw, grade]
+    uses: ./.github/workflows/serve-litestream.yml
+    secrets: inherit

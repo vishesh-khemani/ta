@@ -17,6 +17,14 @@ export class Router {
   async handle(req, res) {
     const pathname = new URL(req.url, 'http://localhost').pathname;
 
+    // Uptime monitors probe this. It answers before the globals so the auth
+    // middleware doesn't redirect it and the access log doesn't fill with probes.
+    if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('ok');
+      return;
+    }
+
     for (const global of this.globals) {
       const stop = await global(req, res);
       if (stop) return;

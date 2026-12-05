@@ -115,3 +115,23 @@ test('router: awaits async global before continuing', async () => {
   await router.handle({ method: 'GET', url: '/x' }, makeRes().res);
   assert.deepEqual(order, ['global', 'route']);
 });
+
+// ── health check ──────────────────────────────────────────────────────────────
+
+test('router: /healthz answers 200 before globals and routes run', async () => {
+  const router = new Router();
+  let globalRan = false;
+  router.addGlobal(() => { globalRan = true; return true; });
+  const { res, get } = makeRes();
+  await router.handle({ method: 'GET', url: '/healthz' }, res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body, 'ok');
+  assert.equal(globalRan, false);
+});
+
+test('router: /healthz answers HEAD too', async () => {
+  const router = new Router();
+  const { res, get } = makeRes();
+  await router.handle({ method: 'HEAD', url: '/healthz' }, res);
+  assert.equal(get().statusCode, 200);
+});
