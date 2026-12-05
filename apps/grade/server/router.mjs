@@ -33,6 +33,14 @@ export class Router {
   async _dispatch(req, res) {
     const pathname = new URL(req.url, 'http://localhost').pathname;
 
+    // Uptime monitors probe this (same as shared/server/router.mjs). It answers
+    // before the globals so the auth middleware doesn't redirect it.
+    if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('ok');
+      return;
+    }
+
     for (const global of this.globals) {
       const stop = await global(req, res);
       if (stop) return;
