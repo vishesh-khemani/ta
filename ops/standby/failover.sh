@@ -16,10 +16,17 @@ for v in JWT_SECRET GH_CLIENT_ID GH_CLIENT_SECRET GH_TOKEN RESEND_API_KEY PRIMAR
 done
 
 step "Preflight"
+# Run the apps on the mini's Node major (22): auth's better-sqlite3 9.x doesn't
+# build on newer Node. NODE_DIR in standby.env points at it; Homebrew's node@22
+# keg is the default.
+NODE_DIR="${NODE_DIR:-/opt/homebrew/opt/node@22/bin}"
+[[ -x $NODE_DIR/node ]] && PATH="$NODE_DIR:$PATH"
 for cmd in git node npm pm2 docker cloudflared sqlite3 curl; do
   command -v "$cmd" >/dev/null || die "$cmd is not installed"
 done
-[[ $(node -p 'process.versions.node.split(".")[0]') -ge 22 ]] || die "need Node 22+"
+[[ $(node -p 'process.versions.node.split(".")[0]') == 22 ]] \
+  || die "need Node 22 (brew install node@22, or set NODE_DIR in $STANDBY_ENV)"
+NODE_BIN="$(command -v node)"
 docker info >/dev/null 2>&1 || die "Docker isn't running; start Docker Desktop"
 [[ -r $HOME/.cloudflared/cert.pem ]] || die "run 'cloudflared tunnel login' once first"
 [[ -r $OPS_ENV ]] || die "missing $OPS_ENV (copy ops/standby/ops.env.example)"
@@ -82,7 +89,8 @@ docker build -q -t ta-qemu-arm-cortexm:latest "$STANDBY_DIR/apps/code/server/ima
 step "Starting apps"
 for app in "${APPS[@]}"; do
   pm2 delete "$app" >/dev/null 2>&1 || true
-  (cd "$STANDBY_DIR/apps/$app" && pm2 start "node server/main.mjs" --name "$app" >/dev/null)
+  # An explicit interpreter, since the pm2 daemon may have started under another Node.
+  (cd "$STANDBY_DIR/apps/$app" && pm2 start server/main.mjs --name "$app" --interpreter "$NODE_BIN" >/dev/null)
 done
 wait_healthy
 
