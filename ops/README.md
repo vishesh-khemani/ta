@@ -4,6 +4,7 @@ Keeps the apps recoverable when the Mac mini goes down:
 
 - **UptimeRobot** watches `https://<app>.visheshk.org/healthz` from outside and alerts you.
 - **Litestream** streams the three SQLite databases to **Cloudflare R2** as they change.
+- **Healthchecks.io** alerts you when the hourly restore test of those backups fails or stops.
 - A **cold standby** Mac can take over in about 15 minutes with `ops/standby/failover.sh`.
 
 | File | Runs on | What it does |
@@ -12,6 +13,7 @@ Keeps the apps recoverable when the Mac mini goes down:
 | `litestream.sh` | both | Runs litestream with `~/.config/ta/ops.env` loaded |
 | `install-litestream.sh` | both | Installs pinned Litestream to `~/.local/bin` |
 | `litestream-check.sh` | both | Restores each backup to a temp dir and compares it with the live database |
+| `backup-check.sh` | mini | Hourly `litestream-check.sh` that pings Healthchecks.io |
 | `restore-from-standby.sh` | mini | Failback: take the standby's databases from R2 |
 | `standby/failover.sh` | standby | Take over from the mini |
 | `standby/failback.sh` | standby | Hand back to the mini |
@@ -56,7 +58,18 @@ Create one **Keyword** monitor per app (free plan, 5-minute interval):
 
 `/healthz` is answered by the shared router before the auth check, so it needs no login. When the mini or its network is down, Cloudflare returns an error page instead, so the keyword check fails. Add the UptimeRobot phone app as an alert contact for push notifications. These alerts come from outside, unlike the `launchd/` monitor, which can't report its own Mac going dark.
 
-### 3. Standby Mac
+### 3. Backup alert (Healthchecks.io)
+
+UptimeRobot only proves the apps are up. `backup-check.sh` proves the backup works: every hour (at :17) the mini restores all three databases from R2, checks them and compares row counts with the live ones, then pings Healthchecks.io. You're alerted when a check fails, or when pings stop arriving (mini, pm2 or the job down).
+
+1. Sign up at healthchecks.io (free) and add a check named `ta backups`: **Period 1 hour, Grace 30 minutes**.
+2. Copy its ping URL (`https://hc-ping.com/<uuid>`) into the repo secret `BACKUP_PING_URL`.
+3. Under Integrations, add email and/or the mobile app.
+4. Re-run **Serve litestream**. It runs the first check right away, so the check should turn green within a minute.
+
+A failure alert includes the check's output; Healthchecks shows it under the check's events. To run the check by hand on the mini: `ops/backup-check.sh`. In `pm2 ls`, `backup-check` shows as stopped between runs; that's expected.
+
+### 4. Standby Mac
 
 Do this once, then again whenever you check that failover still works (see below).
 

@@ -99,6 +99,7 @@ GitHub Actions with a self-hosted runner and PM2. Each app has a manually-trigge
 | `TEST_ADMIN_USERNAME` | poll (post-deploy e2e) |
 | `TEST_ADMIN_NAME` | poll (post-deploy e2e) |
 | `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | litestream |
+| `BACKUP_PING_URL` | litestream (hourly backup check → Healthchecks.io) |
 
 **Process monitoring**: `launchd/` runs a health check every 60 seconds and sends iMessage alerts on state changes. See [launchd/README.md](launchd/README.md). Every app also answers `GET /healthz` without auth, for UptimeRobot.
 

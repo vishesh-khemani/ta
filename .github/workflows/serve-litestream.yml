@@ -11,6 +11,7 @@ on:
       - 'ops/litestream*'
       - 'ops/common.sh'
       - 'ops/install-litestream.sh'
+      - 'ops/backup-check.sh'
       - '.github/workflows/serve-litestream.yml'
 
 jobs:
@@ -33,17 +34,28 @@ jobs:
         run: |
           mkdir -p "$HOME/.config/ta"
           umask 077
-          printf 'R2_BUCKET=%s\nR2_ENDPOINT=%s\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\nREPLICA_ROOT=primary\n' \
-            "$R2_BUCKET" "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" > "$HOME/.config/ta/ops.env"
+          printf 'R2_BUCKET=%s\nR2_ENDPOINT=%s\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\nREPLICA_ROOT=primary\nBACKUP_PING_URL=%s\n' \
+            "$R2_BUCKET" "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" "$BACKUP_PING_URL" > "$HOME/.config/ta/ops.env"
         env:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          BACKUP_PING_URL: ${{ secrets.BACKUP_PING_URL }}
 
       - name: Start replication
         run: |
           pm2 delete litestream 2>/dev/null || true
           # The long kill timeout gives litestream time to push its last changes on stop.
           pm2 start ops/litestream.sh --name litestream --interpreter bash --kill-timeout 15000 -- replicate
+          pm2 save
+
+      - name: Schedule hourly backup check
+        # Runs once now, then at :17 past every hour, and pings Healthchecks.io.
+        # It exits between runs, so pm2 shows it as stopped; that's expected.
+        run: |
+          pm2 delete backup-check 2>/dev/null || true
+          sleep 20   # let litestream push its first changes before the first check
+          pm2 start ops/backup-check.sh --name backup-check --interpreter bash \
+            --cron-restart '17 * * * *' --no-autorestart
           pm2 save
