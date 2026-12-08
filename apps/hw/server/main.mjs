@@ -16,7 +16,7 @@ import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 import { WorkspaceHandler } from './handlers/api/workspaceHandler.mjs';
 import { makeWorkspaceStore } from './store/workspaceStore.mjs';
 import { makeGradeClient } from './gradeClient.mjs';
-import { makeTestRunner } from './workspaceTests.mjs';
+import { makeWorkspaceRunners } from './workspaceTests.mjs';
 import { makePrFeedback } from './prFeedback.mjs';
 
 const {
@@ -86,7 +86,7 @@ const workspaceHandler = new WorkspaceHandler({
     }
     return authorEmails.get(login);
   },
-  runTests: makeTestRunner({ templateUrl: githubUrl }),
+  ...makeWorkspaceRunners({ templateUrl: githubUrl }),
   listFeedback: githubClient ? makePrFeedback(githubClient) : null,
   maxConcurrentRuns: parseInt(HW_MAX_TEST_RUNS, 10) || 2,
 });
@@ -187,6 +187,7 @@ router.addRoute('PUT', ws('/file'), workspaceHandler.saveFile());
 router.addRoute('POST', ws('/discard'), workspaceHandler.discard());
 router.addRoute('GET', ws('/tests'), workspaceHandler.listTests());
 router.addRoute('POST', ws('/tests/run'), workspaceHandler.runTests());
+router.addRoute('POST', ws('/run'), workspaceHandler.runProgram());
 router.addRoute('POST', ws('/commit'), workspaceHandler.commit());
 router.addRoute('GET', ws('/solution-file'), workspaceHandler.solutionFile());
 router.addRoute('GET', ws('/feedback'), workspaceHandler.feedback());

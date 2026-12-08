@@ -46,6 +46,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
     github_org: ORG, solution_github_user: solutionUser,
   };
   const runs = [];
+  const programRuns = [];
   const feedbackCalls = [];
   const handler = new WorkspaceHandler({
     getAssignmentWithCourse: id => (id === 7 ? assignment : null),
@@ -61,6 +62,11 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
       feedbackCalls.push([org, repo, prUrl]);
       return { reviews: [{ id: 1, bodyHtml: '<p>Graded</p>' }], comments: [{ id: 2, path: 'src/Q1.java', line: 1 }] };
     },
+    findMainClasses: dir => (fs.existsSync(path.join(dir, 'src', 'Q1.java')) ? [{ path: 'src/Q1.java', className: 'Q1', projectDir: '' }] : []),
+    runMain: async (dir, opts) => {
+      programRuns.push({ dir, opts, source: fs.readFileSync(path.join(dir, opts.path), 'utf8'), test: fs.readFileSync(path.join(dir, 'src', 'Q1Test.java'), 'utf8') });
+      return { stdout: `hello ${opts.args.join(',')} ${opts.stdin}`, stderr: '', output: '', exitCode: 0, compileFailed: false, className: 'Q1' };
+    },
     runTests: async (dir) => {
       runs.push(dir);
       const passed = fs.readFileSync(path.join(dir, 'src', 'Q1.java'), 'utf8').includes('add');
@@ -70,7 +76,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
       ] }] }], run_error: null };
     },
   });
-  return { root, bare, handler, assignment, runs, feedbackCalls, wsDir: path.join(root, 'workspaces', '7', STUDENT) };
+  return { root, bare, handler, assignment, runs, programRuns, feedbackCalls, wsDir: path.join(root, 'workspaces', '7', STUDENT) };
 }
 
 async function call(handlerFn, { method = 'GET', url, user = STUDENT, body } = {}) {
@@ -394,5 +400,65 @@ test('only admins may name another student\'s workspace', async () => {
     assert.equal(missing.status, 404);
     const bad = await call(handler.status(), { url: `${base}?user=../x`, user: 'boss' });
     assert.equal(bad.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('status lists the main classes once cloned', async () => {
+  const { handler, root } = await cloned();
+  try {
+    const res = await call(handler.status(), { url: base });
+    assert.deepEqual(res.body.mainClasses, [{ path: 'src/Q1.java', className: 'Q1' }]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('run executes a main class on a snapshot with the saved edits and no stray changes', async () => {
+  const { handler, root, wsDir, programRuns } = await cloned();
+  try {
+    await call(handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { edited }\n' } });
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1Test.java'), 'tampered');
+    const res = await call(handler.runProgram(), { method: 'POST', url: `${base}/run`, body: { path: 'src/Q1.java', args: ['a', 'b c'], stdin: 'in' } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { stdout: 'hello a,b c in', stderr: '', exitCode: 0, compileFailed: false, className: 'Q1', timedOut: false });
+    assert.equal(programRuns.length, 1);
+    const [run] = programRuns;
+    assert.notEqual(run.dir, wsDir);
+    assert.equal(run.source, 'class Q1 { edited }\n');
+    assert.equal(run.test, 'class Q1Test {}\n');
+    assert.deepEqual({ org: run.opts.org, templateRepo: run.opts.templateRepo }, { org: ORG, templateRepo: 'hw1-template' });
+    assert.equal(fs.existsSync(run.dir), false); // scratch copy removed
+    const history = await call(handler.listTests(), { url: `${base}/tests` });
+    assert.equal(history.body.history.length, 0); // runs aren't test runs
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('run rejects files without a main and bad input', async () => {
+  const { handler, root, programRuns } = await cloned();
+  try {
+    const noMain = await call(handler.runProgram(), { method: 'POST', url: `${base}/run`, body: { path: 'src/Q1Test.java' } });
+    assert.equal(noMain.status, 400);
+    const escape = await call(handler.runProgram(), { method: 'POST', url: `${base}/run`, body: { path: '../x/Q1.java' } });
+    assert.equal(escape.status, 400);
+    const badArgs = await call(handler.runProgram(), { method: 'POST', url: `${base}/run`, body: { path: 'src/Q1.java', args: 'a b' } });
+    assert.equal(badArgs.status, 400);
+    assert.equal(programRuns.length, 0);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('run works read-only: when locked and for admins', async () => {
+  const ctx = await cloned();
+  try {
+    ctx.assignment.status = 'LOCKED';
+    const locked = await call(ctx.handler.runProgram(), { method: 'POST', url: `${base}/run`, body: { path: 'src/Q1.java' } });
+    assert.equal(locked.status, 200, JSON.stringify(locked.body));
+    const admin = await call(ctx.handler.runProgram(), { method: 'POST', url: `${base}/run?user=${STUDENT}`, user: 'boss', body: { path: 'src/Q1.java' } });
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('run before cloning is a 404', async () => {
+  const { handler, root } = setup();
+  try {
+    const res = await call(handler.runProgram(), { method: 'POST', url: `${base}/run`, body: { path: 'src/Q1.java' } });
+    assert.equal(res.status, 404);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

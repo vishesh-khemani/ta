@@ -35,6 +35,7 @@ export class WorkspaceModel {
   discard(path)         { return this._request(`/discard?path=${encodeURIComponent(path)}`, { method: 'POST' }); }
   getTests()            { return this._request('/tests'); }
   runTests()            { return this._request('/tests/run', { method: 'POST' }); }
+  runProgram(path, args, stdin) { return this._request('/run', { method: 'POST', body: { path, args, stdin } }); }
   commit(message)       { return this._request('/commit', { method: 'POST', body: { message } }); }
   getFeedback(refresh = false) { return this._request(`/feedback${refresh ? '?refresh=true' : ''}`); }
   getSolutionFile(path) { return this._request(`/solution-file?path=${encodeURIComponent(path)}`); }

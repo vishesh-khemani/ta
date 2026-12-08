@@ -31,6 +31,7 @@ class WorkspaceController {
     this._editable = new Set();
     this._file = null; // { path, saved, current, editable }
     this._running = false;
+    this._runningProgram = false;
     this._showSolution = readShowSolution();
     this._comments = []; // posted PR review comments
   }
@@ -77,6 +78,8 @@ class WorkspaceController {
       onPopOut: path => this._popOut(path),
       onPopOutSolution: () => this._file && this._popOut(this._file.path, { solution: true }),
       onRunTests: () => this._runTests(),
+      mainClasses: this._status.mainClasses ?? [],
+      onRunProgram: () => this._runProgram(),
       onPull: () => this._pull(),
       onCommit: () => this._commit(),
     });
@@ -134,6 +137,7 @@ class WorkspaceController {
       const editable = !!data.editable && typeof data.content === 'string';
       this._file = { path, saved: data.content ?? '', current: data.content ?? '', editable };
       this._view.setActiveFile(path);
+      this._view.selectMainClass(path);
       this._view.renderFile(path, data, { editable, writable: !this._status.locked, asAdmin: this._status.asAdmin });
       this._view.renderDirty(false);
       this._renderInlineComments();
@@ -259,6 +263,23 @@ class WorkspaceController {
     } finally {
       this._running = false;
       this._view.renderBusy('run', false);
+    }
+  }
+
+  async _runProgram() {
+    if (this._runningProgram) return;
+    if (!(await this._save({ autorun: false }))) return;
+    this._runningProgram = true;
+    this._view.renderBusy('runMain', true);
+    this._view.renderProgramOutput(null, { running: true });
+    try {
+      const { path, args, stdin } = this._view.programInput();
+      this._view.renderProgramOutput(await this._model.runProgram(path, args, stdin));
+    } catch (err) {
+      this._view.renderProgramOutput(null, { error: `Couldn't run the program: ${err.message}` });
+    } finally {
+      this._runningProgram = false;
+      this._view.renderBusy('runMain', false);
     }
   }
 

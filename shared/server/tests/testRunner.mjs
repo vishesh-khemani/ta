@@ -10,7 +10,7 @@ import { dockerRun } from '../dockerSandbox.mjs';
 
 const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 5 * 60 * 1000;
-const MAVEN_IMAGE = 'maven:3.9-eclipse-temurin-21';
+export const MAVEN_IMAGE = 'maven:3.9-eclipse-temurin-21';
 const MESSAGE_LIMIT = 4096;
 
 // Read-only dependency cache mounted into the sandbox, which has no network.
@@ -74,7 +74,7 @@ async function runOneMavenProject(projectDir, m2Dir) {
 
 // .mvn/ (maven.config, jvm.config, extensions.xml) and the wrapper would let
 // a repo inject flags or swap the Maven binary, so they never reach the sandbox.
-function isIgnoredMavenEntry(name) {
+export function isIgnoredMavenEntry(name) {
   return name === '.git' || name === 'target' || name === 'node_modules' ||
     name === '.mvn' || name === 'mvnw' || name === 'mvnw.cmd';
 }
@@ -96,7 +96,7 @@ export function mavenDockerFlags(m2Dir) {
   return flags;
 }
 
-function explainMavenOutput(output) {
+export function explainMavenOutput(output) {
   if (!output || output === '(no output)') return null;
   if (/offline mode|has not been downloaded from it before|could not be resolved/i.test(output)) {
     return 'Only the template\'s dependencies are available — a dependency or plugin added to pom.xml could not be resolved.\n\n' + output;

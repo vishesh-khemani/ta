@@ -61,6 +61,7 @@ export class WorkspaceView {
       <div class="toolbar">
         <button id="save-btn" class="primary-btn" title="Save (Ctrl/Cmd-S)" disabled>Save</button>
         <button id="run-btn">Run tests</button>
+        ${handlers.mainClasses.length ? '<button id="run-main-btn" title="Run a program\'s main method">Run program</button>' : ''}
         <label><input type="checkbox" id="autorun"> Run tests on save</label>
         ${handlers.solutionAvailable ? '<label><input type="checkbox" id="show-solution"> Show solution</label>' : ''}
         <span class="spacer"></span>
@@ -90,6 +91,20 @@ export class WorkspaceView {
         <div class="resizer" data-resize="feedback" role="separator" aria-orientation="vertical" aria-label="Resize feedback panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
         <div class="feedback-panel">
           <div id="grader-feedback"></div>
+          ${handlers.mainClasses.length ? `<div id="program-run">
+            <h2>Run program</h2>
+            <label class="run-field">Main class
+              <select id="main-select">${handlers.mainClasses.map(m =>
+                `<option value="${escapeHtml(m.path)}">${escapeHtml(m.className)}</option>`).join('')}</select>
+            </label>
+            <label class="run-field">Arguments
+              <input id="run-args" type="text" placeholder='e.g. 5 "two words"' autocomplete="off" spellcheck="false">
+            </label>
+            <label class="run-field">Input (stdin)
+              <textarea id="run-stdin" rows="3" spellcheck="false" placeholder="Typed into the program's standard input"></textarea>
+            </label>
+            <div id="program-output"></div>
+          </div>` : ''}
           <div id="test-feedback"></div>
         </div>
       </div>`;
@@ -112,6 +127,7 @@ export class WorkspaceView {
 
     document.getElementById('save-btn').addEventListener('click', () => handlers.onSave());
     document.getElementById('run-btn').addEventListener('click', () => handlers.onRunTests());
+    document.getElementById('run-main-btn')?.addEventListener('click', () => handlers.onRunProgram());
     document.getElementById('pull-btn').addEventListener('click', () => handlers.onPull());
     document.getElementById('commit-btn').addEventListener('click', () => handlers.onCommit());
     const autorun = document.getElementById('autorun');
@@ -247,8 +263,8 @@ export class WorkspaceView {
   }
 
   renderBusy(action, busy) {
-    const ids = { run: 'run-btn', commit: 'commit-btn', pull: 'pull-btn', save: 'save-btn' };
-    const labels = { run: ['Run tests', 'Running tests…'], commit: ['Commit & push', 'Pushing…'], pull: [null, 'Pulling…'], save: ['Save', 'Saving…'] };
+    const ids = { run: 'run-btn', runMain: 'run-main-btn', commit: 'commit-btn', pull: 'pull-btn', save: 'save-btn' };
+    const labels = { run: ['Run tests', 'Running tests…'], runMain: ['Run program', 'Running…'], commit: ['Commit & push', 'Pushing…'], pull: [null, 'Pulling…'], save: ['Save', 'Saving…'] };
     const btn = document.getElementById(ids[action]);
     if (!btn) return;
     if (busy) {
@@ -265,6 +281,46 @@ export class WorkspaceView {
     document.getElementById('notice').innerHTML = text
       ? `<p class="notice${error ? ' error' : ''}">${escapeHtml(text)}</p>`
       : '';
+  }
+
+  // What to run: { path, args, stdin } from the "Run program" fields.
+  programInput() {
+    return {
+      path: document.getElementById('main-select').value,
+      args: splitArgs(document.getElementById('run-args').value),
+      stdin: document.getElementById('run-stdin').value,
+    };
+  }
+
+  selectMainClass(path) {
+    const select = document.getElementById('main-select');
+    if (select && [...select.options].some(o => o.value === path)) select.value = path;
+  }
+
+  // result: { stdout, stderr, exitCode, compileFailed, timedOut, className }, or null.
+  renderProgramOutput(result, { running = false, error = null } = {}) {
+    const el = document.getElementById('program-output');
+    if (!el) return;
+    if (running) {
+      el.innerHTML = '<p class="ran-at">Compiling and running…</p>';
+      return;
+    }
+    if (error) {
+      el.innerHTML = `<pre class="test-run-error-msg">${escapeHtml(error)}</pre>`;
+      return;
+    }
+    if (!result) {
+      el.innerHTML = '';
+      return;
+    }
+    const { stdout, stderr, exitCode, compileFailed, timedOut, className } = result;
+    const summary = compileFailed ? 'Compilation failed'
+      : timedOut ? 'Stopped: took too long or printed too much'
+      : `${escapeHtml(className ?? '')} exited with code ${exitCode}`;
+    el.innerHTML = `<p class="ran-at ${compileFailed || exitCode !== 0 ? 'run-failed' : ''}">${summary} · ${escapeHtml(new Date().toLocaleTimeString())}</p>
+      ${stdout ? `<pre class="program-stream">${escapeHtml(stdout)}</pre>` : ''}
+      ${stderr ? `<pre class="program-stream stderr">${escapeHtml(stderr)}</pre>` : ''}
+      ${!stdout && !stderr ? '<p class="ran-at">(no output)</p>' : ''}`;
   }
 
   renderFeedback(run, { running = false } = {}) {
@@ -395,6 +451,16 @@ function formatDate(iso) {
 }
 
 // 'pkg/Suite/case' -> 'Suite.case'
+// Splits an arguments line like a shell would for simple cases: whitespace
+// separates, and single or double quotes keep spaces inside one argument.
+export function splitArgs(line) {
+  const args = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(line)) !== null) args.push(m[1] ?? m[2] ?? m[3]);
+  return args;
+}
+
 function shortKey(key) {
   const [, suite, testCase] = key.split('/');
   return testCase ? `${suite}.${testCase}` : key;

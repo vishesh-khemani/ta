@@ -6,6 +6,7 @@ import { randomBytes } from 'crypto';
 import {
   buildTree, readRepoFile, writeRepoFile, normalizeRepoPath, resolveRepoPath, RepoPathError,
 } from '../../../../../shared/server/repoFiles.mjs';
+import { findMainClasses as defaultFindMainClasses, checkRunInput } from '../../../../../shared/server/tests/mainRunner.mjs';
 import { testDelta, summarize } from '../../testDelta.mjs';
 import { runGit } from '../../git.mjs';
 
@@ -73,7 +74,8 @@ function makeSemaphore(limit) {
 export class WorkspaceHandler {
   constructor({
     getAssignmentWithCourse, getAcceptance, workspaceStore, workspacesDir, isAdmin = () => false,
-    remoteUrl, secret = null, editableFiles, authorEmail, runTests, listFeedback = null, maxConcurrentRuns = 2,
+    remoteUrl, secret = null, editableFiles, authorEmail, runTests, runMain = null, findMainClasses = defaultFindMainClasses,
+    listFeedback = null, maxConcurrentRuns = 2,
   }) {
     this._getAssignmentWithCourse = getAssignmentWithCourse;
     this._getAcceptance = getAcceptance;
@@ -85,6 +87,8 @@ export class WorkspaceHandler {
     this._editableFiles = editableFiles; // async (user, courseId, assignmentId) -> paths
     this._authorEmail = authorEmail; // async (login) -> commit email
     this._runTests = runTests; // async (dir, { org, templateRepo }) -> shared test runner results
+    this._runMain = runMain; // async (dir, { org, templateRepo, path, args, stdin }) -> program output
+    this._findMainClasses = findMainClasses; // (dir) -> [{ path, className }]
     this._lock = makeMutex();
     this._testSlot = makeSemaphore(maxConcurrentRuns);
     this._solutionFetchedAt = new Map(); // assignmentId -> ms
@@ -100,6 +104,7 @@ export class WorkspaceHandler {
   saveFile()  { return this._wrap((req, res, ws) => this._saveFile(req, res, ws)); }
   discard()   { return this._wrap((req, res, ws) => this._discard(req, res, ws)); }
   runTests()  { return this._wrap((req, res, ws) => this._runTestsHandler(req, res, ws)); }
+  runProgram() { return this._wrap((req, res, ws) => this._runProgram(req, res, ws)); }
   listTests() { return this._wrap((req, res, ws) => this._listTests(req, res, ws)); }
   commit()    { return this._wrap((req, res, ws) => this._commit(req, res, ws)); }
   solutionFile() { return this._wrap((req, res, ws) => this._solutionFile(req, res, ws)); }
@@ -259,6 +264,7 @@ export class WorkspaceHandler {
       ...info,
       workspace: this._store.getWorkspace({ assignment_id: ws.assignmentId, github_user: ws.githubUser }),
       latestTest: latest && { ran_at: latest.ran_at, passed: latest.passed, total: latest.total },
+      mainClasses: this._runMain ? this._mainClasses(ws) : [],
     });
   }
 
@@ -363,21 +369,62 @@ export class WorkspaceHandler {
     this._json(res, 200, { discarded: true });
   }
 
-  async _runTestsHandler(req, res, ws) {
-    this._requireCloned(ws);
+  _mainClasses(ws) {
+    return this._findMainClasses(ws.dir).map(({ path, className }) => ({ path, className }));
+  }
+
+  // Copies the workspace (without .git) to a fresh scratch directory under
+  // the lock, so saves aren't blocked while code runs, after reverting stray
+  // changes to non-editable files.
+  async _snapshot(ws) {
     const editable = await this._editableSet(ws);
     const scratch = join(tmpdir(), `hw_ws_${Date.now()}_${randomBytes(4).toString('hex')}`);
+    const info = await this._lock(ws.key, async () => {
+      if (ws.writable) await this._restoreNonEditable(ws, editable);
+      await mkdir(scratch, { recursive: true });
+      await cp(ws.dir, scratch, { recursive: true, filter: src => src.split(sep).pop() !== '.git' });
+      return {
+        headSha: (await this._git(ws, ['rev-parse', 'HEAD'])).trim(),
+        dirty: (await this._changes(ws)).length > 0,
+      };
+    });
+    return { scratch, ...info };
+  }
+
+  // Runs one of the workspace's main classes with the given args and stdin.
+  // Nothing is stored, so admins may run too.
+  async _runProgram(req, res, ws) {
+    if (!this._runMain) throw new HttpError(501, 'running programs is not available');
+    this._requireCloned(ws);
+    const body = await readJson(req);
+    const relPath = normalizeRepoPath(typeof body.path === 'string' ? body.path : '');
+    const args = body.args ?? [];
+    const stdin = body.stdin ?? '';
+    if (!relPath || !this._mainClasses(ws).some(m => m.path === relPath)) {
+      throw new HttpError(400, `${body.path ?? 'that file'} has no main method to run`);
+    }
+    const inputError = checkRunInput({ args, stdin });
+    if (inputError) throw new HttpError(400, inputError);
+    let scratch;
     try {
-      // Snapshot under the lock so saves aren't blocked while tests run.
-      const { headSha, dirty } = await this._lock(ws.key, async () => {
-        if (ws.writable) await this._restoreNonEditable(ws, editable);
-        await mkdir(scratch, { recursive: true });
-        await cp(ws.dir, scratch, { recursive: true, filter: src => src.split(sep).pop() !== '.git' });
-        return {
-          headSha: (await this._git(ws, ['rev-parse', 'HEAD'])).trim(),
-          dirty: (await this._changes(ws)).length > 0,
-        };
-      });
+      ({ scratch } = await this._snapshot(ws));
+      const result = await this._testSlot(() => this._runMain(scratch, {
+        org: ws.org, templateRepo: ws.templateRepo, path: relPath, args, stdin,
+      }));
+      if (result.inputError) throw new HttpError(400, result.stderr);
+      const { stdout, stderr, exitCode, compileFailed, className } = result;
+      this._json(res, 200, { stdout, stderr, exitCode, compileFailed, className, timedOut: exitCode === 124 });
+    } finally {
+      if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  async _runTestsHandler(req, res, ws) {
+    this._requireCloned(ws);
+    let scratch;
+    try {
+      let headSha, dirty;
+      ({ scratch, headSha, dirty } = await this._snapshot(ws));
       const results = await this._testSlot(() => this._runTests(scratch, { org: ws.org, templateRepo: ws.templateRepo }));
       const key = { assignment_id: ws.assignmentId, github_user: ws.githubUser };
       const previous = this._store.getLatestTestRun(key);
@@ -386,7 +433,7 @@ export class WorkspaceHandler {
       if (!ws.asAdmin) this._store.addTestRun({ ...key, head_sha: headSha, dirty, ...summarize(results), results });
       this._json(res, 200, { results, delta, headSha, dirty });
     } finally {
-      await rm(scratch, { recursive: true, force: true }).catch(() => {});
+      if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {});
     }
   }
 

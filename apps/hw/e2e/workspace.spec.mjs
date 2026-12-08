@@ -35,18 +35,18 @@ function results(addsPassing) {
 
 // In-memory stand-in for the workspace API, so the page is exercised end to
 // end without git, Docker or GitHub.
-async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] } } = {}) {
+async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] }, mainClasses = [] } = {}) {
   const state = {
     cloned,
     files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' },
     committed: { 'src/Q1.java': 'class Q1 {}\n' },
-    saves: [], commits: [],
+    saves: [], commits: [], programRuns: [],
   };
   const changes = () => (state.files['src/Q1.java'] !== state.committed['src/Q1.java'] ? [{ code: ' M', path: 'src/Q1.java' }] : []);
 
   await page.route(BASE, route => route.fulfill({ json: {
     repo: 'hw1-test-student', repoUrl: 'https://github.com/my-org/hw1-test-student', cloned: state.cloned, writable: !locked, locked, solutionAvailable: solution,
-    editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: 'abc1234',
+    editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: 'abc1234', mainClasses,
   } }));
   await page.route(`${BASE}/clone`, route => { state.cloned = true; return route.fulfill({ json: { cloned: true } }); });
   await page.route(`${BASE}/tree`, route => route.fulfill({ json: { tree: TREE } }));
@@ -79,6 +79,14 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
         newlyFailing: [], stillFailing: passing ? [] : ['hw/Q1Test/adds'], newTests: [],
       },
     } });
+  });
+  await page.route(`${BASE}/run`, route => {
+    const body = route.request().postDataJSON();
+    state.programRuns.push(body);
+    if (state.files['src/Q1.java'].includes('oops')) {
+      return route.fulfill({ json: { stdout: '', stderr: '[ERROR] Q1.java:[1,12] cannot find symbol', exitCode: 1, compileFailed: true, className: 'Q1', timedOut: false } });
+    }
+    return route.fulfill({ json: { stdout: `got ${body.args.join('|')} / ${body.stdin}`, stderr: '', exitCode: 0, compileFailed: false, className: 'Q1', timedOut: false } });
   });
   await page.route(`${BASE}/commit`, route => {
     state.commits.push(route.request().postDataJSON().message);
@@ -320,4 +328,33 @@ test('the workspace is labelled beta and links to the repo on GitHub', async ({ 
   const link = page.getByRole('link', { name: 'Continue on GitHub ↗' });
   await expect(link).toHaveAttribute('href', 'https://github.com/my-org/hw1-test-student');
   await expect(link).toHaveAttribute('target', '_blank');
+});
+
+test('run program: no Run button without a main class', async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect(page.getByRole('button', { name: 'Run program' })).toHaveCount(0);
+  await expect(page.locator('#program-run')).toHaveCount(0);
+});
+
+test('run program: saves, sends args and stdin, and shows output and compile errors', async ({ page }) => {
+  const state = await mockWorkspace(page, { mainClasses: [{ path: 'src/Q1.java', className: 'Q1' }] });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect(page.locator('#main-select')).toHaveValue('src/Q1.java');
+
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 { edited }\n'));
+  await page.locator('#run-args').fill('5 "two words"');
+  await page.locator('#run-stdin').fill('hello');
+  await page.getByRole('button', { name: 'Run program' }).click();
+  await expect(page.locator('.program-stream')).toHaveText('got 5|two words / hello');
+  await expect(page.locator('#program-output .ran-at')).toContainText('Q1 exited with code 0');
+  expect(state.saves).toEqual([{ path: 'src/Q1.java', content: 'class Q1 { edited }\n' }]);
+  expect(state.programRuns).toEqual([{ path: 'src/Q1.java', args: ['5', 'two words'], stdin: 'hello' }]);
+
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 { oops }\n'));
+  await page.getByRole('button', { name: 'Run program' }).click();
+  await expect(page.locator('#program-output .ran-at')).toContainText('Compilation failed');
+  await expect(page.locator('.program-stream.stderr')).toContainText('cannot find symbol');
 });

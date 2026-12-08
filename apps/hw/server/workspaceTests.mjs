@@ -3,11 +3,13 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
 import { runTests, findPomRoots, warmMavenCache } from '../../../shared/server/tests/testRunner.mjs';
+import { runMavenMain } from '../../../shared/server/tests/mainRunner.mjs';
 import { runGit } from './git.mjs';
 
 // Student code only ever runs in the shared Docker sandbox, which has no
 // network; the Maven cache it reads is filled from the (trusted) template.
-export function makeTestRunner({ templateUrl }) {
+// Returns { runTests, runMain }, both warming that cache first.
+export function makeWorkspaceRunners({ templateUrl }) {
   const warmed = new Map(); // `${org}/${templateRepo}` -> Promise
 
   function warmTemplate(org, templateRepo) {
@@ -30,8 +32,18 @@ export function makeTestRunner({ templateUrl }) {
     return warmed.get(key);
   }
 
-  return async (dir, { org, templateRepo }) => {
+  const warmFor = async (dir, org, templateRepo) => {
     if (templateRepo && findPomRoots(dir).length > 0) await warmTemplate(org, templateRepo);
-    return runTests(dir);
+  };
+
+  return {
+    runTests: async (dir, { org, templateRepo }) => {
+      await warmFor(dir, org, templateRepo);
+      return runTests(dir);
+    },
+    runMain: async (dir, { org, templateRepo, path, args, stdin }) => {
+      await warmFor(dir, org, templateRepo);
+      return runMavenMain(dir, { path, args, stdin });
+    },
   };
 }
