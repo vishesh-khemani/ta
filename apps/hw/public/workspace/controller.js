@@ -78,12 +78,12 @@ class WorkspaceController {
       onPopOut: path => this._popOut(path),
       onPopOutSolution: () => this._file && this._popOut(this._file.path, { solution: true }),
       onRunTests: () => this._runTests(),
-      mainClasses: this._status.mainClasses ?? [],
       onRunProgram: () => this._runProgram(),
       onPull: () => this._pull(),
       onCommit: () => this._commit(),
     });
     this._view.setSolutionVisible(this._status.solutionAvailable && this._showSolution);
+    this._view.setMainClasses(this._status.mainClasses ?? []);
     if (this._status.asAdmin) {
       this._view.showNotice(`You're viewing ${this._status.githubUser}'s workspace as an admin. It's read-only, and your test runs aren't saved to their history.`);
     } else if (this._status.editableFiles.length === 0 && !this._status.locked) {
@@ -229,9 +229,11 @@ class WorkspaceController {
     return true;
   }
 
+  // Saving can add or remove a main method, so the run list follows too.
   async _refreshStatus() {
     await this._loadStatus();
     this._renderSync();
+    this._view.setMainClasses(this._status.mainClasses ?? [], this._file?.path);
     await this._refreshTree();
   }
 

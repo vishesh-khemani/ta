@@ -61,7 +61,7 @@ export class WorkspaceView {
       <div class="toolbar">
         <button id="save-btn" class="primary-btn" title="Save (Ctrl/Cmd-S)" disabled>Save</button>
         <button id="run-btn">Run tests</button>
-        ${handlers.mainClasses.length ? '<button id="run-main-btn" title="Run a program\'s main method">Run program</button>' : ''}
+        <button id="run-main-btn" title="Run a program's main method" hidden>Run program</button>
         <label><input type="checkbox" id="autorun"> Run tests on save</label>
         ${handlers.solutionAvailable ? '<label><input type="checkbox" id="show-solution"> Show solution</label>' : ''}
         <span class="spacer"></span>
@@ -91,11 +91,10 @@ export class WorkspaceView {
         <div class="resizer" data-resize="feedback" role="separator" aria-orientation="vertical" aria-label="Resize feedback panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
         <div class="feedback-panel">
           <div id="grader-feedback"></div>
-          ${handlers.mainClasses.length ? `<div id="program-run">
+          <div id="program-run" hidden>
             <h2>Run program</h2>
             <label class="run-field">Main class
-              <select id="main-select">${handlers.mainClasses.map(m =>
-                `<option value="${escapeHtml(m.path)}">${escapeHtml(m.className)}</option>`).join('')}</select>
+              <select id="main-select"></select>
             </label>
             <label class="run-field">Arguments
               <input id="run-args" type="text" placeholder='e.g. 5 "two words"' autocomplete="off" spellcheck="false">
@@ -104,7 +103,7 @@ export class WorkspaceView {
               <textarea id="run-stdin" rows="3" spellcheck="false" placeholder="Typed into the program's standard input"></textarea>
             </label>
             <div id="program-output"></div>
-          </div>` : ''}
+          </div>
           <div id="test-feedback"></div>
         </div>
       </div>`;
@@ -127,7 +126,7 @@ export class WorkspaceView {
 
     document.getElementById('save-btn').addEventListener('click', () => handlers.onSave());
     document.getElementById('run-btn').addEventListener('click', () => handlers.onRunTests());
-    document.getElementById('run-main-btn')?.addEventListener('click', () => handlers.onRunProgram());
+    document.getElementById('run-main-btn').addEventListener('click', () => handlers.onRunProgram());
     document.getElementById('pull-btn').addEventListener('click', () => handlers.onPull());
     document.getElementById('commit-btn').addEventListener('click', () => handlers.onCommit());
     const autorun = document.getElementById('autorun');
@@ -290,6 +289,22 @@ export class WorkspaceView {
       args: splitArgs(document.getElementById('run-args').value),
       stdin: document.getElementById('run-stdin').value,
     };
+  }
+
+  // Shows the "Run program" button and section only when there is a main
+  // class, and refills the class list. Typed args and stdin are left alone;
+  // the chosen class stays chosen if it still exists, else `openPath` is
+  // picked when it has a main.
+  setMainClasses(mainClasses, openPath = null) {
+    const select = document.getElementById('main-select');
+    const previous = select.value;
+    select.innerHTML = mainClasses.map(m =>
+      `<option value="${escapeHtml(m.path)}">${escapeHtml(m.className)}</option>`).join('');
+    const paths = new Set(mainClasses.map(m => m.path));
+    if (paths.has(previous)) select.value = previous;
+    else if (paths.has(openPath)) select.value = openPath;
+    document.getElementById('run-main-btn').hidden = mainClasses.length === 0;
+    document.getElementById('program-run').hidden = mainClasses.length === 0;
   }
 
   selectMainClass(path) {

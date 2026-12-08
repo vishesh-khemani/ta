@@ -35,7 +35,7 @@ function results(addsPassing) {
 
 // In-memory stand-in for the workspace API, so the page is exercised end to
 // end without git, Docker or GitHub.
-async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] }, mainClasses = [] } = {}) {
+async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] }, mainClasses = null } = {}) {
   const state = {
     cloned,
     files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' },
@@ -46,7 +46,9 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
 
   await page.route(BASE, route => route.fulfill({ json: {
     repo: 'hw1-test-student', repoUrl: 'https://github.com/my-org/hw1-test-student', cloned: state.cloned, writable: !locked, locked, solutionAvailable: solution,
-    editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: 'abc1234', mainClasses,
+    editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: 'abc1234',
+    // Fixed list if given, else follows whether the saved Q1.java has a main.
+    mainClasses: mainClasses ?? (state.files['src/Q1.java'].includes('static void main') ? [{ path: 'src/Q1.java', className: 'Q1' }] : []),
   } }));
   await page.route(`${BASE}/clone`, route => { state.cloned = true; return route.fulfill({ json: { cloned: true } }); });
   await page.route(`${BASE}/tree`, route => route.fulfill({ json: { tree: TREE } }));
@@ -334,8 +336,31 @@ test('run program: no Run button without a main class', async ({ page }) => {
   await mockWorkspace(page);
   await page.goto('/workspace/?assignment=2');
   await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
-  await expect(page.getByRole('button', { name: 'Run program' })).toHaveCount(0);
-  await expect(page.locator('#program-run')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Run program' })).toBeHidden();
+  await expect(page.locator('#program-run')).toBeHidden();
+});
+
+test('run program: appears once a saved file gains a main, and goes when it loses it', async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect(page.getByRole('button', { name: 'Run program' })).toBeHidden();
+
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 { public static void main(String[] a) {} }\n'));
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.getByRole('button', { name: 'Run program' })).toBeVisible();
+  await expect(page.locator('#main-select')).toHaveValue('src/Q1.java');
+  await page.locator('#run-args').fill('keep me');
+
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 { }\n'));
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.getByRole('button', { name: 'Run program' })).toBeHidden();
+  await expect(page.locator('#program-run')).toBeHidden();
+
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 { static void main(String... a) {} }\n'));
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('#program-run')).toBeVisible();
+  await expect(page.locator('#run-args')).toHaveValue('keep me');
 });
 
 test('run program: saves, sends args and stdin, and shows output and compile errors', async ({ page }) => {
