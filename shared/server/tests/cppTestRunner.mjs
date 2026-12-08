@@ -85,17 +85,19 @@ async function runOneProject(repoDir, projectDir) {
       return { run_error: `No *_test.cpp/*_test.cc files found under ${projectRelPath}` };
     }
 
-    // Standalone programs (e.g. q1_main.cpp) each define main(), which would
-    // clash with gtest_main and with each other, so leave them out.
-    const compileFiles = sourceFiles
-      .filter(f => isTestFile(f) || !definesMain(readFileSync(f, 'utf8')))
-      .map(f => relative(scratchDir, f));
+    // Files with a global main() (standalone programs like q5_main.cpp, or a
+    // graded file a student added a main to) would clash with gtest_main, so
+    // their main is renamed; see renamedMainScript.
+    const withMain = new Set(sourceFiles.filter(f => !isTestFile(f) && definesMain(readFileSync(f, 'utf8'))));
+    const compileFiles = sourceFiles.filter(f => !withMain.has(f)).map(f => relative(scratchDir, f));
     const buildAndRun = [
       'mkdir -p .grade-build .grade-results',
-      `g++ -std=c++17 -I/opt/gtest/include ${compileFiles.map(shQuote).join(' ')} ` +
-        '-L/opt/gtest/lib -lgtest -lgtest_main -lpthread -o .grade-build/tests',
+      renamedMainScript([...withMain].map(f => relative(scratchDir, f)), { buildDir: '.grade-build', flags: '-I/opt/gtest/include' }),
+      `g++ -std=c++17 -I/opt/gtest/include ${compileFiles.map(shQuote).join(' ')} $objs ` +
+        '-L/opt/gtest/lib -lgtest -lgtest_main -lpthread -Wl,--gc-sections -o .grade-build/tests ' +
+        `|| { ${catSkipped('.grade-build')}; exit 1; }`,
       './.grade-build/tests --gtest_output=xml:.grade-results/gtest.xml',
-    ].join(' && ');
+    ].join('; ');
 
     const { output } = await dockerRun(
       'gcc:13',
@@ -145,9 +147,82 @@ export function isTestFile(path) {
   return /_test\.(cpp|cc)$/.test(path);
 }
 
+// True when the file defines the program's global `main`. A `main` inside a
+// namespace, class or function (e.g. hw::main) is just another function: the
+// linker still needs a global one, and the file is still library code.
 export function definesMain(source) {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  return /^\s*int\s+main\s*\(/m.test(code);
+  const code = blankCommentsAndLiterals(source);
+  const re = /^[ \t]*int\s+main\s*\(/gm;
+  let m;
+  while ((m = re.exec(code)) !== null) {
+    if (braceDepth(code, m.index) === 0) return true;
+  }
+  return false;
+}
+
+function braceDepth(code, end) {
+  let depth = 0;
+  for (let i = 0; i < end; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') depth = Math.max(0, depth - 1);
+  }
+  return depth;
+}
+
+// Replaces comments and string/char literals with spaces (newlines kept), so
+// braces and `main` inside them don't count. A ' after a digit is a C++14
+// digit separator (1'000), not a char literal.
+function blankCommentsAndLiterals(src) {
+  let out = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    const next = src[i + 1];
+    if (c === '/' && next === '/') {
+      const end = src.indexOf('\n', i);
+      const stop = end < 0 ? src.length : end;
+      out += ' '.repeat(stop - i);
+      i = stop - 1;
+    } else if (c === '/' && next === '*') {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end < 0 ? src.length : end + 2;
+      out += src.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+    } else if (c === '"' || (c === "'" && !/[0-9A-Fa-f]/.test(src[i - 1] ?? ''))) {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+      const stop = src[j] === c ? j + 1 : j;
+      out += ' '.repeat(stop - i);
+      i = stop - 1;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+// Shell steps that compile each of `files` (relative to the build's working
+// directory) on its own with its global main renamed to a unique unused
+// function, appending each object to $objs. Linking with -Wl,--gc-sections
+// then drops those renamed mains, and whatever only they referenced, so a
+// program calling unwritten code doesn't break the link, while the rest of
+// the file (e.g. a graded class) is still linked in. A file that doesn't
+// compile is left out, with its errors saved to show if the link fails.
+export function renamedMainScript(files, { buildDir, flags = '' }) {
+  const steps = ['objs=""'];
+  files.forEach((file, i) => {
+    const obj = `${buildDir}/main_${i}.o`;
+    const log = `${buildDir}/main_${i}.log`;
+    steps.push(
+      `if g++ -std=c++17 ${flags} -c -ffunction-sections -Dmain=__hw_unused_main_${i} ${shQuote(file)} -o ${obj} 2>${log}; ` +
+      `then objs="$objs ${obj}"; ` +
+      `else { echo ${shQuote(`(${file} was left out of the build because it doesn't compile:)`)}; sed 's/__hw_unused_main_[0-9]*/main/g' ${log}; } >> ${buildDir}/skipped.log; fi`);
+  });
+  return steps.join('; ');
+}
+
+// Prints renamedMainScript's notes on files left out, if any, to stderr.
+export function catSkipped(buildDir) {
+  return `if [ -f ${buildDir}/skipped.log ]; then cat ${buildDir}/skipped.log >&2; fi`;
 }
 
 export function shQuote(path) {

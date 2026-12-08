@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { definesMain, findCMakeRoots, parseGTestReport, runGTestTests } from '../server/tests/cppTestRunner.mjs';
+import { definesMain, findCMakeRoots, parseGTestReport, runGTestTests, renamedMainScript } from '../server/tests/cppTestRunner.mjs';
 
 function tmpDir() {
   const d = path.join(os.tmpdir(), `cpp-runner-test-${Math.random().toString(36).slice(2)}`);
@@ -99,6 +99,19 @@ test('definesMain: ignores library code and commented-out main', () => {
   assert.equal(definesMain('// int main() {}\n/*\nint main() {}\n*/\nint domain(int x);\n'), false);
 });
 
+test('definesMain: a main inside a namespace or class is not the program\'s main', () => {
+  const namespaced = 'namespace hw {\ndouble Rectangle::Area() const {\n  return w * h;\n}\n  \nint main() {\n  return 0;\n}\n\n}  // namespace hw\n';
+  assert.equal(definesMain(namespaced), false);
+  assert.equal(definesMain('struct App {\n  int main() { return 0; }\n};\n'), false);
+  assert.equal(definesMain('namespace hw {\nvoid f();\n}  // namespace hw\n\nint main() {\n  hw::f();\n}\n'), true);
+});
+
+test('definesMain: braces in strings, chars and comments do not hide a global main', () => {
+  const src = 'const char* s = "{";\nchar c = \'{\';\n// {\n/* { */\nint big = 1\'000\'000;\nint main() { return 0; }\n';
+  assert.equal(definesMain(src), true);
+  assert.equal(definesMain('const char* s = "\\"{";\nint main() {}\n'), true);
+});
+
 // ── parseGTestReport ───────────────────────────────────────────────────────────
 
 test('parseGTestReport: parses passing, failing, and disabled cases', () => {
@@ -155,4 +168,13 @@ test('runGTestTests: returns run_error when a CMake root has no *_test.cpp files
     assert.deepEqual(result.packages, []);
     assert.match(result.run_error, /No \*_test\.cpp/);
   } finally { cleanup(d); }
+});
+
+test('renamedMainScript: compiles each file alone with a unique renamed main', () => {
+  const script = renamedMainScript(['q1.cpp', "it's_main.cpp"], { buildDir: '.b', flags: '-Iinc' });
+  assert.match(script, /^objs=""; /);
+  assert.match(script, /g\+\+ -std=c\+\+17 -Iinc -c -ffunction-sections -Dmain=__hw_unused_main_0 'q1\.cpp' -o \.b\/main_0\.o/);
+  assert.match(script, /-Dmain=__hw_unused_main_1 'it'\\''s_main\.cpp' -o \.b\/main_1\.o/);
+  assert.match(script, /then objs="\$objs \.b\/main_1\.o"/);
+  assert.equal(renamedMainScript([], { buildDir: '.b' }), 'objs=""');
 });

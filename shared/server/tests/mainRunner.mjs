@@ -8,7 +8,7 @@ import {
   MAVEN_IMAGE, defaultM2Dir, findPomRoots, isIgnoredMavenEntry, mavenDockerFlags, explainMavenOutput,
 } from './testRunner.mjs';
 import {
-  findCMakeRoots, findSourceFiles, isIgnoredDir, isTestFile, definesMain, shQuote,
+  findCMakeRoots, findSourceFiles, isIgnoredDir, isTestFile, definesMain, shQuote, renamedMainScript, catSkipped,
 } from './cppTestRunner.mjs';
 
 const RUN_TIMEOUT_MS = 90 * 1000;
@@ -150,18 +150,22 @@ async function runMaven(scratchDir, main, args, stdin, m2Dir) {
   });
 }
 
-// The program's file plus every other non-test source that doesn't define
-// main(), the same set the GoogleTest runner links its tests against.
+// The program's file plus every other non-test source, the same set the
+// GoogleTest runner links its tests against. Other files with a global main
+// have it renamed, so their other code still links (renamedMainScript).
 async function runCpp(scratchDir, repoDir, main, args, stdin) {
   const mainFile = join(scratchDir, relative(join(repoDir, main.projectDir), join(repoDir, main.path)));
-  const units = [mainFile, ...findSourceFiles(scratchDir).filter(f =>
-    f !== mainFile && !isTestFile(f) && !definesMain(readFileSync(f, 'utf8')))];
+  const others = findSourceFiles(scratchDir).filter(f => f !== mainFile && !isTestFile(f));
+  const otherMains = others.filter(f => definesMain(readFileSync(f, 'utf8')));
+  const units = [mainFile, ...others.filter(f => !otherMains.includes(f))];
+  const rel = f => relative(scratchDir, f);
   // /tmp is noexec, so the binary goes in the scratch copy. Compiler output
   // stays out of the program's streams unless compiling fails.
   const script =
-    'mkdir -p .hw-build && ' +
-    `g++ -std=c++17 ${units.map(f => shQuote(relative(scratchDir, f))).join(' ')} -o .hw-build/program > /tmp/cc.log 2>&1 ` +
-    `|| { cat /tmp/cc.log >&2; echo ${COMPILE_FAILED} >&2; exit 1; }; ` +
+    'mkdir -p .hw-build; ' +
+    `${renamedMainScript(otherMains.map(rel), { buildDir: '.hw-build' })}; ` +
+    `g++ -std=c++17 ${units.map(f => shQuote(rel(f))).join(' ')} $objs -Wl,--gc-sections -o .hw-build/program > /tmp/cc.log 2>&1 ` +
+    `|| { cat /tmp/cc.log >&2; ${catSkipped('.hw-build')}; echo ${COMPILE_FAILED} >&2; exit 1; }; ` +
     'exec ./.hw-build/program "$@"';
   const result = await dockerRun(CPP_IMAGE, scratchDir, shWithArgs(script, args), RUN_TIMEOUT_MS, '512m', [], stdin);
   return withCompileResult(result, main, log => log.trim());
