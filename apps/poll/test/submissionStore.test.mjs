@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addSubmission, getSubmissions, clearSubmissions,
-  getAnswerCounts, resetAnswerCounts,
+  getAnswerCounts, resetAnswerCounts, recordQuestion, getQuestionCount,
 } from '../server/store/submissionStore.mjs';
 
 test.beforeEach(() => {
@@ -46,4 +46,12 @@ test('resetAnswerCounts: clears the tally', () => {
   clearSubmissions();
   resetAnswerCounts();
   assert.deepEqual(getAnswerCounts(), new Map());
+});
+
+test('recordQuestion: counts questions until resetAnswerCounts', () => {
+  recordQuestion();
+  recordQuestion();
+  assert.equal(getQuestionCount(), 2);
+  resetAnswerCounts();
+  assert.equal(getQuestionCount(), 0);
 });

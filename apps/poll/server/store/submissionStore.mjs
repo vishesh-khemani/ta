@@ -5,6 +5,7 @@ let submissions = new Map(); // username → { username, answer, submitted_at }
 // Tally of distinct questions each username has answered in the current session,
 // rolled up from `submissions` each time it's cleared (i.e. each time a question closes).
 let answerCounts = new Map(); // username → count
+let questionCount = 0; // questions made live in the current session
 
 export function clearSubmissions() {
   for (const username of submissions.keys()) {
@@ -18,4 +19,6 @@ export function addSubmission(username, answer) {
 export function getSubmissions() { return Array.from(submissions.values()); }
 
 export function getAnswerCounts() { return new Map(answerCounts); }
-export function resetAnswerCounts() { answerCounts = new Map(); }
+export function resetAnswerCounts() { answerCounts = new Map(); questionCount = 0; }
+export function recordQuestion() { questionCount += 1; }
+export function getQuestionCount() { return questionCount; }

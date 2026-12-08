@@ -15,7 +15,7 @@ import { PollSessionHandler, generateCode } from './handlers/api/pollSessionHand
 import { SubmissionHandler } from './handlers/api/submissionHandler.mjs';
 import { getLiveQuestion, setLiveQuestion } from './store/questionStore.mjs';
 import { getSession, startSession, endSession } from './store/sessionStore.mjs';
-import { getSubmissions, addSubmission, clearSubmissions, getAnswerCounts, resetAnswerCounts } from './store/submissionStore.mjs';
+import { getSubmissions, addSubmission, clearSubmissions, getAnswerCounts, resetAnswerCounts, recordQuestion, getQuestionCount } from './store/submissionStore.mjs';
 import { makeAccessLog } from '../../../shared/server/accessLog.mjs';
 import { sendSessionReport } from './mailer.mjs';
 
@@ -70,10 +70,11 @@ async function reportSessionEnd(session) {
   if (!session) return;
   clearSubmissions(); // roll the last live question's submissions into the tally
   const counts = getAnswerCounts();
+  const totalQuestions = getQuestionCount();
   resetAnswerCounts();
   if (counts.size === 0) return;
   try {
-    await sendSessionReport({ session, counts, to: REPORT_EMAIL });
+    await sendSessionReport({ session, counts, totalQuestions, to: REPORT_EMAIL });
   } catch (err) {
     console.error('[poll] failed to send session report email:', err.message);
   }
@@ -94,7 +95,10 @@ function endSessionAndClearTimer() {
 
 function setLiveQuestionAndResetTimer(q) {
   setLiveQuestion(q);
-  if (q !== null && getSession()) resetIdleTimer();
+  if (q !== null && getSession()) {
+    recordQuestion();
+    resetIdleTimer();
+  }
 }
 
 const configHandler = new ConfigHandler({ canRun: !!CODE_INTERNAL_URL, adminUsernames });

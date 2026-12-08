@@ -32,7 +32,7 @@ npm run dev
 
 ### Session report email
 
-When a polling session ends (explicit "end", or idle timeout), if any student submitted at least one answer, poll emails `REPORT_EMAIL` a CSV attachment of `github_username,questions_answered` — the number of distinct questions each student answered during that session, sent via the [Resend](https://resend.com) API (see [mailer.mjs](server/mailer.mjs)).
+When a polling session ends (explicit "end", or idle timeout), if any student submitted at least one answer, poll emails `REPORT_EMAIL` the total number of questions asked in that session, plus a CSV attachment of `github_username,questions_answered,fraction_answered` — the number of distinct questions each student answered and that number as a fraction of the total (2 decimal places). It is sent via the [Resend](https://resend.com) API (see [mailer.mjs](server/mailer.mjs)).
 
 ## Key routes
 
