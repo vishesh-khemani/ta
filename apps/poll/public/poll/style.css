@@ -281,6 +281,26 @@ textarea { resize: vertical; }
   white-space: pre-wrap;
 }
 
+.response-code {
+  margin-top: 6px;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fafafa;
+  font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.code-line { padding: 0 10px 0 22px; position: relative; min-width: max-content; }
+.code-line::before { position: absolute; left: 8px; }
+.code-line.added   { background: #dcfce7; }
+.code-line.added::before   { content: '+'; color: var(--success-color); }
+.code-line.removed { background: #fee2e2; color: #991b1b; text-decoration: line-through; }
+.code-line.removed::before { content: '−'; color: var(--error-color); }
+
 .no-submissions {
   font-size: 0.9rem;
   color: var(--muted);

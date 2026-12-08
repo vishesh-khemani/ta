@@ -288,6 +288,47 @@ test('coding question shows starter code and submits the edited code', async ({ 
   expect(await codingEditorValue(page)).toBe('def add(a, b):\n    pass  # done');
 });
 
+test('admin responses highlight how a coding answer differs from the starter code', async ({ page, request, context }) => {
+  await startSession(request);
+  await setQuestion(request, { type: 'coding', question_text: 'Fix add.', language: 'python', starter_code: 'def add(a, b):\n    pass\n' });
+  const res = await request.post('/api/poll/submission', {
+    data: { response_text: 'def add(a, b):\n    """Sum."""\n    return a + b' },
+    headers: { Authorization: `Bearer ${makeJWT(STUDENT)}` },
+  });
+  expect(res.ok()).toBe(true);
+
+  await context.addCookies([makeCookie(ADMIN)]);
+  await page.goto('/poll/');
+  await page.locator('#submissions-toggle').click();
+  const code = page.locator('.response-row .response-code');
+  await expect(code).toBeVisible();
+  await expect(code.locator('.code-line.same')).toHaveText(['def add(a, b):']);
+  await expect(code.locator('.code-line.removed')).toHaveText(['    pass']);
+  await expect(code.locator('.code-line.added')).toHaveText(['    """Sum."""', '    return a + b']);
+});
+
+for (const [language, body, added] of [
+  ['java', 'public class Main {\n  public static void main(String[] args) {\n    System.out.println(42);\n  }\n}', '    System.out.println(42);'],
+  ['cpp', '#include <iostream>\n\nint main() {\n  std::cout << 42;\n  return 0;\n}', '  std::cout << 42;'],
+]) {
+  test(`admin responses highlight a ${language} answer against the editor skeleton when there is no starter code`, async ({ page, request, context }) => {
+    await startSession(request);
+    await setQuestion(request, { type: 'coding', question_text: 'Print 42.', language });
+    const res = await request.post('/api/poll/submission', {
+      data: { response_text: body },
+      headers: { Authorization: `Bearer ${makeJWT(STUDENT)}` },
+    });
+    expect(res.ok()).toBe(true);
+
+    await context.addCookies([makeCookie(ADMIN)]);
+    await page.goto('/poll/');
+    await page.locator('#submissions-toggle').click();
+    const code = page.locator('.response-row .response-code');
+    await expect(code.locator('.code-line.added')).toHaveText([added]);
+    await expect(code.locator('.code-line.removed')).toHaveCount(0);
+  });
+}
+
 test('coding answer can be written in plain text mode for screen readers', async ({ page, request, context }) => {
   const session = await startSession(request);
   await setQuestion(request, { type: 'coding', question_text: 'Fix add.', language: 'python', starter_code: 'def add(a, b):\n    pass' });

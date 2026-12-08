@@ -1,4 +1,6 @@
 import { renderUserBadge } from '/user.js';
+import { TEMPLATES } from '/codeEditor.js';
+import { diffLines } from './lineDiff.js';
 
 export class PollView {
   constructor() {
@@ -137,6 +139,11 @@ export class PollView {
       });
       this._submissionsList.append(ul);
     } else {
+      const isCoding = question?.question?.type === 'coding';
+      // What the student's editor started from: the starter code, or for
+      // languages like Java and C++ with none, the editor's skeleton.
+      const q        = question?.question;
+      const starter  = q?.starter_code?.trim() ? q.starter_code : (TEMPLATES[q?.language] ?? '');
       const list = document.createElement('div');
       list.className = 'submission-response-list';
       for (const s of submissions) {
@@ -145,7 +152,9 @@ export class PollView {
         const strong = document.createElement('strong');
         strong.textContent = s.username;
         row.append(strong);
-        if (s.answer?.response_text) {
+        if (isCoding && s.answer?.response_text) {
+          row.append(this._renderCode(s.answer.response_text, starter));
+        } else if (s.answer?.response_text) {
           row.append(document.createTextNode(': ' + s.answer.response_text));
         }
         if (s.answer?.image_data) {
@@ -159,6 +168,24 @@ export class PollView {
       }
       this._submissionsList.append(list);
     }
+  }
+
+  // A coding answer as a code block; against the starter code, lines the student
+  // added are highlighted and starter lines they removed are struck through.
+  _renderCode(code, starter) {
+    const pre = document.createElement('pre');
+    pre.className = 'response-code';
+    const lines = starter.trim()
+      ? diffLines(starter, code)
+      : code.split(/\r?\n/).map(text => ({ type: 'same', text }));
+    for (const { type, text } of lines) {
+      const line = document.createElement('div');
+      line.className = `code-line ${type}`;
+      line.textContent = text || ' ';
+      if (type !== 'same') line.title = type === 'added' ? 'Added' : 'Removed from starter code';
+      pre.append(line);
+    }
+    return pre;
   }
 
   hideSubmissions() {
