@@ -41,12 +41,17 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
     files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' },
     committed: { 'src/Q1.java': 'class Q1 {}\n' },
     saves: [], commits: [], programRuns: [],
+    // Commit history, newest first, with each commit's files.
+    history: [
+      { sha: 'a'.repeat(40), subject: 'Template update', files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' } },
+      { sha: 'c'.repeat(40), subject: 'Initial commit', files: { 'src/Q1.java': 'class Q1 {}\n' } },
+    ],
   };
   const changes = () => (state.files['src/Q1.java'] !== state.committed['src/Q1.java'] ? [{ code: ' M', path: 'src/Q1.java' }] : []);
 
   await page.route(BASE, route => route.fulfill({ json: {
     repo: 'hw1-test-student', repoUrl: 'https://github.com/my-org/hw1-test-student', cloned: state.cloned, writable: !locked, locked, solutionAvailable: solution,
-    editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: 'abc1234',
+    editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: state.history[0].sha,
     // Fixed list if given, else follows whether the saved Q1.java has a main.
     mainClasses: mainClasses ?? (state.files['src/Q1.java'].includes('static void main') ? [{ path: 'src/Q1.java', className: 'Q1' }] : []),
   } }));
@@ -90,9 +95,22 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
     }
     return route.fulfill({ json: { stdout: `got ${body.args.join('|')} / ${body.stdin}`, stderr: '', exitCode: 0, compileFailed: false, className: 'Q1', timedOut: false } });
   });
+  await page.route(`${BASE}/commits`, route => route.fulfill({ json: {
+    commits: state.history.map(({ sha, subject }) => ({ sha, subject, author: 'test-student', date: '2026-12-01T00:00:00Z' })),
+  } }));
+  await page.route(`${BASE}/base-file?*`, route => {
+    const url = new URL(route.request().url());
+    const content = state.history.find(c => c.sha === url.searchParams.get('base'))?.files[url.searchParams.get('path')];
+    return route.fulfill({ json: content === undefined ? { missing: true } : { content } });
+  });
+  await page.route(`${BASE}/diff?*`, route => {
+    const commit = state.history.find(c => c.sha === new URL(route.request().url()).searchParams.get('base'));
+    return route.fulfill({ json: { files: Object.keys(state.files).filter(p => state.files[p] !== commit.files[p]) } });
+  });
   await page.route(`${BASE}/commit`, route => {
     state.commits.push(route.request().postDataJSON().message);
     state.committed['src/Q1.java'] = state.files['src/Q1.java'];
+    state.history.unshift({ sha: 'd'.repeat(40), subject: 'Solve Q1', files: { ...state.files } });
     return route.fulfill({ json: { committed: true, sha: 'def5678abc' } });
   });
   return state;
@@ -382,4 +400,48 @@ test('run program: saves, sends args and stdin, and shows output and compile err
   await page.getByRole('button', { name: 'Run program' }).click();
   await expect(page.locator('#program-output .ran-at')).toContainText('Compilation failed');
   await expect(page.locator('.program-stream.stderr')).toContainText('cannot find symbol');
+});
+
+test('changed lines are marked against the latest commit, or an earlier one', async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  const summary = page.locator('#diff-summary');
+  const compare = page.getByLabel('Compare with');
+  await expect(summary).toHaveText('unchanged since last commit');
+  await expect(compare).toHaveValue('HEAD');
+  await expect(compare.locator('option').first()).toHaveText('Latest commit (aaaaaaa)');
+  await expect(page.locator('.cm-diff-mark')).toHaveCount(0);
+
+  // Typing updates the marks before saving.
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 {\n  int add(int a, int b) { return a + b; }\n}\n'));
+  await expect(summary).toHaveText('+3 −1 vs last commit');
+  await expect(page.locator('.cm-diff-mark.modified')).toHaveCount(3);
+  await expect(page.locator('.cm-diff-mark.modified').first()).toHaveAttribute('title', 'Was:\nclass Q1 {}');
+  await expect(page.locator('.CodeMirror-code .cm-diff-modified')).toHaveCount(3);
+
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.setValue('class Q1 {\n  int add(int a, int b) { return a + b; }\n}\n// done\n'));
+  await expect(summary).toHaveText('+4 −1 vs last commit');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('#dirty-dot')).toBeHidden();
+
+  // Committing moves "last commit" up, so nothing is marked.
+  await page.getByRole('button', { name: 'Commit & push' }).click();
+  await page.locator('#commit-message').fill('Solve Q1');
+  await page.locator('#commit-confirm').click();
+  await expect(page.locator('#notice')).toContainText('Pushed def5678');
+  await expect(summary).toHaveText('unchanged since last commit');
+  await expect(page.locator('.cm-diff-mark')).toHaveCount(0);
+  await expect(page.locator('.tree-mark.modified')).toHaveCount(0);
+
+  // An earlier commit marks the lines and the files changed since then.
+  await compare.selectOption({ label: 'aaaaaaa · Template update' });
+  await expect(summary).toHaveText('+4 −1 vs aaaaaaa');
+  await expect(page.locator('.cm-diff-mark.modified')).toHaveCount(4);
+  await expect(page.locator('.tree-mark.modified')).toHaveAttribute('title', 'Changed since aaaaaaa');
+
+  await compare.selectOption({ label: 'Nothing' });
+  await expect(summary).toHaveText('');
+  await expect(page.locator('.cm-diff-mark')).toHaveCount(0);
+  await expect(page.locator('.tree-mark.modified')).toHaveCount(0);
 });

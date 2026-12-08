@@ -1,8 +1,10 @@
 import { WorkspaceModel } from './model.js';
 import { WorkspaceView } from './view.js';
+import { diffLines } from './lineDiff.js';
 
 const AUTORUN_KEY = 'hw.workspace.autorun';
 const SOLUTION_KEY = 'hw.workspace.showSolution';
+const DIFF_DEBOUNCE_MS = 150;
 
 function readAutorun() {
   try { return localStorage.getItem(AUTORUN_KEY) === '1'; } catch { return false; }
@@ -34,6 +36,9 @@ class WorkspaceController {
     this._runningProgram = false;
     this._showSolution = readShowSolution();
     this._comments = []; // posted PR review comments
+    this._diffBase = 'HEAD'; // 'HEAD' (follows new commits), '' (off) or a commit sha
+    this._baseFiles = new Map(); // `${sha}\0${path}` -> base-file response; commits don't change
+    this._diffTimer = null;
   }
 
   async init() {
@@ -71,6 +76,7 @@ class WorkspaceController {
       solutionAvailable: this._status.solutionAvailable,
       showSolution: this._showSolution,
       onShowSolutionChange: on => this._onShowSolutionChange(on),
+      onDiffBaseChange: value => this._onDiffBaseChange(value),
       onOpenFile: path => this._openFile(path),
       onEdit: value => this._onEdit(value),
       onSave: () => this._save(),
@@ -89,6 +95,7 @@ class WorkspaceController {
     } else if (this._status.editableFiles.length === 0 && !this._status.locked) {
       this._view.showNotice('Your instructor hasn\'t marked any files as editable yet. You can still browse files and run the tests.');
     }
+    await this._loadCommits();
     await this._refreshTree();
     this._renderSync();
     const { latest } = await this._model.getTests();
@@ -108,9 +115,63 @@ class WorkspaceController {
 
   async _refreshTree() {
     const { tree } = await this._model.getTree();
-    const modified = new Set((this._status.changes ?? []).map(c => c.path));
-    this._view.renderTree(tree, this._editable, modified);
+    let modified = new Set((this._status.changes ?? []).map(c => c.path));
+    let title = 'Changed since last commit';
+    // Against the latest commit that is just the uncommitted changes.
+    if (this._diffBase && this._diffBase !== 'HEAD') {
+      try {
+        modified = new Set((await this._model.getDiff(this._diffBase)).files);
+        title = `Changed since ${this._diffBase.slice(0, 7)}`;
+      } catch { /* keep the uncommitted changes */ }
+    }
+    this._view.renderTree(tree, this._editable, modified, title);
     if (this._file) this._view.setActiveFile(this._file.path);
+  }
+
+  // Fills "Compare with". Without history the latest commit is still offered.
+  async _loadCommits() {
+    try {
+      const { commits } = await this._model.getCommits();
+      this._diffBase = this._view.setCommits(commits, this._diffBase);
+    } catch { /* keep the options there are */ }
+  }
+
+  // The commit sha to compare with, or '' for none.
+  _baseSha() {
+    return this._diffBase === 'HEAD' ? (this._status.headSha ?? '') : this._diffBase;
+  }
+
+  async _onDiffBaseChange(value) {
+    this._diffBase = value;
+    await this._refreshTree();
+    await this._loadBase();
+  }
+
+  // Fetches the open file as it was at the compared commit, then marks the changes.
+  async _loadBase() {
+    if (!this._file) return;
+    const { path } = this._file;
+    const sha = this._baseSha();
+    this._file.base = undefined;
+    if (sha && this._file.text) {
+      const key = `${sha}\0${path}`;
+      try {
+        if (!this._baseFiles.has(key)) this._baseFiles.set(key, await this._model.getBaseFile(sha, path));
+      } catch { /* no marks */ }
+      if (this._file?.path !== path || this._baseSha() !== sha) return;
+      const data = this._baseFiles.get(key);
+      this._file.base = typeof data?.content === 'string' ? data.content : data?.missing ? null : undefined;
+      this._file.baseLabel = this._diffBase === 'HEAD' ? 'last commit' : sha.slice(0, 7);
+    }
+    this._renderDiff();
+  }
+
+  _renderDiff() {
+    clearTimeout(this._diffTimer);
+    const file = this._file;
+    if (!file || file.base === undefined) return this._view.renderDiff(null);
+    const diff = diffLines(file.base, file.current);
+    this._view.renderDiff({ ...diff, label: file.baseLabel, missing: file.base === null });
   }
 
   _renderSync() {
@@ -135,7 +196,8 @@ class WorkspaceController {
     try {
       const data = await this._model.getFile(path);
       const editable = !!data.editable && typeof data.content === 'string';
-      this._file = { path, saved: data.content ?? '', current: data.content ?? '', editable };
+      const text = typeof data.content === 'string';
+      this._file = { path, saved: data.content ?? '', current: data.content ?? '', editable, text, base: undefined };
       this._view.setActiveFile(path);
       this._view.selectMainClass(path);
       this._view.renderFile(path, data, { editable, writable: !this._status.locked, asAdmin: this._status.asAdmin });
@@ -145,6 +207,7 @@ class WorkspaceController {
       this._view.showNotice(err.message, { error: true });
       return;
     }
+    await this._loadBase();
     await this._loadSolution();
   }
 
@@ -206,6 +269,8 @@ class WorkspaceController {
     if (!this._file?.editable) return;
     this._file.current = value;
     this._view.renderDirty(this._isDirty());
+    clearTimeout(this._diffTimer);
+    this._diffTimer = setTimeout(() => this._renderDiff(), DIFF_DEBOUNCE_MS);
   }
 
   // Returns true when there was nothing to save or the save succeeded.
@@ -329,6 +394,7 @@ class WorkspaceController {
   async _reloadAfterSync() {
     const path = this._file?.path;
     this._file = null;
+    await this._loadCommits();
     await this._refreshStatus();
     if (path) await this._openFile(path);
   }

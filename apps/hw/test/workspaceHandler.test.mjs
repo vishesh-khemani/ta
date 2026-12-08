@@ -462,3 +462,70 @@ test('run before cloning is a 404', async () => {
     assert.equal(res.status, 404);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('commits lists the history newest first', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1.java'), 'class Q1 { add }\n');
+    git(wsDir, '-c', 'user.name=alice', '-c', 'user.email=a@a', 'commit', '--quiet', '-am', 'Start Q1');
+    const res = await call(handler.commits(), { url: `${base}/commits` });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.commits.map(c => [c.subject, c.author]), [['Start Q1', 'alice'], ['init', 't']]);
+    assert.equal(res.body.commits[0].sha, git(wsDir, 'rev-parse', 'HEAD'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('diff lists files changed since a commit, uncommitted and untracked included', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    const init = git(wsDir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1Test.java'), 'class Q1Test { more }\n');
+    git(wsDir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'template update');
+    const head = git(wsDir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1.java'), 'class Q1 { add }\n');
+    fs.writeFileSync(path.join(wsDir, 'notes.txt'), 'hi\n');
+
+    const sinceInit = await call(handler.diff(), { url: `${base}/diff?base=${init}` });
+    assert.equal(sinceInit.status, 200, JSON.stringify(sinceInit.body));
+    assert.deepEqual(sinceInit.body.files, ['notes.txt', 'src/Q1.java', 'src/Q1Test.java']);
+    const sinceHead = await call(handler.diff(), { url: `${base}/diff?base=${head}` });
+    assert.deepEqual(sinceHead.body.files, ['notes.txt', 'src/Q1.java']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('base-file returns a file as it was at a commit', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    const init = git(wsDir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1.java'), 'class Q1 { add }\n');
+    const old = await call(handler.baseFile(), { url: `${base}/base-file?base=${init}&path=./src/Q1.java` });
+    assert.deepEqual(old.body, { content: 'class Q1 {}\n' });
+    const missing = await call(handler.baseFile(), { url: `${base}/base-file?base=${init}&path=src/New.java` });
+    assert.deepEqual(missing.body, { missing: true });
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('diff and base-file refuse anything but a commit sha in the workspace, and paths outside it', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    const init = git(wsDir, 'rev-parse', 'HEAD');
+    assert.equal((await call(handler.diff(), { url: `${base}/diff?base=HEAD` })).status, 400);
+    assert.equal((await call(handler.diff(), { url: `${base}/diff?base=--output=x` })).status, 400);
+    assert.equal((await call(handler.diff(), { url: `${base}/diff?base=${'0'.repeat(40)}` })).status, 404);
+    const blob = git(wsDir, 'rev-parse', 'HEAD:src/Q1.java');
+    assert.equal((await call(handler.baseFile(), { url: `${base}/base-file?base=${blob}&path=src/Q1.java` })).status, 404);
+    assert.equal((await call(handler.baseFile(), { url: `${base}/base-file?base=${init}&path=../x` })).status, 403);
+    assert.equal((await call(handler.baseFile(), { url: `${base}/base-file?base=${init}&path=.git/config` })).status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an admin can compare a student\'s workspace with a commit', async () => {
+  const { handler, root, wsDir } = await cloned();
+  try {
+    const init = git(wsDir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(wsDir, 'src', 'Q1.java'), 'class Q1 { add }\n');
+    const res = await call(handler.diff(), { url: `${base}/diff?base=${init}&user=${STUDENT}`, user: 'boss' });
+    assert.deepEqual(res.body.files, ['src/Q1.java']);
+    assert.equal((await call(handler.commits(), { url: `${base}/commits?user=${STUDENT}`, user: 'mallory' })).status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

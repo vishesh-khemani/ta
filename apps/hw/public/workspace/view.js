@@ -64,6 +64,9 @@ export class WorkspaceView {
         <button id="run-main-btn" title="Run a program's main method" hidden>Run program</button>
         <label><input type="checkbox" id="autorun"> Run tests on save</label>
         ${handlers.solutionAvailable ? '<label><input type="checkbox" id="show-solution"> Show solution</label>' : ''}
+        <label title="Mark lines that changed since this commit">Compare with
+          <select id="diff-base"><option value="HEAD">Latest commit</option><option value="">Nothing</option></select>
+        </label>
         <span class="spacer"></span>
         <span id="sync-status" class="status-pill"></span>
         <button id="pull-btn" hidden>Pull</button>
@@ -129,6 +132,8 @@ export class WorkspaceView {
     document.getElementById('run-main-btn').addEventListener('click', () => handlers.onRunProgram());
     document.getElementById('pull-btn').addEventListener('click', () => handlers.onPull());
     document.getElementById('commit-btn').addEventListener('click', () => handlers.onCommit());
+    const diffBase = document.getElementById('diff-base');
+    diffBase.addEventListener('change', () => handlers.onDiffBaseChange(diffBase.value));
     const autorun = document.getElementById('autorun');
     autorun.checked = handlers.autorun;
     autorun.addEventListener('change', () => handlers.onAutorunChange(autorun.checked));
@@ -150,12 +155,13 @@ export class WorkspaceView {
     });
   }
 
-  renderTree(tree, editable, modified) {
+  // modifiedTitle: what the M marks mean, e.g. 'Changed since abc1234'.
+  renderTree(tree, editable, modified, modifiedTitle = 'Changed since last commit') {
     const el = document.getElementById('file-tree');
     const openDirs = new Set([...el.querySelectorAll('details.tree-dir[open] > summary')].map(s => s.textContent));
     el.innerHTML = renderFileTree(tree, {
       fileExtra: node => {
-        if (modified.has(node.path)) return '<span class="tree-mark modified" title="Changed since last commit">M</span>';
+        if (modified.has(node.path)) return `<span class="tree-mark modified" title="${escapeHtml(modifiedTitle)}">M</span>`;
         if (editable.has(node.path)) return '<span class="tree-mark editable" title="You can edit this file">✎</span>';
         return '';
       },
@@ -180,6 +186,7 @@ export class WorkspaceView {
   renderFile(path, data, { editable, writable, asAdmin = false }) {
     const header = document.getElementById('editor-header');
     const banner = document.getElementById('readonly-banner');
+    this._editor.setDiffMarks([]);
     if (data.binary || data.tooBig) {
       header.innerHTML = `<span>${escapeHtml(path)}</span>`;
       banner.hidden = false;
@@ -189,6 +196,7 @@ export class WorkspaceView {
       return;
     }
     header.innerHTML = `<span id="editor-path">${escapeHtml(path)}</span><span class="dirty-dot" id="dirty-dot" hidden>●</span>
+      <span class="diff-summary" id="diff-summary"></span>
       <span class="editor-actions">${editable ? '<button id="discard-btn" title="Restore the last committed version">Discard changes</button>' : ''}<button id="popout-btn" title="Open the saved version read-only in a new window">Open in new window</button></span>`;
     document.getElementById('discard-btn')?.addEventListener('click', () => this._handlers.onDiscard());
     document.getElementById('popout-btn').addEventListener('click', () => this._handlers.onPopOut(path));
@@ -200,6 +208,38 @@ export class WorkspaceView {
     this._editor.load(data.content);
     this._editor.setReadOnly(!editable);
     this._editor.refresh();
+  }
+
+  // Fills "Compare with": the latest commit (followed as new commits land),
+  // nothing, then older commits by sha. `selected` is 'HEAD', '' or a sha.
+  setCommits(commits, selected) {
+    const select = document.getElementById('diff-base');
+    const [head, ...older] = commits;
+    const label = c => `${c.sha.slice(0, 7)} · ${truncate(c.subject, 40)}`;
+    select.innerHTML = `<option value="HEAD">Latest commit${head ? ` (${escapeHtml(head.sha.slice(0, 7))})` : ''}</option>
+      <option value="">Nothing</option>
+      ${older.length ? `<optgroup label="Earlier commits">${older.map(c =>
+        `<option value="${escapeHtml(c.sha)}" title="${escapeHtml(`${c.subject} — ${c.author}, ${formatDate(c.date)}`)}">${escapeHtml(label(c))}</option>`).join('')}</optgroup>` : ''}`;
+    select.value = [...select.options].some(o => o.value === selected) ? selected : 'HEAD';
+    return select.value;
+  }
+
+  // diff: { marks, added, removed, label, missing } from the controller, or
+  // null to clear. label names the commit, e.g. 'abc1234'.
+  renderDiff(diff) {
+    const summary = document.getElementById('diff-summary');
+    if (!diff) {
+      this._editor.setDiffMarks([]);
+      if (summary) summary.textContent = '';
+      return;
+    }
+    this._editor.setDiffMarks(diff.marks.map(m => ({ ...m, title: m.removed && diffTitle(m) })));
+    if (!summary) return;
+    summary.title = `Compared with ${diff.label}`;
+    summary.innerHTML = diff.missing ? `new since ${escapeHtml(diff.label)}`
+      : diff.added || diff.removed
+        ? `<span class="diff-add">+${diff.added}</span> <span class="diff-del">−${diff.removed}</span> vs ${escapeHtml(diff.label)}`
+        : `unchanged since ${escapeHtml(diff.label)}`;
   }
 
   setSolutionVisible(visible) {
@@ -459,6 +499,19 @@ function githubHtml(html) {
     }
   }
   return template.content;
+}
+
+const MAX_TITLE_LINES = 15;
+
+// Hover text for a change mark: the lines it removed or replaced.
+function diffTitle({ type, removed }) {
+  const shown = removed.slice(0, MAX_TITLE_LINES);
+  const more = removed.length > shown.length ? `\n… ${removed.length - shown.length} more` : '';
+  return `${type === 'deleted' ? 'Deleted' : 'Was'}:\n${shown.join('\n')}${more}`;
+}
+
+function truncate(text, max) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 function formatDate(iso) {

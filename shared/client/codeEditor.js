@@ -42,6 +42,7 @@ export const TEMPLATES = {
 };
 
 const PLAIN_KEY = 'codeEditor.plain';
+const DIFF_GUTTER = 'cm-diff-gutter';
 
 // Plain-text mode swaps CodeMirror for the native textarea, which every screen
 // reader handles. The choice is per viewer; storage may be unavailable.
@@ -138,6 +139,7 @@ export class CodeEditor {
     });
     this._editor.on('change', () => this._emitChange());
     if (this._resizable) this._initResize();
+    this._applyDiffMarks();
   }
 
   _enterPlain() {
@@ -252,6 +254,39 @@ export class CodeEditor {
   clearLineWidgets() {
     for (const widget of this._widgets ?? []) widget.clear();
     this._widgets = [];
+  }
+
+  // Marks lines changed against an earlier version, in a gutter beside the
+  // line numbers (added only once a page uses it). marks: [{ line (0-based),
+  // type: 'added' | 'modified' | 'deleted', below?, title? }]; [] clears them.
+  // A 'deleted' mark sits above its line, or below it with `below`.
+  // Not shown in plain-text mode.
+  setDiffMarks(marks) {
+    this._diffMarks = marks;
+    this._applyDiffMarks();
+  }
+
+  _applyDiffMarks() {
+    const cm = this._editor;
+    if (!cm || !this._diffMarks) return;
+    cm.operation(() => {
+      if (!cm.getOption('gutters').includes(DIFF_GUTTER)) cm.setOption('gutters', ['CodeMirror-linenumbers', DIFF_GUTTER]);
+      cm.clearGutter(DIFF_GUTTER);
+      for (const handle of this._diffLines ?? []) {
+        cm.removeLineClass(handle, 'background', 'cm-diff-added');
+        cm.removeLineClass(handle, 'background', 'cm-diff-modified');
+      }
+      this._diffLines = [];
+      const last = cm.lineCount() - 1;
+      for (const { line, type, below, title } of this._diffMarks) {
+        if (line < 0 || line > last) continue;
+        const el = document.createElement('div');
+        el.className = `cm-diff-mark ${type}${below ? ' below' : ''}`;
+        if (title) el.title = title;
+        cm.setGutterMarker(line, DIFF_GUTTER, el);
+        if (type !== 'deleted') this._diffLines.push(cm.addLineClass(line, 'background', `cm-diff-${type}`));
+      }
+    });
   }
 
   scrollToLine(line) {

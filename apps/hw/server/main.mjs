@@ -191,6 +191,9 @@ router.addRoute('POST', ws('/run'), workspaceHandler.runProgram());
 router.addRoute('POST', ws('/commit'), workspaceHandler.commit());
 router.addRoute('GET', ws('/solution-file'), workspaceHandler.solutionFile());
 router.addRoute('GET', ws('/feedback'), workspaceHandler.feedback());
+router.addRoute('GET', ws('/commits'), workspaceHandler.commits());
+router.addRoute('GET', ws('/diff'), workspaceHandler.diff());
+router.addRoute('GET', ws('/base-file'), workspaceHandler.baseFile());
 
 router.addRoute('GET', () => true, fileHandler.handle());
 

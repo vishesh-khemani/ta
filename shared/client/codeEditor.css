@@ -64,3 +64,18 @@ textarea.code-editor-plain:focus {
   outline: none;
   border-color: var(--primary);
 }
+
+/* Change gutter (CodeEditor.setDiffMarks): lines changed since an earlier version */
+.cm-diff-gutter { width: 5px; }
+.cm-diff-mark { position: relative; width: 3px; height: 1.45em; margin-left: 1px; }
+.cm-diff-mark.added { background: #22c55e; }
+.cm-diff-mark.modified { background: #3b82f6; }
+.cm-diff-mark.deleted { cursor: help; }
+.cm-diff-mark.deleted::after {
+  content: ''; position: absolute; left: -1px; top: -5px;
+  border-left: 6px solid #ef4444; border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+}
+.cm-diff-mark.deleted.below::after { top: auto; bottom: -5px; }
+.cm-diff-mark[title] { cursor: help; }
+.cm-diff-added { background: #f0fdf4; }
+.cm-diff-modified { background: #eff6ff; }

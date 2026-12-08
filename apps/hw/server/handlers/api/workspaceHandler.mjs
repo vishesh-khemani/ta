@@ -4,7 +4,7 @@ import { join, dirname, sep } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
 import {
-  buildTree, readRepoFile, writeRepoFile, normalizeRepoPath, resolveRepoPath, RepoPathError,
+  buildTree, readRepoFile, writeRepoFile, normalizeRepoPath, resolveRepoPath, RepoPathError, MAX_FILE_BYTES,
 } from '../../../../../shared/server/repoFiles.mjs';
 import { findMainClasses as defaultFindMainClasses, checkRunInput } from '../../../../../shared/server/tests/mainRunner.mjs';
 import { testDelta, summarize } from '../../testDelta.mjs';
@@ -14,6 +14,8 @@ const GIT_TIMEOUT_MS = 2 * 60 * 1000;
 const GITHUB_USER = /^[A-Za-z0-9-]+$/;
 const SOLUTION_REFRESH_MS = 5 * 60 * 1000;
 const FEEDBACK_TTL_MS = 60 * 1000;
+const MAX_COMMITS = 50;
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
 // GitHub logins are case-insensitive.
 function isSameGithubUser(a, b) {
@@ -109,6 +111,9 @@ export class WorkspaceHandler {
   commit()    { return this._wrap((req, res, ws) => this._commit(req, res, ws)); }
   solutionFile() { return this._wrap((req, res, ws) => this._solutionFile(req, res, ws)); }
   feedback()  { return this._wrap((req, res, ws) => this._feedback(req, res, ws)); }
+  commits()   { return this._wrap((req, res, ws) => this._commits(req, res, ws)); }
+  diff()      { return this._wrap((req, res, ws) => this._diff(req, res, ws)); }
+  baseFile()  { return this._wrap((req, res, ws) => this._baseFile(req, res, ws)); }
 
   _wrap(fn) {
     return async (req, res) => {
@@ -483,6 +488,63 @@ export class WorkspaceHandler {
       this._feedbackCache.set(ws.key, { data, expires: Date.now() + FEEDBACK_TTL_MS });
     }
     this._json(res, 200, { ...data, prUrl: ws.prUrl });
+  }
+
+  // The latest commits, newest first, to compare the workspace against.
+  async _commits(req, res, ws) {
+    this._requireCloned(ws);
+    const out = await this._git(ws, ['log', `-n${MAX_COMMITS}`, '--format=%H%x1f%an%x1f%cI%x1f%s']);
+    const commits = out.split('\n').filter(Boolean).map(line => {
+      const [sha, author, date, subject] = line.split('\x1f');
+      return { sha, author, date, subject };
+    });
+    this._json(res, 200, { commits });
+  }
+
+  // ?base= as a full commit sha in this workspace's history, else an HttpError.
+  async _baseCommit(ws, url) {
+    const base = url.searchParams.get('base') ?? '';
+    if (!COMMIT_SHA.test(base)) throw new HttpError(400, 'base must be a commit sha');
+    try {
+      await runGit(['cat-file', '-e', `${base}^{commit}`], { cwd: ws.dir, timeout: GIT_TIMEOUT_MS });
+    } catch {
+      throw new HttpError(404, 'no such commit');
+    }
+    return base;
+  }
+
+  // Paths whose working-tree content differs from the base commit, untracked
+  // files included. Paths deleted since the base are listed too.
+  async _diff(req, res, ws) {
+    this._requireCloned(ws);
+    const base = await this._baseCommit(ws, new URL(req.url, 'http://localhost'));
+    const files = await this._lock(ws.key, async () => {
+      const tracked = await this._git(ws, ['diff', '--name-only', '-z', '--no-renames', base, '--']);
+      const untracked = await this._git(ws, ['ls-files', '--others', '--exclude-standard', '-z']);
+      return [...new Set([...tracked.split('\0'), ...untracked.split('\0')].filter(Boolean))].sort();
+    });
+    this._json(res, 200, { base, files });
+  }
+
+  // A file as it was at the base commit: { content } | { missing } | { binary } | { tooBig }.
+  async _baseFile(req, res, ws) {
+    this._requireCloned(ws);
+    const url = new URL(req.url, 'http://localhost');
+    const base = await this._baseCommit(ws, url);
+    const relPath = normalizeRepoPath(url.searchParams.get('path') ?? '');
+    if (!relPath) throw new HttpError(403, 'forbidden');
+    const object = `${base}:${relPath}`;
+    let size;
+    try {
+      const { stdout } = await runGit(['cat-file', '-s', object], { cwd: ws.dir, timeout: GIT_TIMEOUT_MS });
+      size = parseInt(stdout, 10);
+    } catch {
+      return this._json(res, 200, { missing: true });
+    }
+    if (size > MAX_FILE_BYTES) return this._json(res, 200, { tooBig: true });
+    const { stdout: buf } = await runGit(['cat-file', 'blob', object], { cwd: ws.dir, timeout: GIT_TIMEOUT_MS, encoding: 'buffer', maxBuffer: MAX_FILE_BYTES + 1 });
+    if (buf.subarray(0, 8000).includes(0)) return this._json(res, 200, { binary: true });
+    this._json(res, 200, { content: buf.toString('utf8') });
   }
 
   async _listTests(req, res, ws) {

@@ -39,4 +39,7 @@ export class WorkspaceModel {
   commit(message)       { return this._request('/commit', { method: 'POST', body: { message } }); }
   getFeedback(refresh = false) { return this._request(`/feedback${refresh ? '?refresh=true' : ''}`); }
   getSolutionFile(path) { return this._request(`/solution-file?path=${encodeURIComponent(path)}`); }
+  getCommits()          { return this._request('/commits'); }
+  getDiff(base)         { return this._request(`/diff?base=${encodeURIComponent(base)}`); }
+  getBaseFile(base, path) { return this._request(`/base-file?base=${encodeURIComponent(base)}&path=${encodeURIComponent(path)}`); }
 }
