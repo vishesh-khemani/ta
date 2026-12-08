@@ -251,7 +251,7 @@ test('callback: redirects with token after successful OAuth', async () => {
 
   assert.equal(statusCode, 302);
   assert.ok(location.startsWith('http://localhost:5000/after?token='));
-  assert.ok(cookie.includes('auth_session=new-session-id'));
+  assert.ok([].concat(cookie).some(c => c.includes('auth_session=new-session-id')));
   const payload = jwt.verify(location.split('?token=')[1], JWT_SECRET);
   assert.equal(payload.github_username, 'alice');
   assert.ok(db.getUser('alice'), 'user was created in DB');
