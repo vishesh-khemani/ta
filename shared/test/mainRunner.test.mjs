@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { findMainClasses, runMavenMain, checkRunInput, compileLog } from '../server/tests/mainRunner.mjs';
+import { findMainClasses, runMain, checkRunInput, compileLog } from '../server/tests/mainRunner.mjs';
 
 function project(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'main-runner-test-'));
@@ -25,8 +25,8 @@ test('findMainClasses: finds packaged and default-package mains under src/main/j
   });
   try {
     assert.deepEqual(findMainClasses(root), [
-      { path: 'src/main/java/Plain.java', className: 'Plain', projectDir: '' },
-      { path: 'src/main/java/edu/hw/App.java', className: 'edu.hw.App', projectDir: '' },
+      { path: 'src/main/java/Plain.java', className: 'Plain', projectDir: '', language: 'java' },
+      { path: 'src/main/java/edu/hw/App.java', className: 'edu.hw.App', projectDir: '', language: 'java' },
     ]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
@@ -38,7 +38,7 @@ test('findMainClasses: reports the Maven project a nested main belongs to', () =
   });
   try {
     assert.deepEqual(findMainClasses(root), [
-      { path: 'q1/src/main/java/Main.java', className: 'Main', projectDir: 'q1' },
+      { path: 'q1/src/main/java/Main.java', className: 'Main', projectDir: 'q1', language: 'java' },
     ]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
@@ -50,13 +50,13 @@ test('findMainClasses: no pom.xml means nothing to run', () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('runMavenMain: refuses a path that is not a main class, without starting Docker', async () => {
+test('runMain: refuses a path that is not a main class, without starting Docker', async () => {
   const root = project({
     'pom.xml': '<project/>',
     'src/main/java/Main.java': 'class Main { public static void main(String[] a) {} }',
   });
   try {
-    const result = await runMavenMain(root, { path: 'src/main/java/Other.java' });
+    const result = await runMain(root, { path: 'src/main/java/Other.java' });
     assert.equal(result.inputError, true);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /no main method/);
@@ -86,4 +86,20 @@ test('compileLog: drops JVM chatter and Maven\'s generic advice', () => {
   ].join('\n');
   assert.equal(compileLog(log), '[ERROR] COMPILATION ERROR : \n[ERROR] /sandbox/src/main/java/A.java:[1,2] cannot find symbol');
   assert.equal(compileLog('plain failure\n'), 'plain failure');
+});
+
+test('findMainClasses: C++ files that define main, skipping tests and library code', () => {
+  const root = project({
+    'hw2/CMakeLists.txt': 'project(hw2)',
+    'hw2/src/q1_main.cpp': '#include "q1.h"\nint main(int argc, char* argv[]) { return run(argc, argv); }\n',
+    'hw2/src/q1.cpp': 'int run(int, char**) { return 0; }\n',
+    'hw2/tests/q1_test.cpp': 'int main() {}\n',
+    'hw2/build/stale_main.cpp': 'int main() {}\n',
+    'loose_main.cpp': 'int main() {}\n',
+  });
+  try {
+    assert.deepEqual(findMainClasses(root), [
+      { path: 'hw2/src/q1_main.cpp', className: 'src/q1_main.cpp', projectDir: 'hw2', language: 'cpp' },
+    ]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

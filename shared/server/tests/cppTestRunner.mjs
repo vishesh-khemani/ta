@@ -64,7 +64,7 @@ function collectCMakeLists(dir, results) {
   }
 }
 
-function isIgnoredDir(name) {
+export function isIgnoredDir(name) {
   return name === '.git' || name === 'build' || name === 'node_modules' ||
     name === '.grade-build' || name === '.grade-results' || name.startsWith('cmake-build-');
 }
@@ -119,7 +119,7 @@ async function runOneProject(repoDir, projectDir) {
   }
 }
 
-function findSourceFiles(dir) {
+export function findSourceFiles(dir) {
   const results = [];
   collectSourceFiles(dir, results);
   return results;
@@ -141,7 +141,7 @@ function collectSourceFiles(dir, results) {
   }
 }
 
-function isTestFile(path) {
+export function isTestFile(path) {
   return /_test\.(cpp|cc)$/.test(path);
 }
 
@@ -150,7 +150,7 @@ export function definesMain(source) {
   return /^\s*int\s+main\s*\(/m.test(code);
 }
 
-function shQuote(path) {
+export function shQuote(path) {
   return `'${path.replace(/'/g, `'\\''`)}'`;
 }
 

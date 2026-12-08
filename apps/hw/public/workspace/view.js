@@ -93,7 +93,7 @@ export class WorkspaceView {
           <div id="grader-feedback"></div>
           <div id="program-run" hidden>
             <h2>Run program</h2>
-            <label class="run-field">Main class
+            <label class="run-field">Program
               <select id="main-select"></select>
             </label>
             <label class="run-field">Arguments

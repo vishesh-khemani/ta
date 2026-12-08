@@ -62,7 +62,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
       feedbackCalls.push([org, repo, prUrl]);
       return { reviews: [{ id: 1, bodyHtml: '<p>Graded</p>' }], comments: [{ id: 2, path: 'src/Q1.java', line: 1 }] };
     },
-    findMainClasses: dir => (fs.existsSync(path.join(dir, 'src', 'Q1.java')) ? [{ path: 'src/Q1.java', className: 'Q1', projectDir: '' }] : []),
+    findMainClasses: dir => (fs.existsSync(path.join(dir, 'src', 'Q1.java')) ? [{ path: 'src/Q1.java', className: 'Q1', projectDir: '', language: 'java' }] : []),
     runMain: async (dir, opts) => {
       programRuns.push({ dir, opts, source: fs.readFileSync(path.join(dir, opts.path), 'utf8'), test: fs.readFileSync(path.join(dir, 'src', 'Q1Test.java'), 'utf8') });
       return { stdout: `hello ${opts.args.join(',')} ${opts.stdin}`, stderr: '', output: '', exitCode: 0, compileFailed: false, className: 'Q1' };
@@ -407,7 +407,7 @@ test('status lists the main classes once cloned', async () => {
   const { handler, root } = await cloned();
   try {
     const res = await call(handler.status(), { url: base });
-    assert.deepEqual(res.body.mainClasses, [{ path: 'src/Q1.java', className: 'Q1' }]);
+    assert.deepEqual(res.body.mainClasses, [{ path: 'src/Q1.java', className: 'Q1', language: 'java' }]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

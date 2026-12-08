@@ -88,7 +88,7 @@ export class WorkspaceHandler {
     this._authorEmail = authorEmail; // async (login) -> commit email
     this._runTests = runTests; // async (dir, { org, templateRepo }) -> shared test runner results
     this._runMain = runMain; // async (dir, { org, templateRepo, path, args, stdin }) -> program output
-    this._findMainClasses = findMainClasses; // (dir) -> [{ path, className }]
+    this._findMainClasses = findMainClasses; // (dir) -> [{ path, className, language }]
     this._lock = makeMutex();
     this._testSlot = makeSemaphore(maxConcurrentRuns);
     this._solutionFetchedAt = new Map(); // assignmentId -> ms
@@ -370,7 +370,7 @@ export class WorkspaceHandler {
   }
 
   _mainClasses(ws) {
-    return this._findMainClasses(ws.dir).map(({ path, className }) => ({ path, className }));
+    return this._findMainClasses(ws.dir).map(({ path, className, language }) => ({ path, className, language }));
   }
 
   // Copies the workspace (without .git) to a fresh scratch directory under

@@ -3,7 +3,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
 import { runTests, findPomRoots, warmMavenCache } from '../../../shared/server/tests/testRunner.mjs';
-import { runMavenMain } from '../../../shared/server/tests/mainRunner.mjs';
+import { runMain } from '../../../shared/server/tests/mainRunner.mjs';
 import { runGit } from './git.mjs';
 
 // Student code only ever runs in the shared Docker sandbox, which has no
@@ -43,7 +43,7 @@ export function makeWorkspaceRunners({ templateUrl }) {
     },
     runMain: async (dir, { org, templateRepo, path, args, stdin }) => {
       await warmFor(dir, org, templateRepo);
-      return runMavenMain(dir, { path, args, stdin });
+      return runMain(dir, { path, args, stdin });
     },
   };
 }
