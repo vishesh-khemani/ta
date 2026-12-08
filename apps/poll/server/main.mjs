@@ -72,7 +72,7 @@ async function reportSessionEnd(session) {
   const counts = getAnswerCounts();
   const totalQuestions = getQuestionCount();
   resetAnswerCounts();
-  if (counts.size === 0) return;
+  if (counts.size <= 1) return; // no report for an empty or single-student session (e.g. a solo test run)
   try {
     await sendSessionReport({ session, counts, totalQuestions, to: REPORT_EMAIL });
   } catch (err) {
