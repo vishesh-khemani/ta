@@ -43,6 +43,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `GET/PATCH` | `/api/courses/:id` | Get or update a course |
 | `GET` | `/api/courses/:id/people` | List people enrolled in course |
 | `POST` | `/api/courses/:id/people` | Add a person to a course by GitHub username. A student (role `Student` or none) is also invited to the course org; the response's `orgMembership` is `active`, `pending` or `skipped` (see [Org membership](#org-membership)) |
+| `POST` | `/api/courses/:id/people/bulk` | Add up to 500 people: `{ people: [{ github_user, role }] }`. People already enrolled (matched case-insensitively) just get the new role; students are invited to the org. Returns `{ results }`, one per entry, each with a `status` (`added`, `updated`, `unchanged`, `invalid`, `duplicate`) and `orgMembership` |
 | `GET` | `/api/courses/:id/org-policy` | Whether the course org is set up for org invites: `{ orgPolicy: { baseRepoPermission, ok } }` |
 | `DELETE` | `/api/courses/:id/people/:personId` | Remove a person from a course |
 | `GET` | `/api/courses/:id/assignments` | List assignments |
@@ -72,7 +73,7 @@ Each course has its own GitHub organization: its template repos and every studen
 
    A token without org-member rights still works for everything else: hw logs `[org]` errors and sends one repo invitation per assignment instead.
 5. **Create the course in hw** with the org's name as `github_org`. Open the admin course page: if it shows a yellow warning about the base repository permission, step 2 isn't done yet, or the token can't read the org's settings.
-6. **Add the roster.** Adding a student (role *Student* or none) sends them the org invitation right away. TAs and teachers go in the course's collaborators instead; they don't need to be org members.
+6. **Add the roster.** Adding a student (role *Student* or none) sends them the org invitation right away. To add a whole class, open *Add many people* on the admin course page and paste GitHub usernames, one per line (a spreadsheet column with a header row works). A role after a username (`alice, TA`) overrides the default role. Problem lines are listed before you add, and the results show who was added, who was already enrolled and who was invited to the org. TAs and teachers go in the course's collaborators instead; they don't need to be org members.
 
 To check the setup end to end, add a spare GitHub account as a student, accept the org invitation at `https://github.com/orgs/<org>/invitation`, and accept an assignment from the hw home page. No repo invitation should arrive, and the account should be able to push to its repo right away.
 

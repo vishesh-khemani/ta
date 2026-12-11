@@ -1,4 +1,5 @@
 import { renderUserBadge } from '/user.js';
+import { parseRoster } from './rosterParse.js';
 
 const ROLE_OPTIONS = ['Student', 'TA', 'Teacher', 'Observer', 'Lurker'];
 const DEFAULT_ROLE = 'Student';
@@ -130,7 +131,71 @@ export class CourseDetailView {
         <p id="add-error" class="form-error"></p>
         <p id="add-status" class="form-status"></p>
       </form>
+      <details class="bulk-add" id="bulk-add">
+        <summary>Add many people</summary>
+        <p class="bulk-help">One person per line, or several usernames on a line. Add a role on a line
+          (<code>alice, TA</code>) to override the default. <code>@names</code>, GitHub profile links and
+          a header row are fine, so you can paste a spreadsheet column. Anyone already enrolled just gets the new role.</p>
+        <textarea id="bulk-text" rows="8" spellcheck="false" placeholder="alice&#10;bob&#10;carol, TA" aria-label="GitHub usernames, one per line"></textarea>
+        <div class="form-row">
+          <label class="bulk-role">Default role
+            <select id="bulk-role">
+              <option value="">No role</option>
+              ${ROLE_OPTIONS.map(r => `<option value="${escapeHtml(r)}"${r === DEFAULT_ROLE ? ' selected' : ''}>${escapeHtml(r)}</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" id="bulk-submit" class="action-btn" disabled>Add people</button>
+          <span id="bulk-preview" class="bulk-preview"></span>
+        </div>
+        <ul id="bulk-problems" class="bulk-problems"></ul>
+        <p id="bulk-error" class="form-error"></p>
+        <div id="bulk-results"></div>
+      </details>
     `;
+  }
+
+  // handler(people) -> results from the bulk endpoint. Parses as the admin
+  // types, so problems show before anything is sent.
+  onBulkAdd(handler) {
+    const text = document.getElementById('bulk-text');
+    const role = document.getElementById('bulk-role');
+    const submit = document.getElementById('bulk-submit');
+    const preview = document.getElementById('bulk-preview');
+    const problemsEl = document.getElementById('bulk-problems');
+    const errorEl = document.getElementById('bulk-error');
+    const resultsEl = document.getElementById('bulk-results');
+    let parsed = { people: [], problems: [] };
+
+    const update = () => {
+      parsed = parseRoster(text.value, { roles: ROLE_OPTIONS, defaultRole: role.value || null });
+      const n = parsed.people.length;
+      submit.disabled = n === 0;
+      submit.textContent = n ? `Add ${n} ${n === 1 ? 'person' : 'people'}` : 'Add people';
+      preview.textContent = parsed.problems.length
+        ? `${parsed.problems.length} line${parsed.problems.length === 1 ? '' : 's'} to fix (skipped if you add now)` : '';
+      problemsEl.innerHTML = parsed.problems.map(p =>
+        `<li>Line ${p.line}: <code>${escapeHtml(p.text)}</code> — ${escapeHtml(p.error)}</li>`).join('');
+    };
+    text.addEventListener('input', update);
+    role.addEventListener('change', update);
+
+    submit.addEventListener('click', async () => {
+      if (parsed.people.length === 0) return;
+      errorEl.textContent = '';
+      resultsEl.innerHTML = '';
+      submit.disabled = true;
+      submit.textContent = `Adding ${parsed.people.length}…`;
+      try {
+        const results = await handler(parsed.people);
+        resultsEl.innerHTML = renderBulkResults(results);
+        // Keep only what still needs fixing in the box.
+        const failed = new Set(results.filter(r => r.status === 'invalid').map(r => r.github_user));
+        text.value = parsed.problems.map(p => p.text).concat([...failed]).join('\n');
+      } catch (err) {
+        errorEl.textContent = err.message;
+      }
+      update();
+    });
   }
 
   onRemove(handler) {
@@ -164,6 +229,40 @@ export class CourseDetailView {
   showError(msg) {
     this._courseHeader.innerHTML = `<p style="color:#c00">${escapeHtml(msg)}</p>`;
   }
+}
+
+const BULK_STATUS = {
+  added: 'Added',
+  updated: 'Role updated',
+  unchanged: 'Already enrolled',
+  duplicate: 'Listed twice',
+  invalid: 'Not added',
+};
+
+const ORG_STATUS = {
+  active: 'In the org',
+  pending: 'Invited to the org',
+  skipped: 'Not invited',
+};
+
+function renderBulkResults(results) {
+  const counts = {};
+  for (const r of results) counts[r.status] = (counts[r.status] ?? 0) + 1;
+  const summary = Object.keys(BULK_STATUS).filter(s => counts[s])
+    .map(s => `${BULK_STATUS[s]}: ${counts[s]}`).join(' · ');
+  // A student who wasn't invited will get one repo invitation per assignment.
+  const notInvited = results.filter(r => r.orgMembership === 'skipped' && (!r.role || r.role.toLowerCase() === 'student')).length;
+  return `<p class="bulk-summary">${escapeHtml(summary)}</p>
+    ${notInvited ? `<p class="bulk-note">${notInvited} student${notInvited === 1 ? ' wasn\'t' : 's weren\'t'} invited to the GitHub org (see the server log for <code>[org]</code> errors, or the org settings warning above). They'll get a repo invitation per assignment instead.</p>` : ''}
+    <table class="bulk-results">
+      <thead><tr><th>GitHub</th><th>Role</th><th>Result</th><th>GitHub org</th></tr></thead>
+      <tbody>${results.map(r => `<tr class="bulk-${escapeHtml(r.status)}">
+        <td>${escapeHtml(r.github_user)}</td>
+        <td>${escapeHtml(r.role ?? '')}</td>
+        <td>${escapeHtml(BULK_STATUS[r.status] ?? r.status)}${r.error ? ` — ${escapeHtml(r.error)}` : ''}</td>
+        <td>${r.orgMembership && (r.orgMembership !== 'skipped' || !r.role || r.role.toLowerCase() === 'student') ? escapeHtml(ORG_STATUS[r.orgMembership] ?? r.orgMembership) : ''}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
 }
 
 function escapeHtml(str) {

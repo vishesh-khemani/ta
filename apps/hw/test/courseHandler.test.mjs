@@ -3213,3 +3213,82 @@ test('courseHandler getOrgPolicy: admin only', async () => {
   await handler.getOrgPolicy()(makeReq({ url: '/api/courses/1/org-policy', username: 'student' }), res);
   assert.equal(get().statusCode, 403);
 });
+
+// bulk add
+
+async function bulkAdd(body, { githubClient = orgClient(), roster = [], username = ADMIN } = {}) {
+  const added = [];
+  const handler = makeHandler({
+    getCourse: (id) => (id === 1 ? { id: 1, github_org: 'my-org', collaborators: [] } : null),
+    getCoursePeople: () => roster,
+    addCoursePerson: (p) => { added.push(p); return { id: added.length, ...p }; },
+    githubClient,
+  });
+  const { res, get } = makeRes();
+  await handler.bulkAddPeople()(makeReq({ method: 'POST', url: '/api/courses/1/people/bulk', body, username }), res);
+  return { ...get(), added };
+}
+
+test('courseHandler bulkAddPeople: adds each person and invites only students to the org', async () => {
+  const calls = [];
+  const out = await bulkAdd({ people: [
+    { github_user: 'alice', role: 'Student' },
+    { github_user: '@bob', role: null },
+    { github_user: 'tara', role: 'TA' },
+  ] }, { githubClient: orgClient({ calls }) });
+  assert.equal(out.statusCode, 200);
+  assert.deepEqual(out.body.results, [
+    { github_user: 'alice', role: 'Student', status: 'added', orgMembership: 'pending' },
+    { github_user: 'bob', role: null, status: 'added', orgMembership: 'pending' },
+    { github_user: 'tara', role: 'TA', status: 'added', orgMembership: 'skipped' },
+  ]);
+  assert.deepEqual(out.added, [
+    { course_id: 1, github_user: 'alice', role: 'Student' },
+    { course_id: 1, github_user: 'bob', role: null },
+    { course_id: 1, github_user: 'tara', role: 'TA' },
+  ]);
+  assert.deepEqual(calls.filter(c => c[0] === 'inviteToOrg').map(c => c[2]).sort(), ['alice', 'bob']);
+});
+
+test('courseHandler bulkAddPeople: matches the roster case-insensitively and reports role changes', async () => {
+  const roster = [{ id: 1, github_user: 'Alice', role: 'Student' }, { id: 2, github_user: 'tara', role: 'Student' }];
+  const out = await bulkAdd({ people: [
+    { github_user: 'alice', role: 'Student' },
+    { github_user: 'TARA', role: 'TA' },
+  ] }, { roster });
+  assert.deepEqual(out.body.results.map(r => [r.github_user, r.status]), [['Alice', 'unchanged'], ['tara', 'updated']]);
+  assert.deepEqual(out.added.map(p => p.github_user), ['Alice', 'tara']);
+});
+
+test('courseHandler bulkAddPeople: reports invalid and repeated entries without adding them', async () => {
+  const out = await bulkAdd({ people: [
+    { github_user: 'alice' },
+    { github_user: 'ALICE' },
+    { github_user: 'not valid' },
+    { github_user: '-dash' },
+    { github_user: 'x'.repeat(40) },
+    { github_user: 42 },
+  ] });
+  assert.deepEqual(out.body.results.map(r => r.status), ['added', 'duplicate', 'invalid', 'invalid', 'invalid', 'invalid']);
+  assert.equal(out.added.length, 1);
+});
+
+test('courseHandler bulkAddPeople: still adds people when org invites fail', async () => {
+  const out = await bulkAdd({ people: [{ github_user: 'alice', role: 'Student' }] }, {
+    githubClient: orgClient({ inviteToOrg: async () => { throw new Error('403'); } }),
+  });
+  assert.equal(out.body.results[0].status, 'added');
+  assert.equal(out.body.results[0].orgMembership, 'skipped');
+});
+
+test('courseHandler bulkAddPeople: rejects non-admins, bad bodies and unknown courses', async () => {
+  assert.equal((await bulkAdd({ people: [{ github_user: 'a' }] }, { username: 'student' })).statusCode, 403);
+  assert.equal((await bulkAdd({ people: [] })).statusCode, 400);
+  assert.equal((await bulkAdd({ nope: 1 })).statusCode, 400);
+  assert.equal((await bulkAdd('not json')).statusCode, 400);
+  assert.equal((await bulkAdd({ people: Array.from({ length: 501 }, (_, i) => ({ github_user: `u${i}` })) })).statusCode, 400);
+  const handler = makeHandler({ getCourse: () => null });
+  const { res, get } = makeRes();
+  await handler.bulkAddPeople()(makeReq({ method: 'POST', url: '/api/courses/9/people/bulk', body: { people: [{ github_user: 'a' }] } }), res);
+  assert.equal(get().statusCode, 404);
+});

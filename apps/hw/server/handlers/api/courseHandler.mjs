@@ -35,6 +35,12 @@ function isStudentRole(role) {
   return !role || role.toLowerCase() === 'student';
 }
 
+// GitHub's login rules: letters, digits and single hyphens, not at either end.
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const MAX_BULK_PEOPLE = 500;
+const BULK_ORG_CONCURRENCY = 4;
+const MAX_ROLE_LENGTH = 40;
+
 // How long an org's base repository permission is trusted before re-checking.
 const ORG_POLICY_TTL_MS = 10 * 60 * 1000;
 
@@ -221,6 +227,13 @@ export class CourseHandler {
 
   addPerson() {
     return (req, res) => this._addPersonHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  bulkAddPeople() {
+    return (req, res) => this._bulkAddPeopleHandler(req, res).catch(err => {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));
     });
@@ -1337,6 +1350,64 @@ export class CourseHandler {
       : 'skipped';
     res.writeHead(201, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ person, orgMembership }));
+  }
+
+  // Adds many people at once. Body: { people: [{ github_user, role }] }.
+  // Someone already on the roster (matched case-insensitively, keeping their
+  // stored login) just gets the new role. Students are invited to the org as
+  // with a single add. Returns one result per entry, in order:
+  // { github_user, role, status, orgMembership?, error? }, where status is
+  // added | updated | unchanged | invalid | duplicate (repeated in this batch).
+  async _bulkAddPeopleHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 3], 10);
+    const send = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (!Number.isFinite(id)) return send(400, { error: 'invalid id' });
+    const course = this._getCourse(id);
+    if (!course) return send(404, { error: 'course not found' });
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {
+      return send(400, { error: 'invalid_body' });
+    }
+    const entries = body?.people;
+    if (!Array.isArray(entries) || entries.length === 0) return send(400, { error: 'people must be a non-empty list' });
+    if (entries.length > MAX_BULK_PEOPLE) return send(400, { error: `at most ${MAX_BULK_PEOPLE} people at a time` });
+
+    const roster = new Map(this._getCoursePeople(id).map(p => [p.github_user.toLowerCase(), p]));
+    const seen = new Set();
+    const results = entries.map(entry => {
+      const login = typeof entry?.github_user === 'string' ? entry.github_user.trim().replace(/^@/, '') : '';
+      const role = typeof entry?.role === 'string' && entry.role.trim() ? entry.role.trim() : null;
+      if (!GITHUB_LOGIN.test(login)) return { github_user: login, role, status: 'invalid', error: 'not a valid GitHub username' };
+      if (role && role.length > MAX_ROLE_LENGTH) return { github_user: login, role, status: 'invalid', error: 'role is too long' };
+      const key = login.toLowerCase();
+      if (seen.has(key)) return { github_user: login, role, status: 'duplicate' };
+      seen.add(key);
+      const existing = roster.get(key);
+      const github_user = existing?.github_user ?? login;
+      this._addCoursePerson({ course_id: id, github_user, role });
+      const status = !existing ? 'added' : (existing.role ?? null) === role ? 'unchanged' : 'updated';
+      return { github_user, role, status, orgMembership: 'skipped' };
+    });
+
+    const toInvite = results.filter(r => r.orgMembership && isStudentRole(r.role));
+    let next = 0;
+    const worker = async () => {
+      while (next < toInvite.length) {
+        const r = toInvite[next++];
+        r.orgMembership = await this._ensureOrgMember(course.github_org, r.github_user);
+      }
+    };
+    await Promise.all(Array.from({ length: BULK_ORG_CONCURRENCY }, worker));
+    send(200, { results });
   }
 
   _removePersonHandler(req, res) {

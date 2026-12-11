@@ -162,6 +162,7 @@ router.addRoute('DELETE', url => /^\/api\/courses\/\d+$/.test(url), courseHandle
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.listPeople());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/org-policy$/.test(url), courseHandler.getOrgPolicy());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.addPerson());
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/people\/bulk$/.test(url), courseHandler.bulkAddPeople());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/people\/\d+$/.test(url), courseHandler.removePerson());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/repos$/.test(url), courseHandler.listRepos());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), courseHandler.listAssignments());

@@ -50,6 +50,13 @@ class CourseDetailController {
       return { orgMembership };
     });
 
+    this._view.onBulkAdd(async (people) => {
+      const { results } = await this._model.bulkAddPeople(this._courseId, people);
+      const { people: roster } = await this._model.getCoursePeople(this._courseId);
+      this._view.renderPeople(roster);
+      return results;
+    });
+
     this._view.onRemove(async (personId) => {
       await this._model.removePerson(this._courseId, personId);
       const { people } = await this._model.getCoursePeople(this._courseId);

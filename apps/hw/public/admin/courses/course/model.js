@@ -36,6 +36,18 @@ export class CourseDetailModel {
     return res.json();
   }
 
+  // people: [{ github_user, role }] -> { results }
+  async bulkAddPeople(id, people) {
+    const res = await fetch(`/api/courses/${id}/people/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ people }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(body.error ?? 'Failed to add people'), { status: res.status });
+    return body;
+  }
+
   async removePerson(id, personId) {
     const res = await fetch(`/api/courses/${id}/people/${personId}`, { method: 'DELETE' });
     if (!res.ok) {

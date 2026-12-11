@@ -91,6 +91,47 @@ test('admin course page warns when the org lets members read every repo', async 
   await expect(page.locator('.org-policy-warning')).toContainText("base repository permission is 'read'");
 });
 
+test('admin course page adds many people from a pasted list', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  let roster = [{ id: 1, github_user: 'alice', role: 'Student' }];
+  const sent = [];
+  await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+  await page.route('**/api/courses/1/people', route => route.fulfill({ json: { people: roster } }));
+  await page.route('**/api/courses/1/org-policy', route => route.fulfill({ json: { orgPolicy: { baseRepoPermission: 'none', ok: true } } }));
+  await page.route('**/api/courses/1/people/bulk', route => {
+    const { people } = route.request().postDataJSON();
+    sent.push(...people);
+    const results = people.map(p => {
+      const existing = roster.find(r => r.github_user === p.github_user);
+      return { ...p, status: existing ? (existing.role === p.role ? 'unchanged' : 'updated') : 'added',
+        orgMembership: p.role === 'Student' ? (p.github_user === 'bob' ? 'skipped' : 'pending') : 'skipped' };
+    });
+    roster = [...roster.filter(r => !people.some(p => p.github_user === r.github_user)), ...people.map((p, i) => ({ id: 10 + i, ...p }))];
+    return route.fulfill({ json: { results } });
+  });
+  await page.goto('/admin/courses/course/?id=1');
+  await page.getByText('Add many people').click();
+
+  const box = page.getByLabel('GitHub usernames, one per line');
+  await box.fill('GitHub username, role\nalice\n@bob\ncarol, TA\nbad_name');
+  await expect(page.locator('#bulk-problems')).toContainText('Line 5: bad_name — not a valid GitHub username');
+  await page.getByRole('button', { name: 'Add 3 people' }).click();
+
+  expect(sent).toEqual([
+    { github_user: 'alice', role: 'Student' },
+    { github_user: 'bob', role: 'Student' },
+    { github_user: 'carol', role: 'TA' },
+  ]);
+  await expect(page.locator('.bulk-summary')).toHaveText('Added: 2 · Already enrolled: 1');
+  await expect(page.locator('.bulk-note')).toContainText("1 student wasn't invited to the GitHub org");
+  await expect(page.locator('.bulk-results tbody tr')).toHaveCount(3);
+  await expect(page.locator('.bulk-results tbody tr').nth(1)).toContainText('Not invited');
+  await expect(page.locator('#people-container')).toContainText('carol');
+  // Only what still needs fixing stays in the box.
+  await expect(box).toHaveValue('bad_name');
+  await expect(page.getByRole('button', { name: 'Add people' })).toBeDisabled();
+});
+
 // --- admin courses page ---
 
 test('admin courses page shows courses list', async ({ page, context }) => {
