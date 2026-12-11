@@ -19,7 +19,7 @@ npm run dev
 | `JWT_SECRET`        | yes      | -                                | Shared JWT signing secret                                         |
 | `PORT`              | no       | `3006`                           | Port to listen on                                                 |
 | `ADMIN_USERNAMES`   | no       | `vishesh-khemani`                | Comma-separated admin GitHub usernames                            |
-| `GITHUB_TOKEN`      | no       | -                                | GitHub personal access token for repo operations                  |
+| `GITHUB_TOKEN`      | no       | -                                | GitHub personal access token for repo operations. To invite students to course orgs it also needs `admin:org` (classic) or Organization → Members: read & write (fine-grained) |
 | `COURSES_DB`        | no       | `~/Documents/hw-data/courses.db` | SQLite database path                                              |
 | `AUTH_URL`          | no       | `https://auth.visheshk.org`      | Public URL of the auth service                                    |
 | `AUTH_INTERNAL_URL` | no       | `http://localhost:3003`          | Internal URL of the auth service                                  |
@@ -42,15 +42,26 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `GET` | `/api/grader-courses` | Course ids the caller may grade (all for admins; otherwise courses where their roster role is `TA` or `Teacher`). Used by grade |
 | `GET/PATCH` | `/api/courses/:id` | Get or update a course |
 | `GET` | `/api/courses/:id/people` | List people enrolled in course |
-| `POST` | `/api/courses/:id/people` | Add a person to a course by GitHub username |
+| `POST` | `/api/courses/:id/people` | Add a person to a course by GitHub username. A student (role `Student` or none) is also invited to the course org; the response's `orgMembership` is `active`, `pending` or `skipped` (see [Org membership](#org-membership)) |
+| `GET` | `/api/courses/:id/org-policy` | Whether the course org is set up for org invites: `{ orgPolicy: { baseRepoPermission, ok } }` |
 | `DELETE` | `/api/courses/:id/people/:personId` | Remove a person from a course |
 | `GET` | `/api/courses/:id/assignments` | List assignments |
 | `POST` | `/api/courses/:id/assignments` | Create an assignment |
 | `GET/PATCH/DELETE` | `/api/assignments/:id` | Manage an assignment. `DELETE` only works while `UNPUBLISHED` or `PREVIEW` (also removes its acceptances) |
 | `POST` | `/api/assignments/:id/accept` | Create GitHub repos for all students |
-| `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
+| `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). Students who have joined the course org are given access directly instead, and any invitation they still hold is deleted. The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
+
+## Org membership
+
+GitHub makes an outside collaborator accept an invitation for every repo, but gives an org member access to a repo as soon as they're added. So hw invites each student to the course's GitHub org once: when they're added to the roster as a student, or when they accept an assignment. After they join, accepting homework needs no invitation.
+
+- The student home page links the pending org invitation, once for the course.
+- If a student accepted homework before joining the org, the repo invitation they were sent is swapped for direct access the next time they load the home page, or on the next resend or 6-hour sweep.
+- hw invites to the org only when its **base repository permission is "No permission"**. Otherwise every member could read every student's repo. Set it in the org's member privileges, and turn off repository creation for members too. Until then, hw keeps sending one repo invitation per assignment, and the admin course page shows a warning.
+- TAs and teachers aren't invited to the org; they get repo access through course collaborators. hw never removes anyone from the org.
+- Any GitHub error during the org step (for example, a token without org-admin rights) is logged with an `[org]` prefix and skipped. The roster add or accept still succeeds and falls back to the repo invitation.
 
 ## Student workspace
 

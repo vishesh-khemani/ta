@@ -30,6 +30,14 @@ function hasAccess(permission, wanted) {
     : permission === 'read' || permission === 'write' || permission === 'admin';
 }
 
+// Roster roles that count as students (an empty role does too).
+function isStudentRole(role) {
+  return !role || role.toLowerCase() === 'student';
+}
+
+// How long an org's base repository permission is trusted before re-checking.
+const ORG_POLICY_TTL_MS = 10 * 60 * 1000;
+
 const TEMPLATE_UPDATE_MESSAGE = 'Push template update';
 
 // The questions branch should only ever hold the template's initial commit and
@@ -82,6 +90,8 @@ export class CourseHandler {
     this._editableFiles = editableFiles; // async (user, courseId, assignmentId) -> graded paths, from grade
     this._gradeUrl = gradeUrl;
     this._repoInfoCache = new Map(); // assignmentId -> { data, fetchedAt }
+    this._orgPolicyCache = new Map(); // org -> { policy, fetchedAt }
+    this._orgPolicyWarned = new Set();
   }
 
   list() {
@@ -106,6 +116,13 @@ export class CourseHandler {
 
   listPeople() {
     return (req, res) => this._listPeople(req, res);
+  }
+
+  getOrgPolicy() {
+    return (req, res) => this._getOrgPolicyHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
   }
 
   graderCourses() {
@@ -282,6 +299,66 @@ export class CourseHandler {
     res.end(JSON.stringify({ people }));
   }
 
+  // Students who are org members get repo access as soon as they're added as
+  // collaborators; outside collaborators must accept an invite per repo. So we
+  // invite students to the org once, but only when its base repository
+  // permission is 'none': otherwise members could read each other's repos.
+  async _orgPolicy(org) {
+    const cached = this._orgPolicyCache.get(org);
+    if (cached && Date.now() - cached.fetchedAt < ORG_POLICY_TTL_MS) return cached.policy;
+    const { default_repository_permission: base = null } = await this._githubClient.getOrg(org);
+    const policy = { baseRepoPermission: base, ok: base === 'none' };
+    this._orgPolicyCache.set(org, { policy, fetchedAt: Date.now() });
+    if (!policy.ok && !this._orgPolicyWarned.has(org)) {
+      this._orgPolicyWarned.add(org);
+      console.warn(`[org] ${org}: base repository permission is '${base}', not 'none'; sending per-repo invites instead of org invites`);
+    }
+    return policy;
+  }
+
+  // Makes sure a student is in (or invited to) the course's org.
+  // Returns 'active', 'pending' or 'skipped' (no GitHub, unsafe org policy,
+  // or a GitHub error); never throws.
+  async _ensureOrgMember(org, githubUser) {
+    if (!this._githubClient || !org || !githubUser) return 'skipped';
+    try {
+      if (!(await this._orgPolicy(org)).ok) return 'skipped';
+      const membership = await this._githubClient.getOrgMembership(org, githubUser);
+      if (membership?.state === 'active') return 'active';
+      if (membership?.state === 'pending') return 'pending';
+      const invited = await this._githubClient.inviteToOrg(org, githubUser);
+      return invited?.state === 'active' ? 'active' : 'pending';
+    } catch (err) {
+      console.error(`[org] ${org}: ${githubUser}: ${err.message}`);
+      return 'skipped';
+    }
+  }
+
+  async _getOrgPolicyHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    const course = this._getCourse(id);
+    if (!course) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'course not found' }));
+    }
+    let orgPolicy = null;
+    if (this._githubClient) {
+      try {
+        orgPolicy = await this._orgPolicy(course.github_org);
+      } catch (err) {
+        orgPolicy = { baseRepoPermission: null, ok: false, error: err.message };
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ orgPolicy }));
+  }
+
   async _create(req, res) {
     if (!this._isAdmin(req)) return this._forbidden(res);
 
@@ -334,26 +411,59 @@ export class CourseHandler {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'course not found' }));
     }
-    const assignments = this._canGrade(req, id)
-      ? this._listAssignments(id)
-      : await this._withPendingInvites(this._listStudentAssignments(id, req.user.github_username), req.user.github_username);
+    if (this._canGrade(req, id)) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ assignments: this._listAssignments(id) }));
+    }
+    const githubUser = req.user.github_username;
+    const membership = await this._studentOrgMembership(course.github_org, githubUser);
+    const assignments = await this._withPendingInvites(this._listStudentAssignments(id, githubUser), githubUser, membership);
+    const orgInvite = membership?.state === 'pending'
+      ? { org: course.github_org, url: `https://github.com/orgs/${course.github_org}/invitation` }
+      : null;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ assignments }));
+    res.end(JSON.stringify({ assignments, orgInvite }));
+  }
+
+  // The student's membership in the course org, or null when the org isn't
+  // set up for org invites or the lookup fails (best-effort, like invites).
+  async _studentOrgMembership(org, githubUser) {
+    if (!this._githubClient || !org || !githubUser) return null;
+    try {
+      if (!(await this._orgPolicy(org)).ok) return null;
+      return await this._githubClient.getOrgMembership(org, githubUser);
+    } catch {
+      return null;
+    }
   }
 
   // Students outside the org only get repo access once they accept GitHub's
   // collaborator invitation, so surface any invitation still waiting on them.
-  // Only open assignments matter: locked repos are read-only anyway.
-  async _withPendingInvites(assignments, githubUser) {
+  // A student who has since joined the org doesn't need it: swap the invite
+  // for direct access. Only open assignments matter: locked repos are
+  // read-only anyway.
+  async _withPendingInvites(assignments, githubUser, membership = null) {
     if (!this._githubClient) return assignments;
+    const isMember = membership?.state === 'active';
     return Promise.all(assignments.map(async a => {
       if (!a.accepted || !a.repo_url || (a.status !== 'PUBLISHED' && a.status !== 'PREVIEW')) return a;
       const match = a.repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
       if (!match) return a;
+      const [, owner, repo] = match;
       try {
-        const invitations = await this._githubClient.listRepoInvitations(match[1], match[2]);
-        const invite = invitations.find(inv => isSameGithubUser(inv.invitee?.login, githubUser));
-        return invite ? { ...a, invite: { url: `${a.repo_url}/invitations`, expired: !!invite.expired } } : a;
+        const invitations = await this._githubClient.listRepoInvitations(owner, repo);
+        const mine = invitations.filter(inv => isSameGithubUser(inv.invitee?.login, githubUser));
+        if (!mine.length) return a;
+        if (isMember) {
+          try {
+            await Promise.all(mine.map(inv => this._githubClient.deleteRepoInvitation(owner, repo, inv.id)));
+            await this._githubClient.addCollaborator(owner, repo, githubUser, 'push');
+            return a;
+          } catch {
+            // fall through and show the invite
+          }
+        }
+        return { ...a, invite: { url: `${a.repo_url}/invitations`, expired: !!mine[0].expired } };
       } catch {
         return a; // invite status is best-effort; never block the page on it
       }
@@ -655,6 +765,16 @@ export class CourseHandler {
       ]);
       if (hasAccess(permission, wanted)) return null;
       const mine = invitations.filter(inv => isSameGithubUser(inv.invitee?.login, github_user));
+      // An org member gets access directly, so any invite (live or not) can go.
+      // The sweep (expiredOnly) only does this for students who still hold an
+      // invite, so it never grants access to someone it wouldn't re-invite.
+      const membership = expiredOnly && mine.length === 0 ? null
+        : await Promise.resolve().then(() => this._githubClient.getOrgMembership(owner, github_user)).catch(() => null);
+      if (membership?.state === 'active') {
+        await Promise.all(mine.map(inv => this._githubClient.deleteRepoInvitation(owner, repo, inv.id)));
+        await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
+        return { github_user, direct: true };
+      }
       if (mine.some(inv => !inv.expired)) return null;
       if (expiredOnly && mine.length === 0) return null;
       await Promise.all(mine.map(inv => this._githubClient.deleteRepoInvitation(owner, repo, inv.id)));
@@ -1096,6 +1216,9 @@ export class CourseHandler {
     const templateOwner = assignmentWithCourse.github_org;
     const templateRepo = assignment.template_repo;
 
+    // An org member is given repo access directly, with no invite to accept.
+    await this._ensureOrgMember(assignmentWithCourse.github_org, githubUser);
+
     const completedSteps = [];
     let repoUrl, prUrl;
     try {
@@ -1209,8 +1332,11 @@ export class CourseHandler {
       return res.end(JSON.stringify({ error: 'github_user is required' }));
     }
     const person = this._addCoursePerson({ course_id: id, github_user: github_user.trim(), role: role?.trim() || null });
+    const orgMembership = isStudentRole(role?.trim())
+      ? await this._ensureOrgMember(course.github_org, github_user.trim())
+      : 'skipped';
     res.writeHead(201, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ person }));
+    res.end(JSON.stringify({ person, orgMembership }));
   }
 
   _removePersonHandler(req, res) {

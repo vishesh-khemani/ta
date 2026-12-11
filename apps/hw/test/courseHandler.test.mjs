@@ -112,6 +112,9 @@ function makeMockGithubClient(overrides = {}) {
     removeCollaborator: async () => {},
     listRepoInvitations: async () => [],
     deleteRepoInvitation: async () => {},
+    getOrg: async () => ({ default_repository_permission: 'none' }),
+    getOrgMembership: async () => null,
+    inviteToOrg: async () => ({ state: 'pending' }),
     createRef: async () => {},
     getCommit: async () => ({ tree: { sha: 'tree123' } }),
     createCommit: async () => ({ sha: 'commit123' }),
@@ -2986,4 +2989,227 @@ test('courseHandler resendExpiredInvites: reports failures and keeps going', asy
 test('courseHandler resendExpiredInvites: does nothing without a GitHub client', async () => {
   const handler = makeHandler({ listCourses: () => { throw new Error('should not be called'); } });
   assert.deepEqual(await handler.resendExpiredInvites(), []);
+});
+
+// org membership: one invite per course instead of one per repo
+
+function orgClient({ base = 'none', membership = null, calls = [], ...overrides } = {}) {
+  return makeMockGithubClient({
+    getOrg: async (org) => { calls.push(['getOrg', org]); return { default_repository_permission: base }; },
+    getOrgMembership: async (org, user) => { calls.push(['membership', org, user]); return membership; },
+    inviteToOrg: async (org, user) => { calls.push(['inviteToOrg', org, user]); return { state: 'pending' }; },
+    ...overrides,
+  });
+}
+
+async function addPerson(githubClient, body) {
+  const handler = makeHandler({
+    getCourse: () => ({ id: 1, github_org: 'my-org', collaborators: [] }),
+    addCoursePerson: () => ({ id: 5, ...body }),
+    githubClient,
+  });
+  const { res, get } = makeRes();
+  await handler.addPerson()(makeReq({ method: 'POST', url: '/api/courses/1/people', body }), res);
+  return get();
+}
+
+test('courseHandler addPerson: invites a new student to the course org', async () => {
+  const calls = [];
+  const out = await addPerson(orgClient({ calls }), { github_user: 'alice', role: 'Student' });
+  assert.equal(out.statusCode, 201);
+  assert.equal(out.body.orgMembership, 'pending');
+  assert.deepEqual(calls.at(-1), ['inviteToOrg', 'my-org', 'alice']);
+});
+
+test('courseHandler addPerson: treats an empty role as a student', async () => {
+  const calls = [];
+  const out = await addPerson(orgClient({ calls }), { github_user: 'alice' });
+  assert.equal(out.body.orgMembership, 'pending');
+  assert.ok(calls.some(c => c[0] === 'inviteToOrg'));
+});
+
+test('courseHandler addPerson: does not invite TAs or teachers to the org', async () => {
+  for (const role of ['TA', 'Teacher']) {
+    const calls = [];
+    const out = await addPerson(orgClient({ calls }), { github_user: 'tara', role });
+    assert.equal(out.body.orgMembership, 'skipped');
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('courseHandler addPerson: leaves existing org members and pending invitees alone', async () => {
+  for (const state of ['active', 'pending']) {
+    const calls = [];
+    const out = await addPerson(orgClient({ calls, membership: { state, role: 'admin' } }), { github_user: 'alice', role: 'Student' });
+    assert.equal(out.body.orgMembership, state);
+    assert.ok(!calls.some(c => c[0] === 'inviteToOrg'));
+  }
+});
+
+test('courseHandler addPerson: skips the org invite when members could read every repo', async () => {
+  const calls = [];
+  const out = await addPerson(orgClient({ calls, base: 'read' }), { github_user: 'alice', role: 'Student' });
+  assert.equal(out.body.orgMembership, 'skipped');
+  assert.deepEqual(calls.map(c => c[0]), ['getOrg']);
+});
+
+test('courseHandler addPerson: still adds the person when the org invite fails', async () => {
+  const out = await addPerson(orgClient({ inviteToOrg: async () => { throw new Error('403 needs admin:org'); } }), { github_user: 'alice', role: 'Student' });
+  assert.equal(out.statusCode, 201);
+  assert.equal(out.body.orgMembership, 'skipped');
+});
+
+test('courseHandler addPerson: reports skipped without a GitHub client', async () => {
+  const out = await addPerson(null, { github_user: 'alice', role: 'Student' });
+  assert.equal(out.statusCode, 201);
+  assert.equal(out.body.orgMembership, 'skipped');
+});
+
+function makeAcceptOrgHandler(githubClient) {
+  const assignment = { id: 6, course_id: 1, template_repo: 'hw1', repo_prefix: 'cs101-hw1', status: 'PUBLISHED' };
+  return makeHandler({
+    getAssignment: (id) => id === 6 ? assignment : null,
+    getAssignmentWithCourse: (id) => id === 6 ? { ...assignment, github_org: 'myorg' } : null,
+    getCourse: () => ({ id: 1, github_org: 'myorg', collaborators: [] }),
+    githubClient,
+  });
+}
+
+test('courseHandler acceptAssignment: invites a non-member to the org before adding them to the repo', async () => {
+  const calls = [];
+  const handler = makeAcceptOrgHandler(orgClient({
+    calls,
+    addCollaborator: async (owner, repo, user) => { calls.push(['add', repo, user]); },
+  }));
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/6/accept', username: 'student' }), res);
+  assert.equal(get().statusCode, 200);
+  const invited = calls.findIndex(c => c[0] === 'inviteToOrg');
+  const added = calls.findIndex(c => c[0] === 'add');
+  assert.ok(invited !== -1 && added > invited);
+});
+
+test('courseHandler acceptAssignment: an org member is added to the repo with no org invite', async () => {
+  const calls = [];
+  const handler = makeAcceptOrgHandler(orgClient({
+    calls,
+    membership: { state: 'active' },
+    addCollaborator: async (owner, repo, user) => { calls.push(['add', repo, user]); },
+  }));
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/6/accept', username: 'student' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.ok(!calls.some(c => c[0] === 'inviteToOrg'));
+  assert.ok(calls.some(c => c[0] === 'add' && c[2] === 'student'));
+});
+
+test('courseHandler acceptAssignment: a failing org lookup does not block provisioning', async () => {
+  const handler = makeAcceptOrgHandler(orgClient({ getOrg: async () => { throw new Error('403'); } }));
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/6/accept', username: 'student' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.repoUrl, 'https://github.com/myorg/cs101-hw1-student');
+});
+
+function makeStudentListHandler(githubClient) {
+  return makeHandler({
+    getCourse: (id) => id === 1 ? { id: 1, github_org: 'my-org', name: null } : null,
+    listStudentAssignments: () => [{ id: 2, course_id: 1, status: 'PUBLISHED', accepted: true, repo_url: 'https://github.com/my-org/hw1-student' }],
+    githubClient,
+  });
+}
+
+test('courseHandler listAssignments: student view links a pending org invitation', async () => {
+  const handler = makeStudentListHandler(orgClient({ membership: { state: 'pending' } }));
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.deepEqual(get().body.orgInvite, { org: 'my-org', url: 'https://github.com/orgs/my-org/invitation' });
+});
+
+test('courseHandler listAssignments: student view has no org invitation for members or unsafe orgs', async () => {
+  for (const client of [orgClient({ membership: { state: 'active' } }), orgClient({ base: 'read', membership: { state: 'pending' } })]) {
+    const { res, get } = makeRes();
+    await makeStudentListHandler(client).listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+    assert.equal(get().body.orgInvite, null);
+  }
+});
+
+test('courseHandler listAssignments: an org member\'s leftover repo invite becomes direct access', async () => {
+  const calls = [];
+  const handler = makeStudentListHandler(orgClient({
+    membership: { state: 'active' },
+    listRepoInvitations: async () => [{ id: 9, invitee: { login: 'student' }, expired: false }],
+    deleteRepoInvitation: async (owner, repo, id) => { calls.push(['delete', repo, id]); },
+    addCollaborator: async (owner, repo, user, permission) => { calls.push(['add', repo, user, permission]); },
+  }));
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.deepEqual(calls, [['delete', 'hw1-student', 9], ['add', 'hw1-student', 'student', 'push']]);
+  assert.equal(get().body.assignments[0].invite, undefined);
+});
+
+test('courseHandler listAssignments: keeps the repo invite when converting it fails', async () => {
+  const handler = makeStudentListHandler(orgClient({
+    membership: { state: 'active' },
+    listRepoInvitations: async () => [{ id: 9, invitee: { login: 'student' }, expired: false }],
+    addCollaborator: async () => { throw new Error('boom'); },
+  }));
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.equal(get().body.assignments[0].invite.expired, false);
+});
+
+test('courseHandler listAssignments: student view still loads when the membership lookup fails', async () => {
+  const handler = makeStudentListHandler(orgClient({ getOrgMembership: async () => { throw new Error('rate limited'); } }));
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
+  assert.equal(get().statusCode, 200);
+  assert.equal(get().body.orgInvite, null);
+});
+
+test('courseHandler resendInvites: adds org members directly instead of re-inviting them', async () => {
+  const calls = [];
+  const githubClient = makeResendGithubClient(calls);
+  githubClient.getOrgMembership = async (org, user) => (user === 'pending' || user === 'declined' ? { state: 'active' } : null);
+  const { res, get } = makeRes();
+  await makeResendHandler({ githubClient }).resendInvites()(makeReq({ method: 'POST', url: '/api/assignments/5/resend-invites' }), res);
+  // pending's live invite is replaced by direct access; declined gets access with no invite
+  assert.ok(calls.some(c => c[0] === 'delete' && c[1] === 'hw1-pending' && c[2] === 1));
+  assert.ok(calls.some(c => c[0] === 'add' && c[1] === 'hw1-pending' && c[2] === 'pending'));
+  assert.ok(calls.some(c => c[0] === 'add' && c[1] === 'hw1-declined' && c[2] === 'declined'));
+  const direct = get().body.resent.filter(r => r.direct).map(r => r.github_user).sort();
+  assert.deepEqual(direct, ['declined', 'pending']);
+});
+
+test('courseHandler resendExpiredInvites: the sweep converts members holding an invite but leaves invite-free students alone', async () => {
+  const calls = [];
+  const githubClient = makeResendGithubClient(calls);
+  githubClient.getOrgMembership = async () => ({ state: 'active' });
+  const handler = makeHandler({
+    listCourses: () => [{ id: 1, github_org: 'my-org' }],
+    listAssignments: () => [{ id: 5, course_id: 1, status: 'PUBLISHED' }],
+    getAssignmentPeople: () => RESEND_PEOPLE,
+    getAssignmentWithCourse: () => ({ solution_github_user: 'solver' }),
+    githubClient,
+  });
+  await handler.resendExpiredInvites();
+  assert.ok(calls.some(c => c[0] === 'add' && c[2] === 'pending'));
+  assert.ok(!calls.some(c => c[0] === 'add' && c[2] === 'declined'));
+});
+
+test('courseHandler getOrgPolicy: reports whether the org is safe for org invites', async () => {
+  for (const [base, ok] of [['none', true], ['read', false]]) {
+    const handler = makeHandler({ getCourse: () => ({ id: 1, github_org: 'my-org' }), githubClient: orgClient({ base }) });
+    const { res, get } = makeRes();
+    await handler.getOrgPolicy()(makeReq({ url: '/api/courses/1/org-policy' }), res);
+    assert.equal(get().statusCode, 200);
+    assert.deepEqual(get().body.orgPolicy, { baseRepoPermission: base, ok });
+  }
+});
+
+test('courseHandler getOrgPolicy: admin only', async () => {
+  const handler = makeHandler({ getCourse: () => ({ id: 1, github_org: 'my-org' }), githubClient: orgClient() });
+  const { res, get } = makeRes();
+  await handler.getOrgPolicy()(makeReq({ url: '/api/courses/1/org-policy', username: 'student' }), res);
+  assert.equal(get().statusCode, 403);
 });

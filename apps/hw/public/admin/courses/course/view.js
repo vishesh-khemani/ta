@@ -3,6 +3,11 @@ import { renderUserBadge } from '/user.js';
 const ROLE_OPTIONS = ['Student', 'TA', 'Teacher', 'Observer', 'Lurker'];
 const DEFAULT_ROLE = 'Student';
 
+const ORG_MEMBERSHIP_MESSAGES = {
+  active: 'Already a member of the GitHub org: homework repos need no invitation.',
+  pending: 'Invited to the GitHub org: once they accept, homework repos need no invitation.',
+};
+
 export class CourseDetailView {
   constructor() {
     this._courseHeader = document.getElementById('course-header');
@@ -24,6 +29,21 @@ export class CourseDetailView {
       <h1>${escapeHtml(course.github_org)}</h1>
       ${course.name ? `<p class="course-name">${escapeHtml(course.name)}</p>` : ''}
     `;
+  }
+
+  // Students get one org invite per course only when the org's base
+  // repository permission is 'none'; otherwise each homework sends its own.
+  renderOrgPolicy(org, policy) {
+    if (!policy || policy.ok) return;
+    const reason = policy.error
+      ? `Couldn't read the org's settings (${escapeHtml(policy.error)}).`
+      : `The org's base repository permission is '${escapeHtml(policy.baseRepoPermission ?? 'unknown')}'.`;
+    const warning = document.createElement('div');
+    warning.className = 'org-policy-warning';
+    warning.innerHTML = `${reason} Set it to <strong>No permission</strong> (and turn off repository creation for members) in
+      <a href="https://github.com/organizations/${encodeURIComponent(org)}/settings/member_privileges" target="_blank" rel="noopener">the org's member privileges</a>
+      so students accept one invitation per course. Until then, each homework sends its own invitation.`;
+    this._courseHeader.appendChild(warning);
   }
 
   renderPeople(people) {
@@ -108,6 +128,7 @@ export class CourseDetailView {
           <button type="submit" class="action-btn">Add</button>
         </div>
         <p id="add-error" class="form-error"></p>
+        <p id="add-status" class="form-status"></p>
       </form>
     `;
   }
@@ -126,9 +147,12 @@ export class CourseDetailView {
       const github_user = document.getElementById('add-github-user').value.trim();
       const role = document.getElementById('add-role').value || null;
       const errorEl = document.getElementById('add-error');
+      const statusEl = document.getElementById('add-status');
       errorEl.textContent = '';
+      statusEl.textContent = '';
       try {
-        await handler({ github_user, role });
+        const { orgMembership } = (await handler({ github_user, role })) ?? {};
+        statusEl.textContent = ORG_MEMBERSHIP_MESSAGES[orgMembership] ?? '';
         document.getElementById('add-github-user').value = '';
         document.getElementById('add-role').value = DEFAULT_ROLE;
       } catch (err) {

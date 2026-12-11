@@ -68,6 +68,29 @@ test('home page tells student to accept a pending GitHub invitation', async ({ p
   await expect(page.locator('.assignment-item[data-assignment-id="3"] .invite-expired')).toContainText('expired');
 });
 
+test('home page links a pending GitHub org invitation once for the course', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.route('**/api/courses', route => route.fulfill({
+    json: { courses: [{ id: 1, github_org: 'my-org', name: 'CS 101' }] },
+  }));
+  await page.route('**/api/courses/1/assignments', route => route.fulfill({
+    json: { assignments: [], orgInvite: { org: 'my-org', url: 'https://github.com/orgs/my-org/invitation' } },
+  }));
+  await page.goto('/');
+  await page.locator('#course-select').selectOption('1');
+  await expect(page.locator('.org-invite-notice').getByRole('link', { name: /my-org GitHub organization/ }))
+    .toHaveAttribute('href', 'https://github.com/orgs/my-org/invitation');
+});
+
+test('admin course page warns when the org lets members read every repo', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+  await page.route('**/api/courses/1/people', route => route.fulfill({ json: { people: [] } }));
+  await page.route('**/api/courses/1/org-policy', route => route.fulfill({ json: { orgPolicy: { baseRepoPermission: 'read', ok: false } } }));
+  await page.goto('/admin/courses/course/?id=1');
+  await expect(page.locator('.org-policy-warning')).toContainText("base repository permission is 'read'");
+});
+
 // --- admin courses page ---
 
 test('admin courses page shows courses list', async ({ page, context }) => {

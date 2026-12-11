@@ -44,8 +44,8 @@ class Controller {
     }
     const course = this._courses.find(c => String(c.id) === String(courseId));
     try {
-      const { assignments } = await this._model.listAssignments(courseId);
-      this._view.renderStudentHome({ course, assignments });
+      const { assignments, orgInvite } = await this._model.listAssignments(courseId);
+      this._view.renderStudentHome({ course, assignments, orgInvite });
     } catch (err) {
       this._view.renderError(err.message);
     }
@@ -60,8 +60,8 @@ class Controller {
         await new Promise(r => setTimeout(r, 1000));
       }
       const course = this._courses.find(c => String(c.id) === String(this._selectedCourseId));
-      const { assignments } = await this._model.listAssignments(this._selectedCourseId);
-      this._view.renderStudentHome({ course, assignments });
+      const { assignments, orgInvite } = await this._model.listAssignments(this._selectedCourseId);
+      this._view.renderStudentHome({ course, assignments, orgInvite });
     } catch (err) {
       this._view.showAcceptResult(assignmentId, {
         completedSteps: err.completedSteps ?? [],

@@ -160,6 +160,7 @@ router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.g
 router.addRoute('PATCH', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.update());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.deleteCourse());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.listPeople());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/org-policy$/.test(url), courseHandler.getOrgPolicy());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.addPerson());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/people\/\d+$/.test(url), courseHandler.removePerson());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/repos$/.test(url), courseHandler.listRepos());

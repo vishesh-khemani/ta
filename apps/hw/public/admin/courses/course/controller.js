@@ -37,12 +37,17 @@ class CourseDetailController {
       return;
     }
 
+    this._model.getOrgPolicy(id)
+      .then(({ orgPolicy }) => this._view.renderOrgPolicy(course.github_org, orgPolicy))
+      .catch(() => {}); // advisory only
+
     this._view.renderAddForm();
 
     this._view.onAdd(async (data) => {
-      await this._model.addPerson(this._courseId, data);
+      const { orgMembership } = await this._model.addPerson(this._courseId, data);
       const { people } = await this._model.getCoursePeople(this._courseId);
       this._view.renderPeople(people);
+      return { orgMembership };
     });
 
     this._view.onRemove(async (personId) => {

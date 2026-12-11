@@ -37,7 +37,7 @@ export class View {
     `;
   }
 
-  renderStudentHome({ course, assignments = [] }) {
+  renderStudentHome({ course, assignments = [], orgInvite = null }) {
     const label = course?.name
       ? `${escapeHtml(course.name)} (${escapeHtml(course.github_org)})`
       : escapeHtml(course?.github_org ?? '');
@@ -55,9 +55,9 @@ export class View {
     function inviteNotice(invite) {
       if (!invite) return '';
       if (invite.expired) {
-        return `<div class="invite-notice invite-expired">Your GitHub invitation to this repo expired, so you can't push to it yet. Ask your instructor to resend it.</div>`;
+        return `<div class="invite-notice invite-expired">Your GitHub invitation to this repo expired. The workspace still works; to push from your own computer, ask your instructor to resend it.</div>`;
       }
-      return `<div class="invite-notice">You can't push to this repo until you <a href="${escapeHtml(invite.url)}" target="_blank" rel="noopener">accept the GitHub invitation</a>.</div>`;
+      return `<div class="invite-notice">The workspace works now. To push from your own computer or see the repo on GitHub, <a href="${escapeHtml(invite.url)}" target="_blank" rel="noopener">accept the GitHub invitation</a>.</div>`;
     }
 
     function assignmentRow(a, showAccept) {
@@ -84,6 +84,7 @@ export class View {
       <div class="claimed-box">
         <p>Assignments for ${label}.</p>
       </div>
+      ${orgInvite ? `<div class="invite-notice org-invite-notice"><a href="${escapeHtml(orgInvite.url)}" target="_blank" rel="noopener">Accept your invitation to the ${escapeHtml(orgInvite.org)} GitHub organization</a> once, and you won't need to accept an invitation for each homework.</div>` : ''}
       <h2>Available</h2>
       ${availableHtml}
       <h2>Accepted</h2>

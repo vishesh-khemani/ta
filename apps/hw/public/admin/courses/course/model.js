@@ -11,6 +11,12 @@ export class CourseDetailModel {
     return res.json();
   }
 
+  async getOrgPolicy(id) {
+    const res = await fetch(`/api/courses/${id}/org-policy`);
+    if (!res.ok) throw new Error('Failed to get org policy');
+    return res.json();
+  }
+
   async getCoursePeople(id) {
     const res = await fetch(`/api/courses/${id}/people`);
     if (!res.ok) throw new Error('Failed to get people');

@@ -126,6 +126,34 @@ export function makeGithubClient({ token }) {
     if (!res.ok && res.status !== 404) throw apiError(res.status, `GitHub API ${res.status} deleting invitation ${invitationId} for ${owner}/${repo}`);
   }
 
+  async function getOrg(org) {
+    const res = await fetch(`https://api.github.com/orgs/${org}`, { headers });
+    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} getting org ${org}`);
+    return res.json();
+  }
+
+  // { state: 'active' | 'pending', role }, or null when the user is neither a
+  // member nor invited.
+  async function getOrgMembership(org, username) {
+    const res = await fetch(`https://api.github.com/orgs/${org}/memberships/${encodeURIComponent(username)}`, { headers });
+    if (res.status === 404) return null;
+    if (!res.ok) throw apiError(res.status, `GitHub API ${res.status} getting ${username}'s membership in ${org}`);
+    return res.json();
+  }
+
+  // Invites a non-member to the org as a plain member. Only call this for
+  // someone who isn't already a member: on a member it sets their role, which
+  // would demote an owner.
+  async function inviteToOrg(org, username) {
+    const res = await fetch(`https://api.github.com/orgs/${org}/memberships/${encodeURIComponent(username)}`, {
+      method: 'PUT',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'member' }),
+    });
+    if (!res.ok) throw await responseError(res, `GitHub API ${res.status} inviting ${username} to ${org}`);
+    return res.json();
+  }
+
   async function createRef(owner, repo, ref, sha) {
     const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/refs`, {
       method: 'POST',
@@ -269,5 +297,5 @@ export function makeGithubClient({ token }) {
     throw new Error(`Timed out waiting for repo ${owner}/${repo} to be ready`);
   }
 
-  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getUser, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, listPullReviews, listPullReviewComments, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
+  return { listOrgRepos, createOrgRepo, createRepoFromTemplate, getRepo, getUser, getRef, updateRepo, addCollaborator, getCollaboratorPermission, removeCollaborator, listRepoInvitations, deleteRepoInvitation, getOrg, getOrgMembership, inviteToOrg, createRef, getCommit, createCommit, updateRef, createPullRequest, listPullRequests, listPullReviews, listPullReviewComments, pollUntilReady, listCommits, getTree, getBlob, createBlob, createTree, mergeRepo };
 }
