@@ -19,7 +19,7 @@ npm run dev
 | `JWT_SECRET`        | yes      | -                                | Shared JWT signing secret                                         |
 | `PORT`              | no       | `3006`                           | Port to listen on                                                 |
 | `ADMIN_USERNAMES`   | no       | `vishesh-khemani`                | Comma-separated admin GitHub usernames                            |
-| `GITHUB_TOKEN`      | no       | -                                | GitHub personal access token for repo operations. To invite students to course orgs it also needs `admin:org` (classic) or Organization → Members: read & write (fine-grained) |
+| `GITHUB_TOKEN`      | no       | -                                | GitHub personal access token for repo operations. See [Setting up a course's GitHub org](#setting-up-a-courses-github-org) for the scopes it needs |
 | `COURSES_DB`        | no       | `~/Documents/hw-data/courses.db` | SQLite database path                                              |
 | `AUTH_URL`          | no       | `https://auth.visheshk.org`      | Public URL of the auth service                                    |
 | `AUTH_INTERNAL_URL` | no       | `http://localhost:3003`          | Internal URL of the auth service                                  |
@@ -53,13 +53,34 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
 
+## Setting up a course's GitHub org
+
+Each course has its own GitHub organization: its template repos and every student's repo live there. Set it up once per course, before you create the course in hw.
+
+1. **Create the org.** On GitHub, go to your profile menu → *Your organizations* → *New organization*. The Free plan is enough, since student repos are private and Free orgs allow unlimited members. Name it something students will recognize, such as `cs101-fall26`. The account that owns `GITHUB_TOKEN` must be an **owner** of the org.
+2. **Restrict what members can do.** In *Settings → Member privileges* (`https://github.com/organizations/<org>/settings/member_privileges`):
+   - **Base permissions: No permission.** This one is required. Students are org members, so any other value lets every student read (or write) every other student's repo. hw checks this setting and won't invite anyone to the org until it's set.
+   - **Repository creation:** uncheck *Public* and *Private*, so students can't create repos in the org.
+   - **Repository forking:** turn off *Allow forking of private repositories*, so students can't copy their repos out of the org.
+   - **Admin repository permissions:** turn off *Allow members to change repository visibilities* and *Allow members to delete or transfer repositories*.
+3. **Add the assignment templates.** Create or transfer each assignment's template repo into the org, and tick *Template repository* in its *Settings → General*. hw creates student repos from templates in the course's org.
+4. **Give the token access.** `GITHUB_TOKEN` needs:
+   - **Classic token:** the `repo` and `admin:org` scopes, plus `workflow` if any template contains GitHub Actions workflows.
+   - **Fine-grained token:** resource owner set to the org, *All repositories*. Repository permissions: Administration, Contents and Pull requests read & write (plus Workflows read & write for templates with workflows). Organization permissions: Members read & write. If the org requires approval for fine-grained tokens, approve it in *Settings → Personal access tokens → Pending requests*.
+
+   A token without org-member rights still works for everything else: hw logs `[org]` errors and sends one repo invitation per assignment instead.
+5. **Create the course in hw** with the org's name as `github_org`. Open the admin course page: if it shows a yellow warning about the base repository permission, step 2 isn't done yet, or the token can't read the org's settings.
+6. **Add the roster.** Adding a student (role *Student* or none) sends them the org invitation right away. TAs and teachers go in the course's collaborators instead; they don't need to be org members.
+
+To check the setup end to end, add a spare GitHub account as a student, accept the org invitation at `https://github.com/orgs/<org>/invitation`, and accept an assignment from the hw home page. No repo invitation should arrive, and the account should be able to push to its repo right away.
+
 ## Org membership
 
 GitHub makes an outside collaborator accept an invitation for every repo, but gives an org member access to a repo as soon as they're added. So hw invites each student to the course's GitHub org once: when they're added to the roster as a student, or when they accept an assignment. After they join, accepting homework needs no invitation.
 
 - The student home page links the pending org invitation, once for the course.
 - If a student accepted homework before joining the org, the repo invitation they were sent is swapped for direct access the next time they load the home page, or on the next resend or 6-hour sweep.
-- hw invites to the org only when its **base repository permission is "No permission"**. Otherwise every member could read every student's repo. Set it in the org's member privileges, and turn off repository creation for members too. Until then, hw keeps sending one repo invitation per assignment, and the admin course page shows a warning.
+- hw invites to the org only when its **base repository permission is "No permission"**. Otherwise every member could read every student's repo. See [Setting up a course's GitHub org](#setting-up-a-courses-github-org). Until then, hw keeps sending one repo invitation per assignment, and the admin course page shows a warning.
 - TAs and teachers aren't invited to the org; they get repo access through course collaborators. hw never removes anyone from the org.
 - Any GitHub error during the org step (for example, a token without org-admin rights) is logged with an `[org]` prefix and skipped. The roster add or accept still succeeds and falls back to the repo invitation.
 
