@@ -63,6 +63,8 @@ Each course has its own GitHub organization: its template repos and every studen
    - **Repository creation:** uncheck *Public* and *Private*, so students can't create repos in the org.
    - **Repository forking:** turn off *Allow forking of private repositories*, so students can't copy their repos out of the org.
    - **Admin repository permissions:** turn off *Allow members to change repository visibilities* and *Allow members to delete or transfer repositories*.
+   - **Pages creation:** uncheck *Public* and *Private*, so students can't publish GitHub Pages sites from their repos.
+   - **Team creation rules:** turn off *Allow members to create teams*.
 3. **Add the assignment templates.** Create or transfer each assignment's template repo into the org, and tick *Template repository* in its *Settings → General*. hw creates student repos from templates in the course's org.
 4. **Give the token access.** `GITHUB_TOKEN` needs:
    - **Classic token:** the `repo` and `admin:org` scopes, plus `workflow` if any template contains GitHub Actions workflows.
