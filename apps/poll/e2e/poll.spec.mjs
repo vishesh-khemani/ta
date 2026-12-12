@@ -214,8 +214,13 @@ test('admin can set a multi-select question and the dashboard tallies every pick
   const student = await studentContext.newPage();
   await joinSession(student, session.code);
   await expect(student.locator('#multi-select-hint')).toBeVisible();
+  await expect(student.locator('#submit-choices-btn')).toBeDisabled();
 
   // Clicking toggles rather than submitting.
+  await student.locator('.choice-btn').nth(0).click();
+  await expect(student.locator('#submit-choices-btn')).toBeEnabled();
+  await student.locator('.choice-btn').nth(0).click();
+  await expect(student.locator('#submit-choices-btn')).toBeDisabled();
   await student.locator('.choice-btn').nth(0).click();
   await student.locator('.choice-btn').nth(1).click();
   await student.locator('.choice-btn').nth(1).click();
@@ -230,6 +235,7 @@ test('admin can set a multi-select question and the dashboard tallies every pick
   // Change restores the selection.
   await student.locator('#change-answer-btn').click();
   await expect(student.locator('.choice-btn.selected')).toHaveCount(2);
+  await expect(student.locator('#submit-choices-btn')).toBeEnabled();
   await studentContext.close();
 
   await page.reload();

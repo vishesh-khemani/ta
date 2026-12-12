@@ -235,6 +235,14 @@ export class LiveView {
   _setMultiSelectControls(show) {
     this._multiSelectHint.classList.toggle('hidden', !show);
     this._submitChoicesBtn.classList.toggle('hidden', !show);
+    this._updateChoicesSubmit();
+  }
+
+  // Multi-select Submit stays off until at least one choice is picked.
+  _updateChoicesSubmit() {
+    const none = this.getSelectedChoices().length === 0;
+    this._submitChoicesBtn.disabled = none;
+    this._submitChoicesBtn.title = none ? 'Select at least one choice first' : '';
   }
 
   // Single-select: a click submits that choice. Multi-select: a click toggles
@@ -246,6 +254,7 @@ export class LiveView {
       if (this._currentQuestion?.multi_select) {
         const selected = btn.classList.toggle('selected');
         btn.setAttribute('aria-pressed', String(selected));
+        this._updateChoicesSubmit();
         return;
       }
       fn(parseInt(btn.dataset.index, 10), btn.dataset.text);
