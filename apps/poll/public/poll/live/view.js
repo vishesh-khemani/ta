@@ -73,6 +73,8 @@ export class LiveView {
     this._currentQuestion  = null;
     this._pendingImageData = null;
 
+    this._responseText.addEventListener('input', () => this._updateOpenEndedSubmit());
+
     this._imageInput.addEventListener('change', () => {
       const file = this._imageInput.files[0];
       if (!file) { this._clearImagePreview(); return; }
@@ -81,6 +83,7 @@ export class LiveView {
         this._pendingImageData = reader.result;
         this._previewImg.src = reader.result;
         this._imagePreview.classList.remove('hidden');
+        this._updateOpenEndedSubmit();
       };
       reader.readAsDataURL(file);
     });
@@ -95,6 +98,14 @@ export class LiveView {
     this._pendingImageData = null;
     this._previewImg.src = '';
     this._imagePreview.classList.add('hidden');
+    this._updateOpenEndedSubmit();
+  }
+
+  // Submit stays off until there is some text or an image.
+  _updateOpenEndedSubmit() {
+    const blank = !this.getResponseText() && !this._pendingImageData;
+    this._submitAnswerBtn.disabled = blank;
+    this._submitAnswerBtn.title = blank ? 'Write an answer or attach an image first' : '';
   }
 
   getImageData() {
@@ -357,6 +368,7 @@ export class LiveView {
         this._imageInput.value = '';
         this._imagePreview.classList.add('hidden');
       }
+      this._updateOpenEndedSubmit();
       this._openEndedForm.classList.remove('hidden');
     }
   }

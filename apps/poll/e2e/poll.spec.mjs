@@ -246,8 +246,12 @@ test('student can submit an open-ended answer', async ({ page, request, context 
   await context.addCookies([makeCookie(STUDENT)]);
   await joinSession(page, session.code);
   await expect(page.locator('#open-ended-form')).toBeVisible();
+  await expect(page.locator('#submit-answer-btn')).toBeDisabled();
+  await page.locator('#response-text').fill('   ');
+  await expect(page.locator('#submit-answer-btn')).toBeDisabled();
 
   await page.locator('#response-text').fill('A function that calls itself.');
+  await expect(page.locator('#submit-answer-btn')).toBeEnabled();
   await page.locator('#submit-answer-btn').click();
   await expect(page.locator('#submitted-state')).toBeVisible();
   await expect(page.locator('#submitted-answer')).toContainText('A function that calls itself.');
