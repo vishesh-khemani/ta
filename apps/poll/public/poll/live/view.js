@@ -38,7 +38,13 @@ export class LiveView {
     this._submitCodingBtn      = document.getElementById('submit-coding-btn');
     this._codingSyncNote       = document.getElementById('coding-sync-note');
     this._playgroundUrl = null;
-    this._codingEditor.onChange(() => this._updatePlaygroundLink());
+    // What the editor held when the question appeared; Submit stays off until
+    // the student changes it.
+    this._codingStarter = '';
+    this._codingEditor.onChange(() => {
+      this._updatePlaygroundLink();
+      this._updateCodingSubmit();
+    });
     // The playground posts its edits back here (see apps/code runner sync).
     // A fresh token per question drops messages from a playground opened for
     // an earlier question.
@@ -192,6 +198,8 @@ export class LiveView {
       this._codingSyncNote.classList.add('hidden');
       this._codingEditor.setValue(question.starter_code ?? '');
       this._codingEditor.setLanguage(question.language);
+      this._codingStarter = this._codingEditor.getValue();
+      this._updateCodingSubmit();
       this._updatePlaygroundLink();
       if (canRun) {
         this._runCodeBtn.classList.remove('hidden');
@@ -274,6 +282,16 @@ export class LiveView {
     this._codingEditor.setValue(e.data.code);
     this._syncedSinceSubmit = true;
     this._codingSyncNote.classList.remove('hidden');
+  }
+
+  _updateCodingSubmit() {
+    const unchanged = this.isCodingUnchanged();
+    this._submitCodingBtn.disabled = unchanged;
+    this._submitCodingBtn.title = unchanged ? 'Change the code before submitting' : '';
+  }
+
+  isCodingUnchanged() {
+    return this._codingEditor.getValue().trim() === this._codingStarter.trim();
   }
 
   onSubmitCoding(fn) {

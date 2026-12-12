@@ -277,10 +277,12 @@ test('coding question shows starter code and submits the edited code', async ({ 
   await joinSession(page, session.code);
   await expect(page.locator('#coding-form .CodeMirror')).toBeVisible();
   expect(await codingEditorValue(page)).toBe('def add(a, b):\n    pass');
+  await expect(page.locator('#submit-coding-btn')).toBeDisabled();
 
   await page.locator('#coding-form .CodeMirror').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('  # done');
+  await expect(page.locator('#submit-coding-btn')).toBeEnabled();
   await page.locator('#submit-coding-btn').click();
   await expect(page.locator('#submitted-state')).toBeVisible();
 

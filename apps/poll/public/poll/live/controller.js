@@ -152,6 +152,10 @@ class LiveController {
       this.view.showSubmitError('Please enter code before submitting.');
       return;
     }
+    if (this.view.isCodingUnchanged()) {
+      this.view.showSubmitError('Change the code before submitting.');
+      return;
+    }
     try {
       await this.model.submitAnswer({ response_text: text });
       const preview = text.length > 50 ? text.slice(0, 50) + '…' : text;
