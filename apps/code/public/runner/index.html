@@ -6,7 +6,7 @@
   <title>Code Runner</title>
   <link rel="stylesheet" href="/common.css">
   <link rel="stylesheet" href="/codeEditor.css">
-  <link rel="stylesheet" href="./style.css?v=9">
+  <link rel="stylesheet" href="./style.css?v=10">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/addon/hint/show-hint.min.css">
 </head>
@@ -89,6 +89,10 @@
         <span class="output-label">Stdin used</span>
         <pre id="stdin-used-text" class="output-text"></pre>
       </div>
+      <div id="commands-block" class="output-block commands-block hidden">
+        <span class="output-label">Commands</span>
+        <pre id="commands-text" class="output-text"></pre>
+      </div>
     </div>
   </div>
 
@@ -108,6 +112,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/lua/lua.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/rust/rust.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.17/mode/scheme/scheme.min.js"></script>
-  <script type="module" src="./controller.js?v=13"></script>
+  <script type="module" src="./controller.js?v=14"></script>
 </body>
 </html>

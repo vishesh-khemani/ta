@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RUNNERS, run, collectWorkdirFiles } from '../server/runner.mjs';
+import { RUNNERS, run, collectWorkdirFiles, commandLines } from '../server/runner.mjs';
 
 test('mips runner writes an .asm file', () => {
   const { file } = RUNNERS.mips('addi $t0, $zero, 1', '/tmp/some-dir');
@@ -185,4 +185,31 @@ test('collectWorkdirFiles skips every listed source name', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('commandLines splits a shell script into steps and fills in the args', () => {
+  const code = 'public class Main {\n  public static void main(String[] args) {}\n}';
+  const { cmd } = RUNNERS.java(code, '/tmp/some-dir', ['x', 'two words'], [{ name: 'Node.java', content: '' }]);
+  assert.deepEqual(commandLines(cmd), [
+    'javac Main.java Node.java -d . 2> stderr',
+    "java -Xmx256m Main x 'two words' > stdout 2> stderr",
+  ]);
+});
+
+test('commandLines drops the args placeholder when there are none', () => {
+  const { cmd } = RUNNERS.cpp('int main() {}', '/tmp/some-dir');
+  assert.deepEqual(commandLines(cmd), ['g++ -o a.out code.cpp 2> stderr', './a.out > stdout 2> stderr']);
+});
+
+test('commandLines shows a plain command as one line', () => {
+  const { cmd } = RUNNERS.python('print(1)', '/tmp/some-dir', ["it's"]);
+  assert.deepEqual(commandLines(cmd), [`python3 code.py 'it'\\''s' > stdout 2> stderr`]);
+});
+
+test('commandLines pipes stdin into the program when there is input', () => {
+  const { cmd } = RUNNERS.rust('fn main() {}', '/tmp/some-dir');
+  assert.deepEqual(commandLines(cmd, { stdin: '3\n4\n' }), [
+    'rustc -o a.out code.rs 2> stderr',
+    './a.out < stdin > stdout 2> stderr',
+  ]);
 });

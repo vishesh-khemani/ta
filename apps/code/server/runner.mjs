@@ -215,6 +215,32 @@ export const RUNNERS = {
   }),
 };
 
+// Quotes a word for display only when the shell would need it.
+const shellQuote = w => /^[A-Za-z0-9_./=:,+@%-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`;
+
+// The shell commands a runner's `cmd` runs, one per step, for showing on the
+// runner page: an `sh -c` script (see shWithArgs) is split at `&&`, with its
+// "$@" filled in with the arguments and quotes dropped from plain names;
+// any other cmd is one command. Each step shows where its streams go (the
+// page's output panes): compile steps `2> stderr`, where their errors land,
+// and the last step (the program itself) `< stdin` when there is input (the
+// page's Stdin used), then `> stdout 2> stderr`.
+export function commandLines(cmd, { stdin = '' } = {}) {
+  let steps;
+  if (cmd[0] === 'sh' && cmd[1] === '-c') {
+    const args = cmd.slice(4).map(shellQuote).join(' ');
+    steps = cmd[2].split(/\s+&&\s+/).map(step => step
+      .replace(/\s*"\$@"/, args ? ` ${args}` : '')
+      .replace(/"([A-Za-z0-9_.-]+)"/g, '$1'));
+  } else {
+    steps = [cmd.map(shellQuote).join(' ')];
+  }
+  const last = steps.length - 1;
+  return steps.map((step, i) => i < last
+    ? `${step} 2> stderr`
+    : `${step}${stdin ? ' < stdin' : ''} > stdout 2> stderr`);
+}
+
 const MAX_WORKDIR_FILES = 20;
 const MAX_WORKDIR_FILE_BYTES = 64 * 1024;
 
@@ -260,7 +286,8 @@ function checkSources(language, sources) {
 // written next to the source file, so the program can open them by name.
 // `sources` (same shape) are extra source files compiled with `code`, which
 // stays the entry file (Java and C++ only). The result's `files` holds the
-// working directory's text files after the run, without the sources.
+// working directory's text files after the run, without the sources, and
+// `commands` the compile and run commands (see commandLines).
 export async function run(language, code, args = [], stdin = '', files = [], sources = []) {
   if (!(language in RUNNERS)) return failure(`Unsupported language: ${language}`);
   const sourceError = checkSources(language, sources);
@@ -280,7 +307,11 @@ export async function run(language, code, args = [], stdin = '', files = [], sou
     for (const f of [...files, ...sources]) await writeFile(join(tmpDir, f.name), f.content, 'utf8');
     await writeFile(file, content, 'utf8');
     const result = await dockerRun(image, tmpDir, cmd, timeout, memory, extraFlags, stdin);
-    return { ...result, files: await collectWorkdirFiles(tmpDir, [entryName, ...sourceNames]) };
+    return {
+      ...result,
+      files: await collectWorkdirFiles(tmpDir, [entryName, ...sourceNames]),
+      commands: commandLines(cmd, { stdin }),
+    };
   } catch (err) {
     return failure(err.message ?? 'Internal error');
   } finally {

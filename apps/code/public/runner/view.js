@@ -43,6 +43,8 @@ export class RunnerView {
     this._workdirFiles   = [];
     this._stdinUsedBlock = document.getElementById('stdin-used-block');
     this._stdinUsedText  = document.getElementById('stdin-used-text');
+    this._commandsBlock  = document.getElementById('commands-block');
+    this._commandsText   = document.getElementById('commands-text');
     this._userInfo       = document.getElementById('user-info');
     this._userAvatar     = document.getElementById('user-avatar');
     this._userBadge      = document.getElementById('user-badge');
@@ -315,7 +317,7 @@ export class RunnerView {
     this._runBtn.textContent = loading ? 'Running…' : 'Run';
   }
 
-  showOutput(stdout, stderr, exitCode, stdinUsed = '', files = []) {
+  showOutput(stdout, stderr, exitCode, stdinUsed = '', files = [], commands = []) {
     this._outputPanel.classList.remove('hidden');
     this._outputText.textContent = stdout;
     this._stderrText.textContent = stderr;
@@ -324,6 +326,7 @@ export class RunnerView {
     this._exitBadge.className = 'exit-badge ' + (success ? 'exit-success' : 'exit-failure');
     this._showStdinUsed(stdinUsed);
     this._setWorkdirFiles(files);
+    this._showCommands(commands);
   }
 
   showError(message, stdinUsed = '') {
@@ -334,6 +337,7 @@ export class RunnerView {
     this._exitBadge.className = 'exit-badge exit-failure';
     this._showStdinUsed(stdinUsed);
     this._setWorkdirFiles([]);
+    this._showCommands([]);
   }
 
   // Files ([{ name, content, truncated }]) in the program's working directory after the run.
@@ -383,6 +387,12 @@ export class RunnerView {
   _showStdinUsed(stdinUsed) {
     this._stdinUsedBlock.classList.toggle('hidden', !stdinUsed);
     this._stdinUsedText.textContent = stdinUsed;
+  }
+
+  // The compile and run commands, one per line, prompted like a shell.
+  _showCommands(commands) {
+    this._commandsBlock.classList.toggle('hidden', !commands.length);
+    this._commandsText.textContent = commands.map(c => `$ ${c}`).join('\n');
   }
 
   showUser(user) {

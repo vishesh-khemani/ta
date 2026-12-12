@@ -266,6 +266,19 @@ test('stdout and stderr are shown in separate panes', async ({ page, context }) 
   await expect(page.locator('#stdout-label')).toHaveText('stdout');
 });
 
+test('the compile and run commands are shown at the bottom of the output', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=java&code=' + encodeURIComponent('public class Main {\n  public static void main(String[] args) { System.out.println(args[0]); }\n}'));
+  await expect(page.locator('#exit-badge')).toHaveText(/Exit/, { timeout: 20_000 });
+  await page.locator('#inputs-section summary').click();
+  await page.fill('#args-input', 'hi');
+  await page.click('#run-btn');
+  await expect(page.locator('#output-text')).toHaveText('hi', { timeout: 20_000 });
+  await expect(page.locator('#commands-text')).toHaveText('$ javac Main.java -d . 2> stderr\n$ java -Xmx256m Main hi > stdout 2> stderr');
+  const last = await page.locator('#output-panel > .output-block:not(.hidden)').last().getAttribute('id');
+  expect(last).toBe('commands-block');
+});
+
 test('Java labels the streams System.out and System.err', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/?lang=java');
