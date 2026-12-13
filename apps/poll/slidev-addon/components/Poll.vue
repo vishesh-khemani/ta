@@ -10,6 +10,7 @@ const props = defineProps({
   language:     { type: String, default: '' },
   starter_code: { type: String, default: '' },
   code:         { type: String, default: '' },
+  minutes:      { type: Number, default: 0 },
   server:       { type: String, default: () => import.meta.env?.DEV ? '/poll-api' : (import.meta.env?.VITE_POLL_SERVER ?? 'http://localhost:3004') },
 })
 
@@ -58,6 +59,15 @@ const { $page } = useSlideContext()
 
 const isLive = ref(false)
 
+// The time estimate on the Start button, e.g. "5 min" or "2:30 min"
+const estimateText = computed(() => {
+  const m = props.minutes
+  if (!m) return ''
+  if (Number.isInteger(m)) return `${m} min`
+  const secs = Math.round(m * 60)
+  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} min`
+})
+
 watch(currentPage, async (page) => {
   if (page === unref($page) && isLive.value && !await isQuestionLive()) {
     isLive.value = false
@@ -87,6 +97,7 @@ async function makeLive() {
   pollStatus.value = null
 
   const question = { type: normalizedType.value, question_text: questionText.value }
+  if (props.minutes) question.minutes = props.minutes
   if (normalizedType.value === 'multiple-choice') {
     question.choices = normalizedChoices.value
     if (props.multi_select) question.multi_select = true
@@ -173,7 +184,7 @@ async function makeLive() {
         @click="makeLive"
         style="background: #3b82f6; color: white; font-size: 0.75rem; font-weight: 600; padding: 2px 10px; border-radius: 4px; border: none; cursor: pointer;"
       >
-        Start
+        Start<template v-if="estimateText"> · {{ estimateText }}</template>
       </button>
       <span
         v-if="pollStatus"

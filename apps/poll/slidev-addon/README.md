@@ -86,4 +86,5 @@ For code-reading questions, put the snippet in `code` instead of a fenced block 
 | `language`     | `String`         | `''`                             | Coding language (required when `type='coding'`)  |
 | `starter_code` | `String`         | `''`                             | Pre-filled code for students (coding only)       |
 | `code`         | `String`         | `''`                             | Code snippet the question is about. Shown on the slide and sent with the question (any type). `language` sets its fence label |
+| `minutes`      | `Number`         | `0`                              | Time estimate for the poll. Start shows it and sends it with the question; the poll app's admin page counts down from it once the poll is live, then shows overtime |
 | `server`       | `String`         | `VITE_POLL_SERVER` or `http://localhost:4004` | Base URL of the poll app          |

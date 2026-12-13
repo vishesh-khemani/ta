@@ -1,4 +1,5 @@
 const VALID_TYPES = new Set(['multiple-choice', 'open-ended', 'coding']);
+const MAX_MINUTES = 180;
 
 function validate(body) {
   if (!VALID_TYPES.has(body.type)) {
@@ -17,6 +18,10 @@ function validate(body) {
     if (body.multi_select !== undefined && typeof body.multi_select !== 'boolean') {
       return 'multi_select must be a boolean';
     }
+  }
+  if (body.minutes !== undefined &&
+      (typeof body.minutes !== 'number' || !(body.minutes > 0) || body.minutes > MAX_MINUTES)) {
+    return `minutes must be a number greater than 0 and at most ${MAX_MINUTES}`;
   }
   if (body.type === 'coding') {
     if (typeof body.language !== 'string' || !body.language.trim()) {
@@ -103,12 +108,18 @@ export class PollQuestionHandler {
         if (body.starter_code) question.starter_code = body.starter_code;
       }
 
+      const now = Date.now();
       const entry = {
         question,
         set_by:          body.set_by          ?? null,
         set_by_username: body.set_by_username ?? null,
-        set_at:          new Date().toISOString(),
+        set_at:          new Date(now).toISOString(),
       };
+      // Time estimate for answering: the admin page counts down to ends_at
+      if (body.minutes !== undefined) {
+        entry.minutes = body.minutes;
+        entry.ends_at = new Date(now + body.minutes * 60000).toISOString();
+      }
 
       console.debug('[poll-question] setting live question', { type: entry.question.type, set_at: entry.set_at });
       this._set(entry);

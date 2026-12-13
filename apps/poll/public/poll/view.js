@@ -21,6 +21,9 @@ export class PollView {
     this._liveQuestionText     = document.getElementById('live-question-text');
     this._liveQuestionChoices  = document.getElementById('live-question-choices');
     this._liveQuestionHint     = document.getElementById('live-question-hint');
+    this._questionTimer        = document.getElementById('question-timer');
+    this._timerEndsAt          = null;
+    this._timerTick            = null;
     this._submissionsPanel     = document.getElementById('submissions-panel');
     this._submissionsToggle    = document.getElementById('submissions-toggle');
     this._submissionCount      = document.getElementById('submission-count');
@@ -63,6 +66,7 @@ export class PollView {
   showLiveQuestion(liveQuestion) {
     this._liveQuestionPanel.classList.remove('hidden');
     this._liveQuestionActions.classList.remove('hidden');
+    this._setTimer(liveQuestion?.ends_at ?? null, liveQuestion?.minutes);
     if (!liveQuestion) {
       this._noLiveQuestion.classList.remove('hidden');
       this._liveQuestionContent.classList.add('hidden');
@@ -94,7 +98,31 @@ export class PollView {
     this._liveQuestionContent.classList.remove('hidden');
   }
 
+  // Counts down to the question's ends_at (its time estimate), then counts up
+  // in red as overtime. Hidden when the question has no time estimate.
+  _setTimer(endsAt, minutes) {
+    const end = endsAt ? Date.parse(endsAt) : null;
+    if (end === this._timerEndsAt) return;
+    this._timerEndsAt = end;
+    clearInterval(this._timerTick);
+    this._timerTick = null;
+    this._questionTimer.classList.toggle('hidden', !end);
+    if (!end) return;
+    this._questionTimer.title = `Time estimate: ${minutes} min`;
+    const render = () => {
+      const left = Math.round((end - Date.now()) / 1000);
+      const secs = Math.abs(left);
+      const text = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+      this._questionTimer.textContent = left >= 0 ? `⏱ ${text}` : `⏱ +${text}`;
+      this._questionTimer.classList.toggle('warning', left >= 0 && left < 60);
+      this._questionTimer.classList.toggle('overtime', left < 0);
+    };
+    render();
+    this._timerTick = setInterval(render, 1000);
+  }
+
   clearLiveQuestion() {
+    this._setTimer(null);
     this._liveQuestionPanel.classList.add('hidden');
     this._liveQuestionActions.classList.add('hidden');
     this._setQuestionLink.classList.add('hidden');

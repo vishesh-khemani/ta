@@ -395,6 +395,35 @@ test('pollQuestionHandler POST: coding with non-string starter_code returns 400 
 
 // POST — no active session auto-starts one
 
+test('pollQuestionHandler POST: minutes stores minutes and ends_at that many minutes after set_at', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.handlePost()(makeAdminReq({ ...validMultiple, minutes: 2.5 }), res);
+  assert.equal(get().statusCode, 200);
+  const entry = get().body.liveQuestion;
+  assert.equal(entry.minutes, 2.5);
+  assert.equal(Date.parse(entry.ends_at) - Date.parse(entry.set_at), 150000);
+});
+
+test('pollQuestionHandler POST: without minutes there is no minutes or ends_at', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.handlePost()(makeAdminReq(validMultiple), res);
+  const entry = get().body.liveQuestion;
+  assert.equal('minutes' in entry, false);
+  assert.equal('ends_at' in entry, false);
+});
+
+for (const minutes of [0, -1, '5', 181, null]) {
+  test(`pollQuestionHandler POST: minutes ${JSON.stringify(minutes)} returns 400 invalid_question`, async () => {
+    const handler = makeHandler();
+    const { res, get } = makeRes();
+    await handler.handlePost()(makeAdminReq({ ...validOpenEnded, minutes }), res);
+    assert.equal(get().statusCode, 400);
+    assert.equal(get().body.error, 'invalid_question');
+  });
+}
+
 test('pollQuestionHandler POST: no active session auto-starts one', async () => {
   let sessionStarted = false;
   const h = new PollQuestionHandler({

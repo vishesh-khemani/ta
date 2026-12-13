@@ -144,6 +144,34 @@ test('admin can set an open-ended question', async ({ page, request, context }) 
   await expect(page).toHaveURL('/poll/');
 });
 
+// --- admin page counts down the question's time estimate ---
+
+test('admin page counts down a question with minutes, then shows overtime', async ({ page, request, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await startSession(request);
+  await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.', minutes: 2 });
+
+  await page.goto('/poll/');
+  const timer = page.locator('#question-timer');
+  await expect(timer).toHaveText(/^⏱ 1:5\d$/);
+  await expect(timer).not.toHaveClass(/overtime/);
+
+  // 0.02 min = 1.2 s: the timer runs out and counts overtime
+  await setQuestion(request, { type: 'open-ended', question_text: 'Explain loops.', minutes: 0.02 });
+  await expect(timer).toHaveText(/^⏱ \+0:0\d$/, { timeout: 10000 });
+  await expect(timer).toHaveClass(/overtime/);
+});
+
+test('admin page shows no timer for a question without minutes', async ({ page, request, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await startSession(request);
+  await setQuestion(request, { type: 'open-ended', question_text: 'Explain recursion.' });
+
+  await page.goto('/poll/');
+  await expect(page.locator('#live-question-text')).toHaveText('Explain recursion.');
+  await expect(page.locator('#question-timer')).toBeHidden();
+});
+
 // --- student sees the live question ---
 
 test('student sees a multiple-choice question', async ({ page, request, context }) => {
