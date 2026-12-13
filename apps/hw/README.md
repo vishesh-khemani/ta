@@ -34,11 +34,13 @@ npm run dev
 
 Most routes are admin-only. Graders (roster role `TA` or `Teacher`, case-insensitive) may also read their own courses via `GET /api/courses/:id`, `GET /api/courses/:id/assignments` (full list, including unpublished) and `GET /api/assignments/:id`.
 
+Students only see and accept assignments in courses they belong to: they must be on the course roster (any role), or be its `solution_github_user`. `GET /api/courses` lists only those courses, and anyone else gets `403` from a course's assignment list and from accepting.
+
 Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED` → `SOLUTION`. In `PREVIEW`, only the course's `solution_github_user` can see and accept the assignment, so the solution repo can be set up before students get access. Moving an assignment to `PREVIEW` or `PUBLISHED` while grade has no file points for it returns `pointsSetupUrl` (its grade page), and the admin list prompts you to assign points there, since the workspace only lets students edit files that carry points.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET/POST` | `/api/courses` | List or create courses |
+| `GET/POST` | `/api/courses` | List courses (non-admins see only their own) or create one |
 | `GET` | `/api/grader-courses` | Course ids the caller may grade (all for admins; otherwise courses where their roster role is `TA` or `Teacher`). Used by grade |
 | `GET/PATCH` | `/api/courses/:id` | Get or update a course |
 | `GET` | `/api/courses/:id/people` | List people enrolled in course |
@@ -49,7 +51,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `GET` | `/api/courses/:id/assignments` | List assignments |
 | `POST` | `/api/courses/:id/assignments` | Create an assignment |
 | `GET/PATCH/DELETE` | `/api/assignments/:id` | Manage an assignment. `DELETE` only works while `UNPUBLISHED` or `PREVIEW` (also removes its acceptances) |
-| `POST` | `/api/assignments/:id/accept` | Create GitHub repos for all students |
+| `POST` | `/api/assignments/:id/accept` | Accept as the caller: create their repo and invite them to the org. `403` unless they're on the course roster or are its solution user |
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). Students who have joined the course org are given access directly instead, and any invitation they still hold is deleted. The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |

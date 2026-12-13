@@ -262,6 +262,16 @@ export class CourseHandler {
     return this._isAdmin(req) || this._graderCourseIds(req).includes(courseId);
   }
 
+  // Whether the user belongs to a course: admins, anyone on its roster in any
+  // role, and its solution user (who previews assignments without a roster row).
+  _isInCourse(req, courseId, solutionGithubUser) {
+    if (this._isAdmin(req)) return true;
+    const username = req.user?.github_username;
+    if (!username) return false;
+    return isSameGithubUser(solutionGithubUser, username)
+      || this._listCourseRolesForUser(username).some(r => r.course_id === courseId);
+  }
+
   _graderCoursesHandler(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ isAdmin: this._isAdmin(req), courseIds: this._graderCourseIds(req) }));
@@ -273,7 +283,8 @@ export class CourseHandler {
   }
 
   _list(req, res) {
-    const courses = this._listCourses();
+    const courses = this._listCourses()
+      .filter(c => this._isInCourse(req, c.id, c.solution_github_user));
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ courses }));
   }
@@ -428,6 +439,7 @@ export class CourseHandler {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ assignments: this._listAssignments(id) }));
     }
+    if (!this._isInCourse(req, id, course.solution_github_user)) return this._forbidden(res);
     const githubUser = req.user.github_username;
     const membership = await this._studentOrgMembership(course.github_org, githubUser);
     const assignments = await this._withPendingInvites(this._listStudentAssignments(id, githubUser), githubUser, membership);
@@ -1201,8 +1213,12 @@ export class CourseHandler {
       return res.end(JSON.stringify({ error: 'assignment not found' }));
     }
     const githubUser = req.user.github_username;
+    const solutionGithubUser = this._getAssignmentWithCourse(id)?.solution_github_user;
+    // Accepting creates a repo and invites the user to the course's org, so
+    // only people the course knows about may do it.
+    if (!this._isInCourse(req, assignment.course_id, solutionGithubUser)) return this._forbidden(res);
     const isPreviewForSolutionUser = assignment.status === 'PREVIEW'
-      && isSameGithubUser(this._getAssignmentWithCourse(id)?.solution_github_user, githubUser);
+      && isSameGithubUser(solutionGithubUser, githubUser);
     if (assignment.status !== 'PUBLISHED' && !isPreviewForSolutionUser) {
       res.writeHead(422, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'assignment not published' }));

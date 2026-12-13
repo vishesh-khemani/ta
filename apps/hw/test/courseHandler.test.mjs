@@ -39,7 +39,9 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
     addCoursePerson: addCoursePerson ?? (() => ({ id: 1, role: null, github_user: 'alice-gh' })),
     removeCoursePerson: removeCoursePerson ?? (() => {}),
     getCoursePeople: getCoursePeople ?? (() => []),
-    listCourseRolesForUser: listCourseRolesForUser ?? (() => []),
+    // Every test user is a student in the courses the tests use, unless a test
+    // says otherwise: accepting and the student views need a roster row.
+    listCourseRolesForUser: listCourseRolesForUser ?? (() => [1, 2, 3].map(course_id => ({ course_id, role: 'Student' }))),
     listAssignments: listAssignments ?? ((course_id) => assignments.filter(a => a.course_id === course_id)),
     createAssignment: createAssignment ?? (({ course_id, template_repo }) => {
       const a = { id: nextAssignmentId++, course_id, template_repo: template_repo ?? null, status: 'UNPUBLISHED', created_at: '2026-06-07 12:00:00' };
@@ -146,6 +148,23 @@ test('courseHandler list: returns 200 with courses array for admin', async () =>
   assert.equal(get().statusCode, 200);
   assert.ok(Array.isArray(get().body.courses));
   assert.equal(get().body.courses[0].github_org, 'my-org');
+});
+
+test('courseHandler list: a non-admin sees only courses they are on the roster of or the solution user for', async () => {
+  const handler = makeHandler({
+    listCourses: () => [
+      { id: 1, github_org: 'org-1', solution_github_user: null },
+      { id: 2, github_org: 'org-2', solution_github_user: 'Other' },
+      { id: 3, github_org: 'org-3', solution_github_user: null },
+    ],
+    listCourseRolesForUser: (u) => u === 'other' ? [{ course_id: 1, role: 'Student' }] : [],
+  });
+  const { res, get } = makeRes();
+  await handler.list()(makeReq({ username: 'other' }), res);
+  assert.deepEqual(get().body.courses.map(c => c.id), [1, 2]);
+  const outsider = makeRes();
+  await handler.list()(makeReq({ username: 'stranger' }), outsider.res);
+  assert.deepEqual(outsider.get().body.courses, []);
 });
 
 test('courseHandler list: returns empty courses array when no courses exist', async () => {
@@ -440,6 +459,19 @@ test('courseHandler listAssignments: non-admin gets student view (published+ wit
   await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'student' }), res);
   assert.equal(get().statusCode, 200);
   assert.deepEqual(get().body.assignments, studentAssignments);
+});
+
+test('courseHandler listAssignments: returns 403 for a user not on the course roster', async () => {
+  let studentCalled = false;
+  const handler = makeHandler({
+    getCourse: (id) => id === 1 ? { id: 1, github_org: 'my-org', solution_github_user: null } : null,
+    listStudentAssignments: () => { studentCalled = true; return []; },
+    listCourseRolesForUser: () => [],
+  });
+  const { res, get } = makeRes();
+  await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username: 'stranger' }), res);
+  assert.equal(get().statusCode, 403);
+  assert.equal(studentCalled, false);
 });
 
 test('courseHandler listAssignments: non-admin calls listStudentAssignments not listAssignments', async () => {
@@ -942,6 +974,37 @@ test('courseHandler acceptAssignment: returns 422 on PREVIEW for anyone but the 
   await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept', username: 'student' }), res);
   assert.equal(get().statusCode, 422);
   assert.equal(get().body.error, 'assignment not published');
+});
+
+test('courseHandler acceptAssignment: returns 403 for a user not on the course roster, without provisioning', async () => {
+  const assignment = { id: 1, course_id: 1, template_repo: 'hw1', repo_prefix: 'hw1', status: 'PUBLISHED', created_at: '2026-06-07 12:00:00' };
+  let acceptCalled = false;
+  let githubCalled = false;
+  const githubClient = new Proxy({}, { get: () => () => { githubCalled = true; return Promise.resolve(null); } });
+  const handler = makeHandler({
+    getAssignment: (id) => id === 1 ? assignment : null,
+    getAssignmentWithCourse: () => ({ ...assignment, github_org: 'my-org', solution_github_user: 'sol-user' }),
+    listCourseRolesForUser: () => [{ course_id: 2, role: 'Student' }],
+    acceptAssignment: () => { acceptCalled = true; },
+    githubClient,
+  });
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept', username: 'stranger' }), res);
+  assert.equal(get().statusCode, 403);
+  assert.equal(acceptCalled, false);
+  assert.equal(githubCalled, false);
+});
+
+test('courseHandler acceptAssignment: the solution user may accept a PREVIEW without a roster row', async () => {
+  const assignment = { id: 1, course_id: 1, template_repo: 'hw1', status: 'PREVIEW', created_at: '2026-06-07 12:00:00' };
+  const handler = makeHandler({
+    getAssignment: (id) => id === 1 ? assignment : null,
+    getAssignmentWithCourse: () => ({ ...assignment, github_org: 'my-org', solution_github_user: 'sol-user' }),
+    listCourseRolesForUser: () => [],
+  });
+  const { res, get } = makeRes();
+  await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept', username: 'sol-user' }), res);
+  assert.equal(get().statusCode, 200);
 });
 
 test('courseHandler acceptAssignment: returns 200 with assignment on PUBLISHED', async () => {
