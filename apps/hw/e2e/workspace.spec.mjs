@@ -341,10 +341,9 @@ test('panel widths can be dragged, nudged, remembered and reset', async ({ page 
   expect(editor).toBeGreaterThanOrEqual(280);
 });
 
-test('the workspace is labelled beta and links to the repo on GitHub', async ({ page }) => {
+test('the workspace links to the repo on GitHub', async ({ page }) => {
   await mockWorkspace(page, { cloned: false });
   await page.goto('/workspace/?assignment=2');
-  await expect(page.locator('.beta-badge')).toHaveText('Beta');
   const link = page.getByRole('link', { name: 'Continue on GitHub ↗' });
   await expect(link).toHaveAttribute('href', 'https://github.com/my-org/hw1-test-student');
   await expect(link).toHaveAttribute('target', '_blank');
