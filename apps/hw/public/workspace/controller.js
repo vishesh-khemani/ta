@@ -1,6 +1,6 @@
 import { WorkspaceModel } from './model.js';
 import { WorkspaceView } from './view.js';
-import { diffLines } from './lineDiff.js';
+import { diffLines } from '/lineDiff.js';
 
 const AUTORUN_KEY = 'hw.workspace.autorun';
 const SOLUTION_KEY = 'hw.workspace.showSolution';

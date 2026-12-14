@@ -41,6 +41,10 @@ Each answer file can be given a point value (the number button next to it in a s
 
 **Extra credit:** click the **EC** toggle next to a file's points to make it an extra-credit question. An extra-credit file starts at 0, earns points only through positive comment points (capped at its own points, never below 0), and adds to the student's total without raising the maximum - e.g. `13 / 10`. It is labelled as extra credit in the PR feedback table, the student page summary, the gradebook column header (`q5.md (5 EC)`) and the file view badge. The rule lives in `public/scoring.js`, shared by the server and the pages.
 
+## Starter-code changes
+
+The student page and the all-students file view mark the lines each student changed from the starter code, like the hw workspace's change gutter: a green bar for added lines, a blue bar for changed lines (hover it to see what they replaced) and a red wedge where lines were deleted, with a `+added −removed` count beside the file. The starter is the repo's first commit, which GitHub Classroom makes from the template. The line diff is `shared/client/lineDiff.js`, shared with hw.
+
 ## Test execution
 
 `POST .../test` auto-detects the project language per repo and runs its tests:
@@ -62,7 +66,7 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `GET` | `/api/courses/:id/assignments` | List assignments (proxied from hw) |
 | `POST` | `/api/courses/:cid/assignments/:aid/clone` | Clone all student repos (streams progress, see below) |
 | `GET` | `/api/courses/:cid/assignments/:aid/repos/:name/tree` | File tree for a cloned repo |
-| `GET` | `/api/courses/:cid/assignments/:aid/repos/:name/file` | Get file contents |
+| `GET` | `/api/courses/:cid/assignments/:aid/repos/:name/file` | Get file contents: `{ content, starter? }` \| `{ binary }` \| `{ tooBig }`. `starter` is the file at the repo's first commit (`{ content }` \| `{ missing }` \| `{ binary }` \| `{ tooBig }`), left out when the clone has no history |
 | `POST` | `/api/courses/:cid/assignments/:aid/repos/:name/test` | Run tests on a repo |
 | `POST` | `/api/courses/:cid/assignments/:aid/tests/run` | Run tests on all cloned repos (streams progress, see below) |
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |

@@ -2,6 +2,7 @@ import { renderUserBadge } from '/user.js';
 import { fileScore, totalMax as maxOf } from '/scoring.js';
 import { escapeHtml, renderTestHierarchy, testSummaryClass, testSummaryText } from '/testResults.js';
 import { renderFileTree, autoExpandDir } from '/fileTree.js';
+import { starterDiff, markHtml, summaryHtml } from '/diffMarks.js';
 
 export class StudentView {
   constructor() {
@@ -457,6 +458,7 @@ export class StudentView {
 
     const lines = (data.content ?? '').split('\n');
     if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+    const diff = starterDiff(data, lines.length);
 
     const lang = getLanguage(path);
     let highlightedLines = null;
@@ -472,9 +474,11 @@ export class StudentView {
       const lineNum = i + 1;
       const lineComments = byLine[lineNum] ?? [];
       const lineContent = highlightedLines ? (highlightedLines[i] ?? escapeHtml(line)) : escapeHtml(line);
+      const { gutter, lineClass } = markHtml(diff?.byLine.get(lineNum));
       return `
-        <div class="file-line" data-line="${lineNum}">
+        <div class="file-line${lineClass}" data-line="${lineNum}">
           <span class="line-num">${lineNum}</span>
+          ${gutter}
           <button class="line-add-btn" data-line="${lineNum}" title="Add comment">+</button>
           <span class="line-text">${lineContent}</span>
         </div>
@@ -496,7 +500,7 @@ export class StudentView {
       : '';
     const savedScroll = body.scrollTop;
     body.innerHTML = `
-      <div class="file-content-path">${escapeHtml(path)}${viewAllLink}</div>
+      <div class="file-content-path">${escapeHtml(path)}${summaryHtml(diff)}${viewAllLink}</div>
       <div class="file-lines">${linesHtml}</div>
     `;
     body.scrollTop = savedScroll;

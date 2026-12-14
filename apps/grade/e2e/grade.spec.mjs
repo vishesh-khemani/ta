@@ -99,3 +99,33 @@ test('gradebook labels extra-credit columns and leaves them out of the max', asy
   const row = page.locator('tr.student-row[data-repo="hw1-alice"]');
   await expect(row.locator('td[data-ck="totalScore"]')).toHaveText('13 / 10');
 });
+
+test('file view marks the lines changed from the starter code', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await page.route('**/api/**', async route => {
+    const p = new URL(route.request().url()).pathname;
+    const json = body => route.fulfill({ json: body });
+    if (p === '/api/me') return json({ ...ADMIN, isAdmin: true, canGrade: true });
+    if (p === '/api/courses/1') return json({ course: { id: 1, github_org: 'my-org', name: 'CS 101' } });
+    if (p === '/api/courses/1/assignments') return json({ assignments: [{ id: 2, course_id: 1, repo_prefix: 'hw1' }] });
+    if (p.endsWith('/file-points')) return json({ filePoints: [] });
+    if (p.endsWith('/repos/hw1-alice/file')) {
+      return json({
+        content: 'class Q1 {\n  int x;\n  int y;\n}\nclass Extra {}\n',
+        starter: { content: 'class Q1 {\n  // TODO\n}\n' },
+      });
+    }
+    if (p.endsWith('/comments')) return json({ comments: [], suggestions: [] });
+    return route.fulfill({ status: 404, json: { error: 'not mocked' } });
+  });
+  await page.goto('/file/?courseId=1&assignmentId=2&path=Q1.java&repos=hw1-alice');
+
+  const lines = page.locator('.file-line');
+  await expect(lines).toHaveCount(5);
+  await expect(lines.nth(0)).not.toHaveClass(/diff-/);
+  await expect(lines.nth(1)).toHaveClass(/diff-modified/);
+  await expect(lines.nth(1).locator('.diff-mark')).toHaveAttribute('title', 'Was:\n  // TODO');
+  await expect(lines.nth(2)).toHaveClass(/diff-modified/);
+  await expect(lines.nth(4)).toHaveClass(/diff-added/);
+  await expect(page.locator('.student-section .diff-summary')).toHaveText('+3 −1');
+});

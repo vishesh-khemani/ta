@@ -1,5 +1,6 @@
 import { renderUserBadge } from '/user.js';
 import { fileScore } from '/scoring.js';
+import { starterDiff, markHtml, summaryHtml } from '/diffMarks.js';
 
 export class FileView {
   constructor() {
@@ -59,6 +60,7 @@ export class FileView {
             <span class="student-repo-label">${escapeHtml(repo)}</span>
             ${renderPointsBadge(comments, filePoints)}
             ${renderTestBadge(testResult)}
+            ${renderDiffSummary(data)}
             <button class="pin-btn${pinned ? ' pinned' : ''}" title="${pinned ? 'Unpin' : 'Pin'} student">${pinned ? 'Pinned' : 'Pin'}</button>
             <button class="tests-toggle-btn" title="Toggle test panel">Tests &#9656;</button>
           </summary>
@@ -101,6 +103,7 @@ export class FileView {
     if (!section) return;
     const contentEl = section.querySelector('.student-file-content');
     if (contentEl) contentEl.innerHTML = renderFileLines(data, comments, this._filePath ?? '');
+    section.querySelector('.diff-summary')?.replaceWith(...htmlNodes(renderDiffSummary(data)));
     const badgeEl = section.querySelector('.student-points-badge');
     if (badgeEl) updatePointsBadge(badgeEl, comments, filePoints);
   }
@@ -330,6 +333,23 @@ function updatePointsBadge(el, comments, filePoints) {
   el.textContent = result.text;
 }
 
+function renderDiffSummary(data) {
+  return summaryHtml(starterDiff(data, shownLines(data).length));
+}
+
+function htmlNodes(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content.childNodes;
+}
+
+// The file's lines as shown: without the empty line after a final newline.
+function shownLines(data) {
+  const lines = (data?.content ?? '').split('\n');
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
 function renderTestBadge(result) {
   if (!result) return '';
   if (result.run_error) return '<span class="test-badge test-badge-error">Error</span>';
@@ -463,8 +483,8 @@ function renderFileLines(data, comments = [], filePath = '') {
     (byLine[c.line_number] ??= []).push(c);
   }
 
-  const lines = (data.content ?? '').split('\n');
-  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  const lines = shownLines(data);
+  const diff = starterDiff(data, lines.length);
 
   const lang = filePath ? getLanguage(filePath) : null;
   let highlightedLines = null;
@@ -480,9 +500,11 @@ function renderFileLines(data, comments = [], filePath = '') {
     const lineNum = i + 1;
     const lineComments = byLine[lineNum] ?? [];
     const lineContent = highlightedLines ? (highlightedLines[i] ?? escapeHtml(line)) : escapeHtml(line);
+    const { gutter, lineClass } = markHtml(diff?.byLine.get(lineNum));
     return `
-      <div class="file-line" data-line="${lineNum}">
+      <div class="file-line${lineClass}" data-line="${lineNum}">
         <span class="line-num">${lineNum}</span>
+        ${gutter}
         <button class="line-add-btn" data-line="${lineNum}" title="Add comment">+</button>
         <span class="line-text">${lineContent}</span>
       </div>

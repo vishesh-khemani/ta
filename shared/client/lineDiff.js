@@ -1,5 +1,6 @@
-// Line-level changes from an earlier version of a file to the editor's text,
-// for the workspace's change gutter. Lines compare exactly, like git.
+// Line-level changes from an earlier version of a file to its current text:
+// hw's workspace change gutter and grade's starter-code marks. Lines compare
+// exactly, like git.
 
 const MAX_CELLS = 4_000_000; // LCS table cap; past this the differing middle is one change
 

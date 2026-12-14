@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffLines } from '../public/workspace/lineDiff.js';
+import { diffLines } from '../client/lineDiff.js';
 
 test('unchanged text has no marks', () => {
   assert.deepEqual(diffLines('a\nb\n', 'a\nb\n'), { marks: [], added: 0, removed: 0 });

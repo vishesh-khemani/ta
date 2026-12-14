@@ -4,6 +4,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { startNdjson } from '../ndjson.mjs';
 import { buildTree, readRepoFile, RepoPathError } from '../../../../shared/server/repoFiles.mjs';
+import { readStarterFile } from '../starterFile.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -211,8 +212,10 @@ export class CloneHandler {
     };
   }
 
+  // The file's text, plus `starter`: the same file at the repo's first commit
+  // (see readStarterFile), for marking what the student changed.
   file() {
-    return (req, res) => {
+    return async (req, res) => {
       const url = new URL(req.url, 'http://localhost');
       const m = url.pathname.match(/^\/api\/courses\/(\d+)\/assignments\/(\d+)\/repos\/([^/]+)\/file$/);
       if (!m) { res.writeHead(400); res.end(); return; }
@@ -226,6 +229,10 @@ export class CloneHandler {
       const repoDir = resolve(join(this._reposDir, courseId, assignmentId, repo));
       try {
         const data = readRepoFile(repoDir, filePath);
+        if (typeof data.content === 'string') {
+          const starter = await readStarterFile(repoDir, filePath).catch(() => null);
+          if (starter) data.starter = starter;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(data));
       } catch (err) {

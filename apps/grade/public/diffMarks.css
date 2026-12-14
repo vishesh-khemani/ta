@@ -1,0 +1,15 @@
+/* Lines changed from the starter code (diffMarks.js), styled like hw's workspace gutter. */
+.diff-mark { position: relative; flex-shrink: 0; align-self: stretch; width: 3px; margin-right: 2px; }
+.diff-mark.added { background: #22c55e; }
+.diff-mark.modified { background: #3b82f6; }
+.diff-mark.deleted::after {
+  content: ''; position: absolute; left: -1px; top: -5px;
+  border-left: 6px solid #ef4444; border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+}
+.diff-mark.deleted.below::after { top: auto; bottom: -5px; }
+.diff-mark[title] { cursor: help; }
+.file-line.diff-added { background: #f0fdf4; }
+.file-line.diff-modified { background: #eff6ff; }
+.diff-summary { font-family: system-ui, sans-serif; font-size: 0.75rem; color: #6b7280; font-weight: 400; }
+.diff-summary .diff-add { color: #15803d; font-weight: 600; }
+.diff-summary .diff-del { color: #b91c1c; font-weight: 600; }
