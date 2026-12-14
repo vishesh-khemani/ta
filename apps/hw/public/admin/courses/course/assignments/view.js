@@ -48,6 +48,8 @@ export class AssignmentsView {
     this._sortDir = 'asc';
     this._assignments = [];
 
+    this._autoPrefix = ''; // the prefix last filled in from the template name
+    this._templateRepoSelect.addEventListener('change', () => this._fillDefaultPrefix());
     this._newAssignmentBtn.addEventListener('click', () => this._showForm());
     this._cancelCreateBtn.addEventListener('click', () => this.hideForm());
   }
@@ -110,6 +112,15 @@ export class AssignmentsView {
       ? '<option value="">No repos available</option>'
       : repos.map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('');
     this._submitBtn.disabled = none;
+    this._fillDefaultPrefix();
+  }
+
+  // Fills the prefix from the chosen template unless the admin typed their own.
+  _fillDefaultPrefix() {
+    const current = this._repoPrefixInput.value.trim();
+    if (current && current !== this._autoPrefix) return;
+    this._autoPrefix = defaultRepoPrefix(this._templateRepoSelect.value);
+    this._repoPrefixInput.value = this._autoPrefix;
   }
 
   setLoading(loading) {
@@ -160,6 +171,7 @@ export class AssignmentsView {
 
   resetForm() {
     this._repoPrefixInput.value = '';
+    this._autoPrefix = '';
   }
 
   renderCourse(course) {
@@ -264,4 +276,10 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// 'hw1-template' -> 'hw1': whatever comes before '-template'; '' without it.
+export function defaultRepoPrefix(templateRepo) {
+  const i = (templateRepo ?? '').toLowerCase().indexOf('-template');
+  return i > 0 ? templateRepo.slice(0, i) : '';
 }

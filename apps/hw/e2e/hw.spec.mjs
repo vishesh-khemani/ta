@@ -215,6 +215,28 @@ test('admin assignments page sends you to grade when a previewed assignment has 
   await expect(notice).toBeHidden();
 });
 
+test('admin assignments page defaults the repo prefix from the template name', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+  await page.route('**/api/courses/1/assignments', route => route.fulfill({ json: { assignments: [] } }));
+  await page.route('**/api/courses/1/repos', route => route.fulfill({ json: { repos: [{ name: 'hw1-template' }, { name: 'lab2-Template' }, { name: 'starter' }] } }));
+  await page.goto('/admin/courses/course/assignments/?id=1');
+  await page.locator('#new-assignment-btn').click();
+
+  const template = page.getByLabel('Template repo');
+  const prefix = page.getByLabel('Repo prefix');
+  await expect(prefix).toHaveValue('hw1');
+  await template.selectOption('lab2-Template');
+  await expect(prefix).toHaveValue('lab2');
+  await template.selectOption('starter');
+  await expect(prefix).toHaveValue('');
+
+  // A prefix the admin typed is kept when the template changes.
+  await prefix.fill('cs101-hw1');
+  await template.selectOption('hw1-template');
+  await expect(prefix).toHaveValue('cs101-hw1');
+});
+
 for (const [from, button, action] of [
   ['PUBLISHED', 'Lock →', 'lock'],
   ['LOCKED', '← Publish', 'unlock'],
