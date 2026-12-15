@@ -18,10 +18,17 @@ export const LANGUAGES = [
   { value: 'armcortexm', label: 'ARM Cortex-M (QEMU)' },
 ];
 
-export function applyUrlParams(params, view) {
+// The languages non-admins may run; the server enforces the same list.
+const PUBLIC_LANGUAGES = new Set(['c', 'cpp', 'java', 'python']);
+
+export function languagesFor(user) {
+  return user?.isAdmin ? LANGUAGES : LANGUAGES.filter(l => PUBLIC_LANGUAGES.has(l.value));
+}
+
+export function applyUrlParams(params, view, languages = LANGUAGES) {
   const lang = params.get('lang');
   let langApplied = false;
-  if (lang && LANGUAGES.some(l => l.value === lang)) {
+  if (lang && languages.some(l => l.value === lang)) {
     view.setLanguage(lang);
     langApplied = true;
   }

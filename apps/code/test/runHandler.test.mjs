@@ -214,3 +214,31 @@ for (const [label, sources, files] of [
     assert.equal(get().body.error, 'invalid_sources');
   });
 }
+
+// ── language access ────────────────────────────────────────────────────────────
+
+test('runHandler: non-admins get 403 for a language outside C, C++, Java and Python', async () => {
+  let ran = false;
+  const handler = new RunHandler({ run: async () => { ran = true; return { output: '', exitCode: 0 }; }, isAdmin: () => false });
+  const { res, get } = makeRes();
+  await handler.handle()(makeReq({ language: 'javascript', code: 'console.log(1)' }), res);
+  assert.equal(get().statusCode, 403);
+  assert.equal(get().body.error, 'language_not_allowed');
+  assert.equal(ran, false);
+});
+
+test('runHandler: non-admins may run C, C++, Java and Python', async () => {
+  const handler = new RunHandler({ run: async () => ({ output: '', exitCode: 0 }), isAdmin: () => false });
+  for (const language of ['c', 'cpp', 'java', 'python']) {
+    const { res, get } = makeRes();
+    await handler.handle()(makeReq({ language, code: 'x' }), res);
+    assert.equal(get().statusCode, 200, language);
+  }
+});
+
+test('runHandler: admins may run any language', async () => {
+  const handler = new RunHandler({ run: async () => ({ output: '', exitCode: 0 }), isAdmin: () => true });
+  const { res, get } = makeRes();
+  await handler.handle()(makeReq({ language: 'mips', code: 'x' }), res);
+  assert.equal(get().statusCode, 200);
+});

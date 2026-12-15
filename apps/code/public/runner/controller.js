@@ -1,4 +1,4 @@
-import { RunnerModel, LANGUAGES, applyUrlParams, getSyncTarget } from './model.js?v=13';
+import { RunnerModel, languagesFor, applyUrlParams, getSyncTarget } from './model.js?v=14';
 import { RunnerView }                                     from './view.js?v=15';
 
 class RunnerController {
@@ -8,13 +8,15 @@ class RunnerController {
     this._init();
   }
 
-  _init() {
-    this.view.populateLanguages(LANGUAGES);
+  async _init() {
+    const user = await this.model.getMe().catch(() => null);
+    this.view.showUser(user);
+    const languages = languagesFor(user);
+    this.view.populateLanguages(languages);
     const params = new URLSearchParams(location.search);
-    const autoRun = applyUrlParams(params, this.view);
+    const autoRun = applyUrlParams(params, this.view, languages);
     this._initSync(getSyncTarget(params));
     this.view.onRun(() => this._onRun());
-    this.model.getMe().then(user => this.view.showUser(user));
     if (autoRun) this._onRun();
   }
 

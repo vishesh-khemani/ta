@@ -4,6 +4,8 @@ Sandboxed code execution service. Runs user-submitted code in isolated Docker co
 
 Supported languages: Python, JavaScript, Java (multi-file), C++ (multi-file), C (multi-file, C11), ToyScript (custom JAR-based language), MIPS assembly, LEGv8 assembly, [ARM Cortex-M assembly](docs/armcortexm.md) (real QEMU boot of `stm32vldiscovery`/`cortex-m3`).
 
+Only admins (`ADMIN_USERNAMES`) can use every language. Everyone else gets C, C++, Java and Python: the runner page lists only those, and `POST /api/run` answers any other language with 403 `language_not_allowed`. This also covers poll coding questions, because the poll app forwards the student's token.
+
 **Requires Docker.**
 
 ## Setup
@@ -63,7 +65,7 @@ The result also carries `commands`: the shell commands that compiled and ran the
 
 | Param | Description |
 | ----- | ----------- |
-| `lang` | Language to select (e.g. `java`, `cpp`, `python`) |
+| `lang` | Language to select (e.g. `java`, `cpp`, `python`); ignored when it isn't one the user can pick |
 | `code` | Code to put in the editor; with `lang`, the code runs on load |
 | `sources` | JSON array of `{ "name", "content" }` extra source files, opened as tabs after the entry file (Java, C++ and C; same names as the `sources` field of `POST /api/run`). Malformed JSON is ignored; at most 10 are kept |
 | `plain` | `1` opens the editor as a plain native textarea (screen-reader friendly), same as checking **Plain text editor** |

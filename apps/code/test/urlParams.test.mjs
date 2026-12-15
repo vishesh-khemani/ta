@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyUrlParams, getSyncTarget, parseSources } from '../public/runner/model.js';
+import { applyUrlParams, getSyncTarget, parseSources, languagesFor, LANGUAGES } from '../public/runner/model.js';
 
 function makeView() {
   let language, code, sources;
@@ -160,4 +160,20 @@ test('parseSources: trims names and keeps at most 10', () => {
   const sources = parseSources(raw);
   assert.equal(sources.length, 10);
   assert.deepEqual(sources[0], { name: 'f0.h', content: '// 0' });
+});
+
+test('languagesFor: non-admins get only C, C++, Java and Python', () => {
+  for (const user of [null, { isAdmin: false }]) {
+    assert.deepEqual(languagesFor(user).map(l => l.value).sort(), ['c', 'cpp', 'java', 'python']);
+  }
+});
+
+test('languagesFor: admins get every language', () => {
+  assert.equal(languagesFor({ isAdmin: true }), LANGUAGES);
+});
+
+test('applyUrlParams: ignores a ?lang= outside the given languages', () => {
+  const { view, get } = makeView();
+  applyUrlParams(new URLSearchParams('lang=mips'), view, languagesFor(null));
+  assert.equal(get().language, undefined);
 });

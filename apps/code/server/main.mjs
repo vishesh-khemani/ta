@@ -38,7 +38,8 @@ const resolvedAccessLogPath = (() => {
 
 const accessLog = makeAccessLog({ logPath: resolvedAccessLogPath });
 
-const runHandler = new RunHandler({ run });
+const isAdmin = req => adminUsernames.has(req.user?.github_username);
+const runHandler = new RunHandler({ run, isAdmin });
 const fileHandler = new FileHandler({
   publicDir:       resolve(__dirname, '../public'),
   sharedPublicDir: resolve(__dirname, '../../../shared/client'),
@@ -68,7 +69,7 @@ router.addGlobal(authMiddleware);
 router.addRoute('POST', url => url === '/api/run', runHandler.handle());
 router.addRoute('GET', url => url === '/api/me', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ ...req.user, isAdmin: adminUsernames.has(req.user.github_username) }));
+  res.end(JSON.stringify({ ...req.user, isAdmin: isAdmin(req) }));
 });
 router.addRoute('GET', () => true, fileHandler.handle());
 

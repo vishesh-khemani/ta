@@ -17,9 +17,15 @@ function validNamedFiles(files, max) {
   return true;
 }
 
+// The languages everyone may run; admins may run every language.
+export const PUBLIC_LANGUAGES = new Set(['c', 'cpp', 'java', 'python']);
+
 export class RunHandler {
-  constructor({ run }) {
+  // `isAdmin(req)` says whether the caller may run languages outside
+  // PUBLIC_LANGUAGES; without it every caller may.
+  constructor({ run, isAdmin = () => true }) {
     this._run = run;
+    this._isAdmin = isAdmin;
     this._inflight = 0;
   }
 
@@ -58,6 +64,11 @@ export class RunHandler {
     if (!language || !code || !code.trim()) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'missing_language_or_code' }));
+      return;
+    }
+    if (!PUBLIC_LANGUAGES.has(language) && !this._isAdmin(req)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'language_not_allowed', output: `${language} isn't available`, exitCode: 1 }));
       return;
     }
     if (args !== undefined && (!Array.isArray(args) || !args.every(a => typeof a === 'string'))) {

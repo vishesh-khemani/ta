@@ -45,6 +45,30 @@ test('non-admin does not see admin badge', async ({ page, context }) => {
   await expect(page.locator('#admin-badge')).toBeHidden();
 });
 
+test('non-admins can pick only C, C++, Java and Python', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/?lang=mips');
+  await expect(page.locator('#language-select option')).toHaveText(['Java', 'Python', 'C++', 'C']);
+  await expect(page.locator('#language-select')).toHaveValue('java');
+});
+
+test('admins can pick every language', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await page.goto('/runner/?lang=mips');
+  await expect(page.locator('#language-select')).toHaveValue('mips');
+  await expect(page.locator('#language-select option[value="javascript"]')).toHaveCount(1);
+});
+
+test('the server refuses other languages from non-admins', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/runner/');
+  const status = await page.evaluate(async () => (await fetch('/api/run', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ language: 'javascript', code: 'console.log(1)' }),
+  })).status);
+  expect(status).toBe(403);
+});
+
 test('URL params pre-fill language and code', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/runner/?lang=python&code=print%28%27hello%27%29');
@@ -213,7 +237,7 @@ test('collapsed inputs are still sent with the run', async ({ page, context }) =
 });
 
 test('inputs section is hidden for languages without program input', async ({ page, context }) => {
-  await context.addCookies([makeCookie(STUDENT)]);
+  await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/runner/?lang=mips');
   await expect(page.locator('#inputs-section')).toBeHidden();
 });
@@ -297,7 +321,7 @@ test('removing a file entry drops it from the run', async ({ page, context }) =>
 });
 
 test('files section is hidden for languages without program input', async ({ page, context }) => {
-  await context.addCookies([makeCookie(STUDENT)]);
+  await context.addCookies([makeCookie(ADMIN)]);
   await page.goto('/runner/');
   await page.selectOption('#language-select', 'mips');
   await expect(page.locator('#files-field')).toBeHidden();
