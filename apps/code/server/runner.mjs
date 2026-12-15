@@ -39,13 +39,23 @@ function checkCppHasMain(code) {
   return code;
 }
 
+// C code must define its own main function; snippets are not wrapped.
+function checkCHasMain(code) {
+  if (!/\bint\s+main\s*\(/.test(code)) {
+    throw new Error('C code must define a main function, e.g.\n\n#include <stdio.h>\n\nint main(void) {\n  return 0;\n}');
+  }
+  return code;
+}
+
 // Extra source files (`sources`) are supported only for these languages, with
-// these extensions. C++ headers are written but not passed to the compiler.
+// these extensions. C and C++ headers are written but not passed to the compiler.
 export const SOURCE_EXTENSIONS = {
   java: ['.java'],
   cpp:  ['.cpp', '.cc', '.h', '.hpp'],
+  c:    ['.c', '.h'],
 };
 const CPP_UNIT_RE = /\.(?:cpp|cc)$/;
+const C_UNIT_RE = /\.c$/;
 
 // Source names are validated by the handler ([A-Za-z0-9_.-]), so quoting is enough.
 const quoteNames = names => names.map(n => `"${n}"`).join(' ');
@@ -115,6 +125,19 @@ export const RUNNERS = {
       content: checkCppHasMain(code),
       image: 'gcc:13',
       cmd: shWithArgs(`g++ -o a.out ${quoteNames(units)} && ./a.out "$@"`, args),
+      timeout: sources.length ? 30000 : 20000,
+      memory: '512m',
+    };
+  },
+  // Compiled as C11, not as C++: no casts needed on malloc, no C++ keywords.
+  // -lm comes after the sources so <math.h> functions link.
+  c: (code, tmpDir, args = [], sources = []) => {
+    const units = ['code.c', ...sources.map(s => s.name).filter(n => C_UNIT_RE.test(n))];
+    return {
+      file: join(tmpDir, 'code.c'),
+      content: checkCHasMain(code),
+      image: 'gcc:13',
+      cmd: shWithArgs(`gcc -std=c11 -o a.out ${quoteNames(units)} -lm && ./a.out "$@"`, args),
       timeout: sources.length ? 30000 : 20000,
       memory: '512m',
     };
@@ -285,7 +308,7 @@ function checkSources(language, sources) {
 // `files` ([{ name, content }], names already validated by the handler) are
 // written next to the source file, so the program can open them by name.
 // `sources` (same shape) are extra source files compiled with `code`, which
-// stays the entry file (Java and C++ only). The result's `files` holds the
+// stays the entry file (Java, C++ and C only). The result's `files` holds the
 // working directory's text files after the run, without the sources, and
 // `commands` the compile and run commands (see commandLines).
 export async function run(language, code, args = [], stdin = '', files = [], sources = []) {

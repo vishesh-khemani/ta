@@ -105,6 +105,35 @@ test('cpp runner passes through code with main unchanged', () => {
   assert.equal(content, code);
 });
 
+test('c runner rejects code without a main function', () => {
+  assert.throws(() => RUNNERS.c('printf("1");', '/tmp/some-dir'), /C code must define a main function/);
+});
+
+test('c runner passes through code with main unchanged and compiles it as C11', () => {
+  const code = '#include <stdio.h>\n\nint main(void) {\n  printf("1");\n  return 0;\n}';
+  const { content, file, cmd } = RUNNERS.c(code, '/tmp/some-dir');
+  assert.equal(content, code);
+  assert.equal(file, join('/tmp/some-dir', 'code.c'));
+  assert.equal(cmd[2], 'gcc -std=c11 -o a.out "code.c" -lm && ./a.out "$@"');
+});
+
+test('c runner compiles .c sources with the entry file but not headers', () => {
+  const sources = [{ name: 'stack.h', content: '' }, { name: 'stack.c', content: '' }];
+  const { cmd } = RUNNERS.c('int main(void) {}', '/tmp/some-dir', [], sources);
+  assert.equal(cmd[2], 'gcc -std=c11 -o a.out "code.c" "stack.c" -lm && ./a.out "$@"');
+});
+
+test('run rejects a C source with a C++ extension', async () => {
+  const result = await run('c', 'int main(void) {}', [], '', [], [{ name: 'stack.cpp', content: '' }]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /stack\.cpp must end in \.c, \.h/);
+});
+
+test('commandLines shows the C compile and run steps', () => {
+  const { cmd } = RUNNERS.c('int main(void) {}', '/tmp/some-dir');
+  assert.deepEqual(commandLines(cmd), ['gcc -std=c11 -o a.out code.c -lm 2> stderr', './a.out > stdout 2> stderr']);
+});
+
 test('run rejects a file named like the program source', async () => {
   const result = await run('python', 'print(1)', [], '', [{ name: 'code.py', content: '' }]);
   assert.equal(result.exitCode, 1);

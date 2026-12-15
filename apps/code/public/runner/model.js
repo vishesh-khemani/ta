@@ -4,6 +4,7 @@ export const LANGUAGES = [
   { value: 'typescript', label: 'TypeScript' },
   { value: 'python',     label: 'Python' },
   { value: 'cpp',        label: 'C++' },
+  { value: 'c',          label: 'C' },
   { value: 'rust',       label: 'Rust' },
   { value: 'swift',      label: 'Swift' },
   { value: 'ruby',       label: 'Ruby' },

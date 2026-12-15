@@ -10,6 +10,7 @@ const NO_INPUT_LANGUAGES = new Set(['mips', 'legv8', 'armcortexm', 'toyscript'])
 const MULTI_FILE = {
   java: { entry: 'Main.java', newName: ['Helper', '.java'] },
   cpp:  { entry: 'code.cpp',  newName: ['helper', '.h'] },
+  c:    { entry: 'code.c',    newName: ['helper', '.h'] },
 };
 const JAVA_CLASS_RE = /(?:class|record|interface|enum)\s+(\w+)/;
 

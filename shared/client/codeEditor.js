@@ -7,6 +7,7 @@ const CM_MODES = {
   python:     'text/x-python',
   java:       'text/x-java',
   cpp:        'text/x-c++src',
+  c:          'text/x-csrc',
   rust:       'text/x-rustsrc',
   swift:      'text/plain',
   ruby:       'text/x-ruby',
@@ -20,8 +21,8 @@ const CM_MODES = {
   armcortexm: 'text/plain',
 };
 
-// The code service requires Java to define a class and C++ to define main, so
-// those languages start from a skeleton. The blank indented line is where the
+// The code service requires Java to define a class and C and C++ to define main,
+// so those languages start from a skeleton. The blank indented line is where the
 // cursor goes.
 export const TEMPLATES = {
   java: [
@@ -35,6 +36,14 @@ export const TEMPLATES = {
     '#include <iostream>',
     '',
     'int main() {',
+    '  ',
+    '  return 0;',
+    '}',
+  ].join('\n'),
+  c: [
+    '#include <stdio.h>',
+    '',
+    'int main(void) {',
     '  ',
     '  return 0;',
     '}',
