@@ -58,7 +58,7 @@ function makeHandler({ canvasClient = fakeCanvas(), settings, now } = {}) {
     isAdmin: req => req.user?.github_username === ADMIN,
     getCourse: id => (id === 1 ? { id: 1, github_org: 'org' } : null),
     getGradeSettings: () => state.settings,
-    setGradeSettings: ({ course_id, ...s }) => { state.settings = s; return s; },
+    setGpaThresholds: ({ course_id, ...t }) => { state.settings = { ...state.settings, ...t }; return state.settings; },
     canvasClient,
     canvasUrl: 'https://canvas.example.edu',
     now,
@@ -130,12 +130,12 @@ test('grades: a Canvas failure comes back as an error message', async () => {
 
 test('saveSettings: validates and saves', async () => {
   const { handler, state } = makeHandler();
+  // The Canvas course is set with the course, not here: it's ignored.
   let res = await call(handler.saveSettings(), makeReq('/api/courses/1/grade-settings', { body: { canvas_course_id: '777', gpa_threshold_2: 72, gpa_threshold_4: 96 } }));
   assert.equal(res.status, 200);
-  assert.deepEqual(state.settings, { canvas_course_id: '777', gpa_threshold_2: 72, gpa_threshold_4: 96 });
+  assert.deepEqual(state.settings, { canvas_course_id: '555', gpa_threshold_2: 72, gpa_threshold_4: 96 });
 
   for (const body of [
-    { canvas_course_id: 'abc' },
     { gpa_threshold_2: 90, gpa_threshold_4: 80 },
     { gpa_threshold_2: 70, gpa_threshold_4: null },
     { gpa_threshold_2: 'x', gpa_threshold_4: 90 },
@@ -145,7 +145,7 @@ test('saveSettings: validates and saves', async () => {
   }
   // Leaving a field out keeps it.
   res = await call(handler.saveSettings(), makeReq('/api/courses/1/grade-settings', { body: { gpa_threshold_2: null, gpa_threshold_4: null } }));
-  assert.deepEqual(state.settings, { canvas_course_id: '777', gpa_threshold_2: null, gpa_threshold_4: null });
+  assert.deepEqual(state.settings, { canvas_course_id: '555', gpa_threshold_2: null, gpa_threshold_4: null });
 
   res = await call(handler.saveSettings(), makeReq('/api/courses/1/grade-settings', { user: 'student', body: {} }));
   assert.equal(res.status, 403);

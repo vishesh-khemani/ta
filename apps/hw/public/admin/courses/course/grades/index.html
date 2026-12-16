@@ -18,7 +18,6 @@
     .settings { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
     .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     .settings input { font-size: 0.9rem; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; }
-    #canvas-course-input { width: 260px; }
     .threshold { width: 70px; }
     .settings-status { font-size: 0.82rem; color: #166534; min-height: 1.2em; margin: 0 0 20px; }
     .settings-status.error { color: var(--error-color); }
@@ -52,9 +51,6 @@
   <div id="course-header"></div>
 
   <form id="settings-form" class="settings">
-    <label>Canvas course
-      <input id="canvas-course-input" type="text" placeholder="12345 or a link to the course">
-    </label>
     <label>2.0 at (%)
       <input id="gpa-2-input" class="threshold" type="text" inputmode="decimal" placeholder="e.g. 70">
     </label>

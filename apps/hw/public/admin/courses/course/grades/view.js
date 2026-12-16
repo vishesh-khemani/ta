@@ -1,6 +1,5 @@
 import { renderUserBadge } from '/user.js';
 import { gpaFor, validThresholds } from './gpa.js';
-import { parseCanvasCourseId } from './canvasCourseId.js';
 
 function escapeHtml(str) {
   return String(str)
@@ -37,7 +36,6 @@ export class GradesView {
     this._backLink = document.getElementById('back-link');
     this._courseHeader = document.getElementById('course-header');
     this._settingsForm = document.getElementById('settings-form');
-    this._canvasInput = document.getElementById('canvas-course-input');
     this._t2Input = document.getElementById('gpa-2-input');
     this._t4Input = document.getElementById('gpa-4-input');
     this._settingsStatus = document.getElementById('settings-status');
@@ -84,20 +82,17 @@ export class GradesView {
   onSaveSettings(handler) {
     this._settingsForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const canvasCourseId = parseCanvasCourseId(this._canvasInput.value);
       const t2 = parseThreshold(this._t2Input.value);
       const t4 = parseThreshold(this._t4Input.value);
-      if (canvasCourseId === undefined) return this._settingsMessage('Enter a Canvas course id or a link to the course.', true);
       if (t2 === undefined || t4 === undefined) return this._settingsMessage('Thresholds must be numbers.', true);
       if ((t2 == null) !== (t4 == null)) return this._settingsMessage('Set both thresholds, or neither.', true);
       if (t2 != null && !validThresholds(t2, t4)) return this._settingsMessage('The 4.0 threshold must be above the 2.0 threshold.', true);
-      const settings = { canvas_course_id: canvasCourseId, gpa_threshold_2: t2, gpa_threshold_4: t4 };
+      const settings = { gpa_threshold_2: t2, gpa_threshold_4: t4 };
       const button = this._settingsForm.querySelector('button[type=submit]');
       button.disabled = true;
       try {
         await handler(settings);
         this.settings = { ...this.settings, gpa_threshold_2: t2, gpa_threshold_4: t4 };
-        this._canvasInput.value = canvasCourseId ?? '';
         this._settingsMessage('Saved.');
         this._thresholdsChanged();
       } catch (err) {
@@ -119,7 +114,6 @@ export class GradesView {
     if (!this.settings) {
       // Fill the form once, so a reload doesn't wipe edits.
       this.settings = data.settings;
-      this._canvasInput.value = data.settings.canvas_course_id ?? '';
       this._t2Input.value = data.settings.gpa_threshold_2 ?? '';
       this._t4Input.value = data.settings.gpa_threshold_4 ?? '';
     }
@@ -131,7 +125,7 @@ export class GradesView {
       return;
     }
     if (!data.settings.canvas_course_id) {
-      this._status.innerHTML = '<p class="muted">Enter this course\'s Canvas course id above (or paste a link to the course) and save.</p>';
+      this._status.innerHTML = '<p class="muted">This course has no Canvas course yet. Set it in the course\'s settings on the <a href="/admin/courses/">courses page</a> (Edit → Canvas course).</p>';
       return;
     }
     if (data.error) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDropRules, computeGrades } from '../server/gradebook.mjs';
 import { gpaFor, validThresholds } from '../public/admin/courses/course/grades/gpa.js';
-import { parseCanvasCourseId } from '../public/admin/courses/course/grades/canvasCourseId.js';
+import { parseCanvasCourseId } from '../server/canvasCourseId.mjs';
 
 const item = (assignmentId, score, possible) => ({ assignmentId: String(assignmentId), score, possible });
 const ids = items => items.map(i => i.assignmentId).sort();

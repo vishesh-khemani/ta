@@ -4,7 +4,7 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, listCourseRolesForUser, editableFiles, gradeUrl } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId, listCourseRolesForUser, editableFiles, gradeUrl } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
@@ -30,6 +30,7 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
       courses.splice(idx, 1);
     }),
     setCourseCollaborators: setCourseCollaborators ?? (() => {}),
+    setCanvasCourseId: setCanvasCourseId ?? (() => {}),
     setCourseName: setCourseName ?? (({ course_id, name }) => {
       const course = courses.find(c => c.id === course_id);
       if (!course) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
@@ -3354,4 +3355,45 @@ test('courseHandler bulkAddPeople: rejects non-admins, bad bodies and unknown co
   const { res, get } = makeRes();
   await handler.bulkAddPeople()(makeReq({ method: 'POST', url: '/api/courses/9/people/bulk', body: { people: [{ github_user: 'a' }] } }), res);
   assert.equal(get().statusCode, 404);
+});
+
+// Canvas course in the course settings
+
+test('POST /api/courses: saves a Canvas course given as a link', async () => {
+  const saved = [];
+  const handler = makeHandler({ setCanvasCourseId: (args) => saved.push(args) });
+  const { res, get } = makeRes();
+  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: 'https://canvas.example.edu/courses/4242/gradebook' } }), res);
+  assert.equal(get().statusCode, 201);
+  assert.deepEqual(saved, [{ course_id: 1, canvas_course_id: '4242' }]);
+});
+
+test('POST /api/courses: rejects a Canvas course that is neither a link nor an id, creating nothing', async () => {
+  const saved = [];
+  const handler = makeHandler({ setCanvasCourseId: (args) => saved.push(args) });
+  const { res, get } = makeRes();
+  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org', canvas_course_id: 'CSE 123' } }), res);
+  assert.equal(get().statusCode, 400);
+  assert.match(get().body.error, /canvas_course_id/);
+  const list = makeRes();
+  await handler.list()(makeReq(), list.res);
+  assert.deepEqual(list.get().body.courses, []);
+  assert.deepEqual(saved, []);
+});
+
+test('PATCH /api/courses/:id: sets, clears or keeps the Canvas course', async () => {
+  const saved = [];
+  const handler = makeHandler({ setCanvasCourseId: (args) => saved.push(args) });
+  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org' } }), makeRes().res);
+  const patch = async (body) => {
+    const { res, get } = makeRes();
+    await handler.update()(makeReq({ method: 'PATCH', url: '/api/courses/1', body }), res);
+    return get();
+  };
+  assert.equal((await patch({ canvas_course_id: ' 777 ' })).statusCode, 200);
+  assert.equal((await patch({ canvas_course_id: '' })).statusCode, 200);
+  assert.equal((await patch({ solution_github_user: 'solver' })).statusCode, 200);
+  assert.deepEqual(saved, [{ course_id: 1, canvas_course_id: '777' }, { course_id: 1, canvas_course_id: null }]);
+  assert.equal((await patch({ canvas_course_id: 'nope' })).statusCode, 400);
+  assert.equal(saved.length, 2);
 });

@@ -1,4 +1,5 @@
 import { setupRepo } from '../../setupRepo.mjs';
+import { parseCanvasCourseId } from '../../canvasCourseId.mjs';
 
 function parseCollaborators(value) {
   if (!Array.isArray(value)) return [];
@@ -67,7 +68,7 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, githubClient = null, editableFiles = null, gradeUrl = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
@@ -92,6 +93,7 @@ export class CourseHandler {
     this._setAcceptanceUrls = setAcceptanceUrls;
     this._getAssignmentWithCourse = getAssignmentWithCourse;
     this._setCourseCollaborators = setCourseCollaborators;
+    this._setCanvasCourseId = setCanvasCourseId;
     this._githubClient = githubClient;
     this._editableFiles = editableFiles; // async (user, courseId, assignmentId) -> graded paths, from grade
     this._gradeUrl = gradeUrl;
@@ -277,6 +279,11 @@ export class CourseHandler {
     res.end(JSON.stringify({ isAdmin: this._isAdmin(req), courseIds: this._graderCourseIds(req) }));
   }
 
+  _badCanvasCourse(res) {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'canvas_course_id must be a link to the Canvas course or its id' }));
+  }
+
   _forbidden(res) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'forbidden' }));
@@ -402,6 +409,8 @@ export class CourseHandler {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'github_org is required' }));
     }
+    const canvasCourseId = parseCanvasCourseId(body.canvas_course_id);
+    if (canvasCourseId === undefined) return this._badCanvasCourse(res);
 
     try {
       const course = this._createCourse({
@@ -409,6 +418,7 @@ export class CourseHandler {
         solution_github_user: solution_github_user?.trim() || null,
       });
       this._setCourseCollaborators({ course_id: course.id, github_users: parseCollaborators(collaborators) });
+      if (canvasCourseId) this._setCanvasCourseId?.({ course_id: course.id, canvas_course_id: canvasCourseId });
       if (name && typeof name === 'string' && name.trim()) {
         this._setCourseName({ course_id: course.id, name: name.trim() });
       }
@@ -1293,9 +1303,14 @@ export class CourseHandler {
     }
 
     const solution_github_user = body.solution_github_user?.trim() || null;
+    const canvasCourseId = 'canvas_course_id' in body ? parseCanvasCourseId(body.canvas_course_id) : null;
+    if (canvasCourseId === undefined) return this._badCanvasCourse(res);
 
     try {
       const course = this._updateCourse({ id, solution_github_user });
+      if ('canvas_course_id' in body) {
+        this._setCanvasCourseId?.({ course_id: course.id, canvas_course_id: canvasCourseId });
+      }
       if ('collaborators' in body) {
         this._setCourseCollaborators({ course_id: course.id, github_users: parseCollaborators(body.collaborators) });
       }

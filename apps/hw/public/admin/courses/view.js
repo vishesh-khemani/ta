@@ -57,6 +57,7 @@ export class CourseView {
         github_org: this._githubOrgInput.value.trim(),
         name: this._courseNameInput.value.trim() || null,
         solution_github_user: document.getElementById('solution-github-user').value.trim() || null,
+        canvas_course_id: document.getElementById('canvas-course').value.trim() || null,
         collaborators: collaboratorsRaw ? collaboratorsRaw.split(',').map(s => s.trim()).filter(Boolean) : [],
       });
     });
@@ -82,7 +83,8 @@ export class CourseView {
         const solution_github_user = card.querySelector('.solution-github-user-input').value.trim() || null;
         const collabRaw = card.querySelector('.collaborators-input').value.trim();
         const collaborators = collabRaw ? collabRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
-        handler({ id, name, solution_github_user, collaborators });
+        const canvas_course_id = card.querySelector('.canvas-course-input').value.trim() || null;
+        handler({ id, name, solution_github_user, collaborators, canvas_course_id });
       }
     });
   }
@@ -98,6 +100,13 @@ export class CourseView {
       if (!window.confirm(`Delete course "${name}"? This removes all its people, assignments, and settings. This cannot be undone.`)) return;
       handler(id);
     });
+  }
+
+  showCardError(id, msg) {
+    const el = this._coursesList.querySelector(`.course-card[data-id="${id}"] .card-error`);
+    if (!el) return this.showError(msg);
+    el.textContent = msg;
+    el.classList.remove('hidden');
   }
 
   setLoading(loading) {
@@ -134,6 +143,7 @@ export class CourseView {
       const settingsParts = [];
       if (c.solution_github_user) settingsParts.push(`<span class="setting-item">Solution user: ${escapeHtml(c.solution_github_user)}</span>`);
       if (collaborators.length > 0) settingsParts.push(`<span class="setting-item">Collaborators: ${escapeHtml(collaborators.join(', '))}</span>`);
+      if (c.canvas_course_id) settingsParts.push(`<span class="setting-item">Canvas course: ${escapeHtml(c.canvas_course_id)}</span>`);
       return `
         <div class="course-card" data-id="${c.id}" data-github-org="${escapeHtml(c.github_org)}">
           <div class="course-card-top">
@@ -152,10 +162,12 @@ export class CourseView {
             <div class="settings-field"><label class="settings-label">Course name</label><input type="text" class="course-name-input" value="${escapeHtml(c.name ?? '')}" placeholder="Course name"></div>
             <div class="settings-field"><label class="settings-label">Solution GitHub user</label><input type="text" class="solution-github-user-input" value="${escapeHtml(c.solution_github_user ?? '')}" placeholder="github-username"></div>
             <div class="settings-field"><label class="settings-label">Collaborators</label><input type="text" class="collaborators-input" value="${escapeHtml(collaborators.join(', '))}" placeholder="user1, user2"></div>
+            <div class="settings-field"><label class="settings-label">Canvas course</label><input type="text" class="canvas-course-input" value="${escapeHtml(c.canvas_course_id ?? '')}" placeholder="Link to the Canvas course, or its id"></div>
             <div class="edit-row">
               <button class="save-btn">Save</button>
               <button class="cancel-btn">Cancel</button>
             </div>
+            <p class="card-error error-msg hidden"></p>
           </div>
           ${roleCounts ? `<span class="role-counts">${roleCounts}</span>` : ''}
           <small class="created-at">${c.created_at}</small>

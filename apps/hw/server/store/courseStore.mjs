@@ -150,11 +150,12 @@ export function makeCourseStore(dbPath) {
   const stmtInsert = db.prepare(
     'INSERT INTO courses (github_org, solution_github_user) VALUES (@github_org, @solution_github_user)'
   );
+  // canvas_course_id lives in course_grade_settings (see its CREATE TABLE).
   const stmtGetById = db.prepare(
-    'SELECT c.*, cn.name FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id WHERE c.id = ?'
+    'SELECT c.*, cn.name, gs.canvas_course_id FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id LEFT JOIN course_grade_settings gs ON gs.course_id = c.id WHERE c.id = ?'
   );
   const stmtList = db.prepare(
-    'SELECT c.*, cn.name FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id ORDER BY c.created_at DESC'
+    'SELECT c.*, cn.name, gs.canvas_course_id FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id LEFT JOIN course_grade_settings gs ON gs.course_id = c.id ORDER BY c.created_at DESC'
   );
   const stmtUpdate = db.prepare(
     'UPDATE courses SET solution_github_user = @solution_github_user WHERE id = @id'
@@ -214,11 +215,16 @@ export function makeCourseStore(dbPath) {
   const stmtGetGradeSettings = db.prepare(
     'SELECT canvas_course_id, gpa_threshold_2, gpa_threshold_4 FROM course_grade_settings WHERE course_id = ?'
   );
-  const stmtSetGradeSettings = db.prepare(`
-    INSERT INTO course_grade_settings (course_id, canvas_course_id, gpa_threshold_2, gpa_threshold_4)
-    VALUES (@course_id, @canvas_course_id, @gpa_threshold_2, @gpa_threshold_4)
+  // The Canvas course is set with the course's settings and the thresholds
+  // on the Grades page, so each write leaves the other columns alone.
+  const stmtSetCanvasCourseId = db.prepare(`
+    INSERT INTO course_grade_settings (course_id, canvas_course_id) VALUES (@course_id, @canvas_course_id)
+    ON CONFLICT(course_id) DO UPDATE SET canvas_course_id = excluded.canvas_course_id
+  `);
+  const stmtSetGpaThresholds = db.prepare(`
+    INSERT INTO course_grade_settings (course_id, gpa_threshold_2, gpa_threshold_4)
+    VALUES (@course_id, @gpa_threshold_2, @gpa_threshold_4)
     ON CONFLICT(course_id) DO UPDATE SET
-      canvas_course_id = excluded.canvas_course_id,
       gpa_threshold_2 = excluded.gpa_threshold_2,
       gpa_threshold_4 = excluded.gpa_threshold_4
   `);
@@ -304,8 +310,12 @@ export function makeCourseStore(dbPath) {
       ?? { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null };
   }
 
-  function setGradeSettings({ course_id, canvas_course_id = null, gpa_threshold_2 = null, gpa_threshold_4 = null }) {
-    stmtSetGradeSettings.run({ course_id, canvas_course_id, gpa_threshold_2, gpa_threshold_4 });
+  function setCanvasCourseId({ course_id, canvas_course_id = null }) {
+    stmtSetCanvasCourseId.run({ course_id, canvas_course_id });
+  }
+
+  function setGpaThresholds({ course_id, gpa_threshold_2 = null, gpa_threshold_4 = null }) {
+    stmtSetGpaThresholds.run({ course_id, gpa_threshold_2, gpa_threshold_4 });
     return getGradeSettings(course_id);
   }
 
@@ -496,5 +506,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setGradeSettings };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds };
 }

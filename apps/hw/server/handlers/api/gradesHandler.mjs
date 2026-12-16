@@ -29,11 +29,11 @@ function percentOrNull(value) {
 // Grades come from Canvas alone: its assignment groups, weights and scores.
 // hw keeps only each course's Canvas course id and GPA thresholds.
 export class GradesHandler {
-  constructor({ isAdmin, getCourse, getGradeSettings, setGradeSettings, canvasClient = null, canvasUrl = null, now = () => Date.now() }) {
+  constructor({ isAdmin, getCourse, getGradeSettings, setGpaThresholds, canvasClient = null, canvasUrl = null, now = () => Date.now() }) {
     this._isAdmin = isAdmin;
     this._getCourse = getCourse;
     this._getGradeSettings = getGradeSettings;
-    this._setGradeSettings = setGradeSettings;
+    this._setGpaThresholds = setGpaThresholds;
     this._canvas = canvasClient;
     this._canvasUrl = canvasUrl;
     this._now = now;
@@ -128,13 +128,8 @@ export class GradesHandler {
     let body;
     try { body = await readJson(req); } catch { return send(res, 400, { error: 'invalid_body' }); }
 
+    // The Canvas course is part of the course's own settings (PATCH /api/courses/:id).
     const current = this._getGradeSettings(id);
-    let canvasCourseId = current.canvas_course_id;
-    if ('canvas_course_id' in body) {
-      const raw = body.canvas_course_id == null ? '' : String(body.canvas_course_id).trim();
-      if (raw && !/^\d{1,20}$/.test(raw)) return send(res, 400, { error: 'canvas_course_id must be a number' });
-      canvasCourseId = raw || null;
-    }
     let t2 = current.gpa_threshold_2;
     let t4 = current.gpa_threshold_4;
     if ('gpa_threshold_2' in body) t2 = percentOrNull(body.gpa_threshold_2);
@@ -144,7 +139,7 @@ export class GradesHandler {
     if (t2 != null && !validThresholds(t2, t4)) return send(res, 400, { error: 'the 4.0 threshold must be above the 2.0 threshold' });
     if (t2 != null && (t2 < 0 || t4 > 200)) return send(res, 400, { error: 'thresholds must be between 0 and 200' });
 
-    const settings = this._setGradeSettings({ course_id: id, canvas_course_id: canvasCourseId, gpa_threshold_2: t2, gpa_threshold_4: t4 });
+    const settings = this._setGpaThresholds({ course_id: id, gpa_threshold_2: t2, gpa_threshold_4: t4 });
     send(res, 200, { settings });
   }
 }

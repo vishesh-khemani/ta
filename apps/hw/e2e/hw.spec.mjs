@@ -142,6 +142,43 @@ test('admin courses page shows courses list', async ({ page, context }) => {
   await expect(page.locator('#courses-list')).toBeVisible();
 });
 
+test('admin courses page sets a course\'s Canvas course and shows a bad one on the card', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  let course = { id: 1, github_org: 'my-org', name: 'CS 101', solution_github_user: null, collaborators: [], canvas_course_id: null, people_by_role: {}, created_at: '2026-12-16 10:00:00' };
+  const patches = [];
+  await page.route('**/api/courses', route => route.fulfill({ json: { courses: [course] } }));
+  await page.route('**/api/courses/1', route => {
+    const body = route.request().postDataJSON();
+    patches.push(body);
+    if (body.canvas_course_id === 'CSE 123') return route.fulfill({ status: 400, json: { error: 'canvas_course_id must be a link to the Canvas course or its id' } });
+    course = { ...course, canvas_course_id: '4242' };
+    return route.fulfill({ json: { course } });
+  });
+  await page.goto('/admin/courses/');
+  const card = page.locator('.course-card[data-id="1"]');
+
+  await card.locator('.edit-btn').click();
+  await card.locator('.canvas-course-input').fill('CSE 123');
+  await card.locator('.save-btn').click();
+  await expect(card.locator('.card-error')).toHaveText(/must be a link to the Canvas course/);
+
+  await card.locator('.canvas-course-input').fill('https://canvas.example.edu/courses/4242');
+  await card.locator('.save-btn').click();
+  await expect(card.locator('.settings-display')).toContainText('Canvas course: 4242');
+  expect(patches.at(-1).canvas_course_id).toBe('https://canvas.example.edu/courses/4242');
+});
+
+test('admin grades page points to the course settings when there is no Canvas course', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  await page.route('**/api/courses/1/grades', route => route.fulfill({
+    json: { settings: { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null }, canvasConfigured: true, canvasUrl: 'https://canvas.example.edu' },
+  }));
+  await page.goto('/admin/courses/course/grades/?id=1');
+  await expect(page.locator('#grades-status a[href="/admin/courses/"]')).toBeVisible();
+  await expect(page.locator('#grades-status')).toContainText('Edit → Canvas course');
+});
+
 test('admin courses page redirects non-admin to home', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/admin/courses/');
@@ -312,7 +349,8 @@ test('admin grades page shows group percentages and GPAs that follow the thresho
   await expect(page.locator('#settings-status')).toContainText('Save to keep them');
   await page.click('#settings-form button[type=submit]');
   await expect(page.locator('#settings-status')).toHaveText('Saved.');
-  expect(saved).toEqual({ canvas_course_id: '555', gpa_threshold_2: 70, gpa_threshold_4: 90 });
+  expect(saved).toEqual({ gpa_threshold_2: 70, gpa_threshold_4: 90 });
+  await expect(page.locator('#settings-form input')).toHaveCount(2);
 });
 
 test('admin grades page sorts by a column and exports the table as CSV', async ({ page, context }) => {

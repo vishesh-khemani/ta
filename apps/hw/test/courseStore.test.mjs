@@ -1058,17 +1058,27 @@ test('courseStore listCourseRolesForUser: returns course roles for a user, match
 
 // grade settings
 
-test('courseStore grade settings: default to nulls, then save and update', () => {
+test('courseStore grade settings: Canvas course and thresholds save separately', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, getGradeSettings, setGradeSettings } = makeCourseStore(dbPath);
+    const { createCourse, getCourse, listCourses, getGradeSettings, setCanvasCourseId, setGpaThresholds } = makeCourseStore(dbPath);
     const { id } = createCourse({ github_org: 'my-org' });
-    const empty = { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null };
-    assert.deepEqual(getGradeSettings(id), empty);
-    setGradeSettings({ course_id: id, canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95.5 });
+    assert.deepEqual(getGradeSettings(id), { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null });
+    assert.equal(getCourse(id).canvas_course_id, null);
+
+    setGpaThresholds({ course_id: id, gpa_threshold_2: 70, gpa_threshold_4: 95.5 });
+    setCanvasCourseId({ course_id: id, canvas_course_id: '123' });
     assert.deepEqual(getGradeSettings(id), { canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95.5 });
-    setGradeSettings({ course_id: id, canvas_course_id: '456' });
-    assert.deepEqual(getGradeSettings(id), { ...empty, canvas_course_id: '456' });
+    // The course itself carries its Canvas course.
+    assert.equal(getCourse(id).canvas_course_id, '123');
+    assert.equal(listCourses()[0].canvas_course_id, '123');
+
+    // Each write leaves the other's columns alone.
+    setCanvasCourseId({ course_id: id, canvas_course_id: null });
+    assert.deepEqual(getGradeSettings(id), { canvas_course_id: null, gpa_threshold_2: 70, gpa_threshold_4: 95.5 });
+    setCanvasCourseId({ course_id: id, canvas_course_id: '456' });
+    setGpaThresholds({ course_id: id, gpa_threshold_2: null, gpa_threshold_4: null });
+    assert.deepEqual(getGradeSettings(id), { canvas_course_id: '456', gpa_threshold_2: null, gpa_threshold_4: null });
   } finally {
     cleanup(dbPath);
   }
@@ -1077,9 +1087,9 @@ test('courseStore grade settings: default to nulls, then save and update', () =>
 test('courseStore deleteCourse: removes grade settings', () => {
   const dbPath = tmpDb();
   try {
-    const { createCourse, deleteCourse, getGradeSettings, setGradeSettings } = makeCourseStore(dbPath);
+    const { createCourse, deleteCourse, getGradeSettings, setCanvasCourseId } = makeCourseStore(dbPath);
     const { id } = createCourse({ github_org: 'my-org' });
-    setGradeSettings({ course_id: id, canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
+    setCanvasCourseId({ course_id: id, canvas_course_id: '123' });
     deleteCourse(id);
     assert.equal(getGradeSettings(id).canvas_course_id, null);
   } finally {
@@ -1092,9 +1102,11 @@ test('courseStore grade settings survive reopening (the courses migration leaves
   try {
     const first = makeCourseStore(dbPath);
     const { id } = first.createCourse({ github_org: 'my-org' });
-    first.setGradeSettings({ course_id: id, canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
+    first.setCanvasCourseId({ course_id: id, canvas_course_id: '123' });
+    first.setGpaThresholds({ course_id: id, gpa_threshold_2: 70, gpa_threshold_4: 95 });
     const second = makeCourseStore(dbPath);
     assert.deepEqual(second.getGradeSettings(id), { canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
+    assert.equal(second.getCourse(id).canvas_course_id, '123');
   } finally {
     cleanup(dbPath);
   }

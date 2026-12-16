@@ -73,7 +73,7 @@ const gradesHandler = new GradesHandler({
   isAdmin: req => adminUsernames.has(req.user?.github_username),
   getCourse: courseStore.getCourse,
   getGradeSettings: courseStore.getGradeSettings,
-  setGradeSettings: courseStore.setGradeSettings,
+  setGpaThresholds: courseStore.setGpaThresholds,
   canvasClient: canvasUrl && CANVAS_TOKEN ? makeCanvasClient({ baseUrl: canvasUrl, token: CANVAS_TOKEN }) : null,
   canvasUrl,
 });
