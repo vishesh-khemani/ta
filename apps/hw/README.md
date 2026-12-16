@@ -29,6 +29,8 @@ npm run dev
 | `HW_DATA_DIR`       | no       | `~/Documents/hw-data`            | Student workspaces live under `workspaces/<assignment>/<user>`    |
 | `HW_MAX_TEST_RUNS`  | no       | `2`                              | Test containers allowed to run at once; extra runs queue          |
 | `M2_CACHE_DIR`      | no       | `~/.m2/repository`               | Read-only Maven cache mounted into the test sandbox               |
+| `CANVAS_URL`        | no       | -                                | Canvas instance, e.g. `https://canvas.example.edu`. See [Grades](#grades) |
+| `CANVAS_TOKEN`      | no       | -                                | Canvas access token of a teacher in the courses. See [Grades](#grades) |
 
 ## Key routes
 
@@ -55,6 +57,16 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). Students who have joined the course org are given access directly instead, and any invitation they still hold is deleted. The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
+| `GET` | `/api/courses/:id/grades` | Grades from Canvas (admin only, see [Grades](#grades)). `?refresh=true` skips the 5-minute cache |
+| `PUT` | `/api/courses/:id/grade-settings` | `{ canvas_course_id, gpa_threshold_2, gpa_threshold_4 }`; a field left out keeps its value |
+
+## Grades
+
+The admin **Grades** page (`/admin/courses/course/grades/?id=:id`, linked from the course list and the course page) shows every Canvas student's percentage in each assignment group, their total, and a GPA. Everything comes from Canvas; hw stores only each course's Canvas course id and GPA thresholds.
+
+- **Setup:** set `CANVAS_URL` and `CANVAS_TOKEN` (in Canvas: *Account → Settings → New Access Token*, from an account that teaches the courses) and restart hw. In production these come from the `CANVAS_URL` and `CANVAS_TOKEN` repository secrets, which the deploy writes into `.env`. Then enter the course's Canvas id on the Grades page; pasting a link to the Canvas course works too.
+- **Where the numbers come from:** hw reads the assignment groups, their weights and drop rules, the active students and their submissions, and works out each group's percentage the way Canvas's *current* grade does: ungraded and excused work is left out, and unpublished, "not graded" and "don't count toward final grade" assignments are ignored. The **Total** is Canvas's own current score; if Canvas has none, the total is worked out from the groups (weighted when the course uses group weights, otherwise points earned over points possible). Canvas data is cached for 5 minutes; *Refresh* fetches it again.
+- **GPA:** enter the percentages that earn a 2.0 and a 4.0. GPAs are linear between them, rounded to 0.1, capped at 4.0. Below the 2.0 cutoff the same slope continues, and anything under 0.7 is 0.0. GPAs update as you type; *Save* keeps the thresholds. *Download CSV* exports the table as sorted.
 
 ## Setting up a course's GitHub org
 

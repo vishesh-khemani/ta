@@ -18,6 +18,8 @@ import { makeWorkspaceStore } from './store/workspaceStore.mjs';
 import { makeGradeClient } from './gradeClient.mjs';
 import { makeWorkspaceRunners } from './workspaceTests.mjs';
 import { makePrFeedback } from './prFeedback.mjs';
+import { makeCanvasClient } from './canvasClient.mjs';
+import { GradesHandler } from './handlers/api/gradesHandler.mjs';
 
 const {
   APP_NAME = 'hw',
@@ -35,6 +37,8 @@ const {
   GRADE_URL = 'https://grade.visheshk.org',
   HW_DATA_DIR = `~/Documents/${APP_NAME}-data`,
   HW_MAX_TEST_RUNS = '2',
+  CANVAS_URL = '',
+  CANVAS_TOKEN = '',
 } = process.env;
 
 if (!JWT_SECRET) throw new Error('JWT_SECRET is required');
@@ -62,6 +66,16 @@ const courseHandler = new CourseHandler({
   adminUsernames, ...courseStore, githubClient,
   editableFiles: gradeClient.editableFiles,
   gradeUrl: GRADE_URL.replace(/\/+$/, ''),
+});
+
+const canvasUrl = CANVAS_URL.trim().replace(/\/+$/, '') || null;
+const gradesHandler = new GradesHandler({
+  isAdmin: req => adminUsernames.has(req.user?.github_username),
+  getCourse: courseStore.getCourse,
+  getGradeSettings: courseStore.getGradeSettings,
+  setGradeSettings: courseStore.setGradeSettings,
+  canvasClient: canvasUrl && CANVAS_TOKEN ? makeCanvasClient({ baseUrl: canvasUrl, token: CANVAS_TOKEN }) : null,
+  canvasUrl,
 });
 
 const dataDir = HW_DATA_DIR.startsWith('~/') ? resolve(process.env.HOME ?? '~', HW_DATA_DIR.slice(2)) : resolve(HW_DATA_DIR);
@@ -165,6 +179,8 @@ router.addRoute('POST', url => /^\/api\/courses\/\d+\/people$/.test(url), course
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/people\/bulk$/.test(url), courseHandler.bulkAddPeople());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/people\/\d+$/.test(url), courseHandler.removePerson());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/repos$/.test(url), courseHandler.listRepos());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/grades$/.test(url), gradesHandler.grades());
+router.addRoute('PUT', url => /^\/api\/courses\/\d+\/grade-settings$/.test(url), gradesHandler.saveSettings());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), courseHandler.listAssignments());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments$/.test(url), courseHandler.createAssignment());
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), courseHandler.getAssignmentDetail());

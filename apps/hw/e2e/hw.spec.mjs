@@ -268,3 +268,83 @@ test('admin assignments page shows a failed transition without opening the creat
   await expect(page.getByRole('alert')).toHaveText('cannot transition from PREVIEW to PREVIEW');
   await expect(page.locator('#form-section')).toBeHidden();
 });
+
+// --- admin grades page ---
+
+const GRADES = {
+  settings: { canvas_course_id: '555', gpa_threshold_2: 70, gpa_threshold_4: 95 },
+  canvasConfigured: true,
+  canvasUrl: 'https://canvas.example.edu',
+  canvasCourse: { id: '555', name: 'CS 101', weighted: true },
+  groups: [{ id: '1', name: 'Homework', weight: 60 }, { id: '2', name: 'Exams', weight: 40 }],
+  students: [
+    { canvas_user_id: '100', name: 'Al Ash', sortable_name: 'Ash, Al', login_id: 'al@uni.edu', groups: { 1: 50, 2: null }, total: 50 },
+    { canvas_user_id: '101', name: 'Bo Zed', sortable_name: 'Zed, Bo', login_id: 'bo@uni.edu', groups: { 1: 90, 2: 80 }, total: 90 },
+  ],
+  fetchedAt: '2026-12-16T18:00:00.000Z',
+};
+
+async function routeGradesCourse(page) {
+  await page.route('**/api/courses/1', route => route.fulfill({ json: { course: { id: 1, github_org: 'my-org', name: 'CS 101' } } }));
+}
+
+test('admin grades page shows group percentages and GPAs that follow the thresholds', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  await page.route('**/api/courses/1/grades', route => route.fulfill({ json: GRADES }));
+  let saved = null;
+  await page.route('**/api/courses/1/grade-settings', route => {
+    saved = route.request().postDataJSON();
+    route.fulfill({ json: { settings: saved } });
+  });
+  await page.goto('/admin/courses/course/grades/?id=1');
+
+  const bo = page.locator('#grades-table tbody tr', { hasText: 'Bo Zed' });
+  await expect(page.locator('#grades-table thead')).toContainText('Homework60%');
+  await expect(bo.locator('td').nth(1)).toHaveText('90.0%');
+  await expect(bo.locator('td.total')).toHaveText('90.0%');
+  await expect(bo.locator('td.gpa')).toHaveText('3.6');
+  await expect(page.locator('#grades-table tbody tr', { hasText: 'Al Ash' }).locator('td').nth(2)).toHaveText('–');
+
+  // GPAs update as the thresholds are typed, before saving.
+  await page.fill('#gpa-4-input', '90');
+  await expect(bo.locator('td.gpa')).toHaveText('4.0');
+  await expect(page.locator('#settings-status')).toContainText('Save to keep them');
+  await page.click('#settings-form button[type=submit]');
+  await expect(page.locator('#settings-status')).toHaveText('Saved.');
+  expect(saved).toEqual({ canvas_course_id: '555', gpa_threshold_2: 70, gpa_threshold_4: 90 });
+});
+
+test('admin grades page sorts by a column and exports the table as CSV', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  await page.route('**/api/courses/1/grades', route => route.fulfill({ json: GRADES }));
+  await page.goto('/admin/courses/course/grades/?id=1');
+  await page.click('th[data-col="total"]');
+  await expect(page.locator('#grades-table tbody tr').first()).toContainText('Bo Zed');
+  await expect(page.locator('#grades-table thead')).not.toContainText('GitHub');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#csv-btn')]);
+  const csv = await (await download.createReadStream()).toArray();
+  expect(Buffer.concat(csv).toString()).toBe([
+    'Name,Canvas login,Homework (60%),Exams (40%),Total %,GPA',
+    'Bo Zed,bo@uni.edu,90.00,80.00,90.00,3.6',
+    'Al Ash,al@uni.edu,50.00,,50.00,0.0', // 0.4 is under 0.7
+    '',
+  ].join('\n'));
+});
+
+test('admin grades page explains when Canvas is not set up', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  await page.route('**/api/courses/1/grades', route => route.fulfill({
+    json: { settings: { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null }, canvasConfigured: false, canvasUrl: null },
+  }));
+  await page.goto('/admin/courses/course/grades/?id=1');
+  await expect(page.locator('#grades-status')).toContainText('CANVAS_TOKEN');
+});
+
+test('admin grades page redirects non-admin to home', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.goto('/admin/courses/course/grades/?id=1');
+  await expect(page).not.toHaveURL(/grades/);
+});

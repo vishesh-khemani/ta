@@ -29,6 +29,7 @@ export class CourseDetailView {
     this._courseHeader.innerHTML = `
       <h1>${escapeHtml(course.github_org)}</h1>
       ${course.name ? `<p class="course-name">${escapeHtml(course.name)}</p>` : ''}
+      <p class="course-links"><a href="/admin/courses/course/assignments/?id=${encodeURIComponent(course.id)}">Assignments</a> · <a href="/admin/courses/course/grades/?id=${encodeURIComponent(course.id)}">Grades</a></p>
     `;
   }
 

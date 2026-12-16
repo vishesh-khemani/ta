@@ -1055,3 +1055,47 @@ test('courseStore listCourseRolesForUser: returns course roles for a user, match
     cleanup(dbPath);
   }
 });
+
+// grade settings
+
+test('courseStore grade settings: default to nulls, then save and update', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, getGradeSettings, setGradeSettings } = makeCourseStore(dbPath);
+    const { id } = createCourse({ github_org: 'my-org' });
+    const empty = { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null };
+    assert.deepEqual(getGradeSettings(id), empty);
+    setGradeSettings({ course_id: id, canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95.5 });
+    assert.deepEqual(getGradeSettings(id), { canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95.5 });
+    setGradeSettings({ course_id: id, canvas_course_id: '456' });
+    assert.deepEqual(getGradeSettings(id), { ...empty, canvas_course_id: '456' });
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore deleteCourse: removes grade settings', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, deleteCourse, getGradeSettings, setGradeSettings } = makeCourseStore(dbPath);
+    const { id } = createCourse({ github_org: 'my-org' });
+    setGradeSettings({ course_id: id, canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
+    deleteCourse(id);
+    assert.equal(getGradeSettings(id).canvas_course_id, null);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore grade settings survive reopening (the courses migration leaves them alone)', () => {
+  const dbPath = tmpDb();
+  try {
+    const first = makeCourseStore(dbPath);
+    const { id } = first.createCourse({ github_org: 'my-org' });
+    first.setGradeSettings({ course_id: id, canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
+    const second = makeCourseStore(dbPath);
+    assert.deepEqual(second.getGradeSettings(id), { canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
+  } finally {
+    cleanup(dbPath);
+  }
+});

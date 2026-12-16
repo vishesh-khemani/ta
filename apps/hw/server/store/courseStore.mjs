@@ -59,6 +59,15 @@ export function makeCourseStore(dbPath) {
       github_user TEXT NOT NULL,
       PRIMARY KEY (course_id, github_user),
       FOREIGN KEY (course_id) REFERENCES courses(id)
+    );
+    -- Kept out of the courses table: the Canvas-removal migration below
+    -- rebuilds courses whenever it sees a canvas_course_id column there.
+    CREATE TABLE IF NOT EXISTS course_grade_settings (
+      course_id INTEGER PRIMARY KEY,
+      canvas_course_id TEXT,
+      gpa_threshold_2 REAL,
+      gpa_threshold_4 REAL,
+      FOREIGN KEY (course_id) REFERENCES courses(id)
     )
   `);
 
@@ -202,7 +211,20 @@ export function makeCourseStore(dbPath) {
       stmtInsertCourseCollaborator.run(course_id, github_user);
     }
   });
+  const stmtGetGradeSettings = db.prepare(
+    'SELECT canvas_course_id, gpa_threshold_2, gpa_threshold_4 FROM course_grade_settings WHERE course_id = ?'
+  );
+  const stmtSetGradeSettings = db.prepare(`
+    INSERT INTO course_grade_settings (course_id, canvas_course_id, gpa_threshold_2, gpa_threshold_4)
+    VALUES (@course_id, @canvas_course_id, @gpa_threshold_2, @gpa_threshold_4)
+    ON CONFLICT(course_id) DO UPDATE SET
+      canvas_course_id = excluded.canvas_course_id,
+      gpa_threshold_2 = excluded.gpa_threshold_2,
+      gpa_threshold_4 = excluded.gpa_threshold_4
+  `);
+  const stmtDeleteGradeSettings = db.prepare('DELETE FROM course_grade_settings WHERE course_id = ?');
   const deleteCourseTx = db.transaction((course_id) => {
+    stmtDeleteGradeSettings.run(course_id);
     stmtDeleteAssignmentAcceptancesByCourse.run(course_id);
     stmtDeleteAssignmentsByCourse.run(course_id);
     stmtDeleteCourseCollaborators.run(course_id);
@@ -275,6 +297,16 @@ export function makeCourseStore(dbPath) {
 
   function setCourseCollaborators({ course_id, github_users }) {
     setCourseCollaboratorsTx({ course_id, github_users });
+  }
+
+  function getGradeSettings(course_id) {
+    return stmtGetGradeSettings.get(course_id)
+      ?? { canvas_course_id: null, gpa_threshold_2: null, gpa_threshold_4: null };
+  }
+
+  function setGradeSettings({ course_id, canvas_course_id = null, gpa_threshold_2 = null, gpa_threshold_4 = null }) {
+    stmtSetGradeSettings.run({ course_id, canvas_course_id, gpa_threshold_2, gpa_threshold_4 });
+    return getGradeSettings(course_id);
   }
 
   function deleteCourseName(course_id) {
@@ -464,5 +496,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setGradeSettings };
 }

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Grades</title>
+  <link rel="stylesheet" href="/common.css">
+  <style>
+    body { margin: 40px; }
+    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    .back-link { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 6px; }
+    .course-name { color: var(--muted); margin: 0 0 24px; font-size: 1rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; margin: 4px 0; }
+    .small { font-size: 0.8rem; }
+    .error-box { max-width: 900px; padding: 8px 12px; font-size: 0.88rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; color: #991b1b; }
+    .settings { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
+    .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .settings input { font-size: 0.9rem; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; }
+    #canvas-course-input { width: 260px; }
+    .threshold { width: 70px; }
+    .settings-status { font-size: 0.82rem; color: #166534; min-height: 1.2em; margin: 0 0 20px; }
+    .settings-status.error { color: var(--error-color); }
+    .action-btn { font-size: 0.85rem; padding: 5px 14px; background: #1d4ed8; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    .action-btn:hover { background: #1e40af; }
+    .secondary-btn { font-size: 0.85rem; padding: 5px 12px; background: #fff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 4px; cursor: pointer; }
+    .secondary-btn:hover:not(:disabled) { background: #eff6ff; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; font-size: 0.88rem; }
+    th { text-align: left; padding: 8px 10px; border-bottom: 2px solid var(--border); font-size: 0.78rem; color: var(--muted); font-weight: 600; vertical-align: bottom; white-space: nowrap; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover, th.sorted { color: #1d4ed8; }
+    th .weight { display: block; font-weight: 400; }
+    td { padding: 6px 10px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+    tbody tr:hover td { background: #f9fafb; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.total, td.gpa { font-weight: 600; }
+    .student-name { display: block; }
+    .login { display: block; font-size: 0.75rem; color: var(--muted); }
+    code { font-size: 0.85em; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span id="user-badge" class="user-badge"></span>
+    <a id="back-link" href="/admin/courses/" class="back-link">&#8592; Course</a>
+  </div>
+
+  <div id="course-header"></div>
+
+  <form id="settings-form" class="settings">
+    <label>Canvas course
+      <input id="canvas-course-input" type="text" placeholder="12345 or a link to the course">
+    </label>
+    <label>2.0 at (%)
+      <input id="gpa-2-input" class="threshold" type="text" inputmode="decimal" placeholder="e.g. 70">
+    </label>
+    <label>4.0 at (%)
+      <input id="gpa-4-input" class="threshold" type="text" inputmode="decimal" placeholder="e.g. 95">
+    </label>
+    <button type="submit" class="action-btn">Save</button>
+  </form>
+  <p id="settings-status" class="settings-status"></p>
+
+  <div id="grades-status"></div>
+  <div id="grades-toolbar" class="toolbar"></div>
+  <div id="grades-table" class="table-wrap"></div>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

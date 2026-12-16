@@ -140,6 +140,7 @@ export class CourseView {
             <strong>${escapeHtml(c.github_org)}</strong>
             <a href="/admin/courses/course/?id=${c.id}" class="people-link">People</a>
             <a href="/admin/courses/course/assignments/?id=${c.id}" class="people-link">Assignments</a>
+            <a href="/admin/courses/course/grades/?id=${c.id}" class="people-link">Grades</a>
           </div>
           ${c.name ? `<span class="course-name">${escapeHtml(c.name)}</span>` : ''}
           <div class="settings-display">

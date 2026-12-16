@@ -47,12 +47,15 @@ jobs:
       - name: Write .env
         working-directory: ./apps/hw
         run: |
-          printf 'APP_URL=https://hw.visheshk.org\nJWT_SECRET=%s\nPORT=3006\nGITHUB_TOKEN=%s\n' \
-            "$JWT_SECRET" "$GH_TOKEN" > .env
+          printf 'APP_URL=https://hw.visheshk.org\nJWT_SECRET=%s\nPORT=3006\nGITHUB_TOKEN=%s\nCANVAS_URL=%s\nCANVAS_TOKEN=%s\n' \
+            "$JWT_SECRET" "$GH_TOKEN" "$CANVAS_URL" "$CANVAS_TOKEN" > .env
           chmod 600 .env
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          # Optional: the grades page reads from Canvas only when both are set.
+          CANVAS_URL: ${{ secrets.CANVAS_URL }}
+          CANVAS_TOKEN: ${{ secrets.CANVAS_TOKEN }}
 
       - name: Start server
         working-directory: ./apps/hw
