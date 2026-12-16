@@ -353,6 +353,37 @@ test('admin grades page shows group percentages and GPAs that follow the thresho
   await expect(page.locator('#settings-form input')).toHaveCount(2);
 });
 
+test('admin grades page shows class stats and a GPA distribution that follow the thresholds', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  await page.route('**/api/courses/1/grades', route => route.fulfill({ json: GRADES }));
+  await page.goto('/admin/courses/course/grades/?id=1');
+
+  // Totals 50 and 90; with 2.0 at 70 and 4.0 at 95 the GPAs are 0.0 and 3.6.
+  await expect(page.locator('#grades-tiles')).toContainText('Mean total70.0%');
+  await expect(page.locator('#grades-tiles')).toContainText('Mean GPA1.80');
+  await expect(page.locator('#grades-tiles')).toContainText('Below 2.01');
+  const stat = (label) => page.locator('#grades-table tfoot tr', { hasText: label }).locator('td');
+  await expect(stat('Mean').nth(3)).toHaveText('70.0%');      // Total column
+  await expect(stat('Std dev').nth(3)).toHaveText('20.0 pts');
+  await expect(stat('Graded').nth(2)).toHaveText('1');         // Exams: only Bo has a score
+
+  const slots = page.locator('#gpa-chart .slot');
+  await expect(slots).toHaveCount(9);
+  await expect(page.locator('#gpa-chart .slot[aria-label="GPA 3.5–3.9: 1 student"]')).toHaveCount(1);
+  await slots.nth(0).hover();
+  await expect(page.locator('#gpa-chart .chart-tip')).toHaveText('GPA 0.0: 1 student');
+
+  // Lowering the 4.0 threshold moves Bo to 4.0.
+  await page.fill('#gpa-4-input', '90');
+  await expect(page.locator('#gpa-chart .slot[aria-label="GPA 4.0: 1 student"]')).toHaveCount(1);
+  await expect(page.locator('#grades-tiles')).toContainText('Mean GPA2.00');
+
+  // No thresholds: no GPA chart.
+  await page.fill('#gpa-4-input', '');
+  await expect(page.locator('#gpa-chart .slot')).toHaveCount(0);
+});
+
 test('admin grades page sorts by a column and exports the table as CSV', async ({ page, context }) => {
   await context.addCookies([makeCookie(ADMIN)]);
   await routeGradesCourse(page);
