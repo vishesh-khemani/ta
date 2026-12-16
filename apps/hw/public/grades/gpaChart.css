@@ -1,0 +1,24 @@
+/* GPA distribution: one series, palette slot 1 */
+.gpa-chart { margin: 28px 0 40px; max-width: 640px; }
+.gpa-chart h2 { font-size: 1rem; margin: 0 0 2px; }
+.chart-sub { font-size: 0.8rem; color: #666666; margin: 0 0 12px; }
+.chart { position: relative; display: grid; grid-template-columns: 32px 1fr; grid-template-rows: 180px auto; }
+.y-axis { position: relative; }
+.y-tick { position: absolute; right: 8px; transform: translateY(50%); font-size: 0.72rem; color: #666666; font-variant-numeric: tabular-nums; }
+.plot { position: relative; display: flex; align-items: stretch; border-bottom: 1px solid #c2c2c2; }
+.gridline { position: absolute; left: 0; right: 0; border-top: 1px solid #e7e7e7; pointer-events: none; }
+.slot { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; outline: none; cursor: default; }
+.slot:focus-visible { box-shadow: inset 0 0 0 2px #1d4ed8; border-radius: 4px; }
+.bar { width: min(24px, 60%); background: #257de0; border-radius: 4px 4px 0 0; }
+.slot:hover .bar, .slot:focus-visible .bar { background: #1c63b4; }
+.x-labels { grid-column: 2; display: flex; }
+.x-label { flex: 1; text-align: center; font-size: 0.72rem; color: #666666; padding-top: 6px; white-space: nowrap; }
+.chart-tip { position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, -100%); margin-top: -8px; padding: 6px 9px; background: #1a1a1a; color: #fff; border-radius: 6px; font-size: 0.78rem; white-space: nowrap; }
+.chart-tip[hidden] { display: none; }
+.chart-table summary { font-size: 0.8rem; color: #666666; cursor: pointer; margin-top: 12px; }
+.chart-table table { margin-top: 6px; }
+.chart-table td, .chart-table th { padding: 3px 10px; }
+/* The student's own band: a text label, not a second color */
+.bar { position: relative; }
+.you-label { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 4px; font-size: 0.7rem; font-weight: 600; color: #1a1a1a; white-space: nowrap; }
+.x-label.you { font-weight: 600; color: #1a1a1a; }

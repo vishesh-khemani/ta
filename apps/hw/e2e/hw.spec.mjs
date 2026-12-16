@@ -315,9 +315,10 @@ const GRADES = {
   canvasCourse: { id: '555', name: 'CS 101', weighted: true },
   groups: [{ id: '1', name: 'Homework', weight: 60 }, { id: '2', name: 'Exams', weight: 40 }],
   students: [
-    { canvas_user_id: '100', name: 'Al Ash', sortable_name: 'Ash, Al', login_id: 'al@uni.edu', groups: { 1: 50, 2: null }, total: 50 },
-    { canvas_user_id: '101', name: 'Bo Zed', sortable_name: 'Zed, Bo', login_id: 'bo@uni.edu', groups: { 1: 90, 2: 80 }, total: 90 },
+    { canvas_user_id: '100', name: 'Al Ash', sortable_name: 'Ash, Al', login_id: 'al@uni.edu', groups: { 1: 50, 2: null }, total: 50, github_user: null },
+    { canvas_user_id: '101', name: 'Bo Zed', sortable_name: 'Zed, Bo', login_id: 'bo@uni.edu', groups: { 1: 90, 2: 80 }, total: 90, github_user: 'bozed' },
   ],
+  github: { column: 'GitHub', missing: ['Al Ash'], invalid: [], duplicates: [] },
   fetchedAt: '2026-12-16T18:00:00.000Z',
 };
 
@@ -412,8 +413,103 @@ test('admin grades page explains when Canvas is not set up', async ({ page, cont
   await expect(page.locator('#grades-status')).toContainText('CANVAS_TOKEN');
 });
 
+test('admin grades page shows who students can see grades and links to each student\'s view', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  await page.route('**/api/courses/1/grades', route => route.fulfill({ json: GRADES }));
+  await page.goto('/admin/courses/course/grades/?id=1');
+  await expect(page.locator('#grades-status')).toContainText('No GitHub username for 1: Al Ash.');
+  const view = page.locator('#grades-table tbody tr', { hasText: 'Bo Zed' }).getByRole('link', { name: 'view' });
+  await expect(view).toHaveAttribute('href', '/grades/?course=1&user=bozed');
+});
+
+test('admin grades page creates the GitHub column in Canvas', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  await routeGradesCourse(page);
+  let created = false;
+  await page.route('**/api/courses/1/grades*', route => route.fulfill({
+    json: { ...GRADES, github: created ? { column: 'GitHub', missing: ['Al Ash', 'Bo Zed'], invalid: [], duplicates: [] } : { column: null, missing: [], invalid: [], duplicates: [] } },
+  }));
+  await page.route('**/api/courses/1/canvas-github-column', route => {
+    created = true;
+    route.fulfill({ status: 201, json: { column: { id: '8', title: 'GitHub' } } });
+  });
+  await page.goto('/admin/courses/course/grades/?id=1');
+  await page.getByRole('button', { name: 'Create GitHub column in Canvas' }).click();
+  await expect(page.locator('#grades-status')).toContainText('No GitHub username for 2');
+});
+
 test('admin grades page redirects non-admin to home', async ({ page, context }) => {
   await context.addCookies([makeCookie(STUDENT)]);
   await page.goto('/admin/courses/course/grades/?id=1');
   await expect(page).not.toHaveURL(/grades/);
+});
+
+// --- student grades page ---
+
+const MY_GRADES = {
+  course: { id: 1, name: 'CS 101', github_org: 'my-org' },
+  available: true,
+  canvasCourse: { name: 'CS 101 Fall', weighted: true },
+  groups: [{ id: '1', name: 'Homework', weight: 60 }, { id: '2', name: 'Exams', weight: 40 }],
+  me: { name: 'Test Student', groups: { 1: 90, 2: 70 }, total: 82, gpa: 3.0 },
+  classStats: {
+    groups: {
+      1: { n: 6, hidden: false, mean: 73.3, median: 75, q1: 62.5, q3: 87.5 },
+      2: { n: 4, hidden: true },
+    },
+    total: { n: 6, hidden: false, mean: 70, median: 71, q1: 60, q3: 80 },
+    gpa: { n: 6, hidden: false, mean: 2.2, median: 2.1, q1: 1.2, q3: 2.9 },
+  },
+  percentile: 75,
+  gpaDistribution: {
+    bins: ['0.0', '0.7–0.9', '1.0–1.4', '1.5–1.9', '2.0–2.4', '2.5–2.9', '3.0–3.4', '3.5–3.9', '4.0']
+      .map((label, i) => ({ label, count: [1, 0, 1, 0, 2, 0, 1, 1, 0][i] })),
+    you: '3.0–3.4',
+  },
+  fetchedAt: '2026-12-16T18:00:00.000Z',
+};
+
+test('student grades page shows their grades beside class stats', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.route('**/api/courses/1/my-grades*', route => route.fulfill({ json: MY_GRADES }));
+  await page.goto('/grades/?course=1');
+  const tile = label => page.locator('.tile', { hasText: label }).locator('.tile-value');
+  await expect(tile('Your total')).toHaveText('82.0%');
+  await expect(tile('Your GPA')).toHaveText('3.0');
+  await expect(tile('Your standing')).toHaveText('75th');
+  const hw = page.locator('tbody tr', { hasText: 'Homework' });
+  await expect(hw.locator('td.you')).toHaveText('90.0%');
+  await expect(hw).toContainText('62.5% – 87.5%');
+  await expect(page.locator('tbody tr', { hasText: 'Exams' })).toContainText('Too few graded to show');
+  await expect(page.locator('#gpa-chart .slot.you .you-label')).toHaveText('You');
+  await expect(page.locator('#gpa-chart .slot.you')).toHaveAttribute('aria-label', 'GPA 3.0–3.4: 1 student (including you)');
+});
+
+test('student grades page explains when grades are not available', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.route('**/api/courses/1/my-grades*', route => route.fulfill({
+    json: { course: MY_GRADES.course, available: false, reason: 'not-listed', message: 'Your GitHub account (test-student) isn\'t listed for this course in Canvas. Ask your instructor to add it.' },
+  }));
+  await page.goto('/grades/?course=1');
+  await expect(page.locator('#content')).toContainText('isn\'t listed for this course in Canvas');
+  await expect(page.locator('.tiles')).toHaveCount(0);
+});
+
+test('student grades page ignores ?user= for students', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  let requested = null;
+  await page.route('**/api/courses/1/my-grades*', route => { requested = route.request().url(); route.fulfill({ json: MY_GRADES }); });
+  await page.goto('/grades/?course=1&user=someone-else');
+  await expect(page.locator('.tiles')).toBeVisible();
+  expect(requested).not.toContain('user=');
+});
+
+test('home page links to a course\'s grades when it has a Canvas course', async ({ page, context }) => {
+  await context.addCookies([makeCookie(STUDENT)]);
+  await page.route('**/api/courses', route => route.fulfill({ json: { courses: [{ id: 1, github_org: 'my-org', name: 'CS 101', canvas_course_id: '555' }] } }));
+  await page.route('**/api/courses/1/assignments', route => route.fulfill({ json: { assignments: [] } }));
+  await page.goto('/');
+  await page.selectOption('#course-select', '1');
+  await expect(page.getByRole('link', { name: 'Your grades' })).toHaveAttribute('href', '/grades/?course=1');
 });

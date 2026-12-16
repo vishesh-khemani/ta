@@ -1,6 +1,7 @@
 import { renderUserBadge } from '/user.js';
-import { gpaFor, validThresholds } from './gpa.js';
-import { summarize, binGpas, niceAxis } from './stats.js';
+import { gpaFor, validThresholds } from '/grades/gpa.js';
+import { summarize, binGpas } from '/grades/stats.js';
+import { renderGpaChart, attachChartTooltip } from '/grades/gpaChart.js';
 
 function escapeHtml(str) {
   return String(str)
@@ -57,25 +58,7 @@ export class GradesView {
     this._toolbar.addEventListener('click', (e) => {
       if (e.target.closest('#csv-btn')) this._downloadCsv();
     });
-    // One tooltip for the chart's columns, on hover and on keyboard focus.
-    const showTip = (e) => {
-      const slot = e.target.closest?.('.slot');
-      const tip = this._chart.querySelector('.chart-tip');
-      if (!slot || !tip) return;
-      tip.textContent = slot.dataset.tip;
-      const plot = this._chart.querySelector('.chart');
-      const box = slot.getBoundingClientRect();
-      const origin = plot.getBoundingClientRect();
-      const bar = slot.querySelector('.bar').getBoundingClientRect();
-      tip.style.left = `${box.left - origin.left + box.width / 2}px`;
-      tip.style.top = `${Math.min(bar.top, box.bottom - 2) - origin.top}px`;
-      tip.hidden = false;
-    };
-    const hideTip = () => { const tip = this._chart.querySelector('.chart-tip'); if (tip) tip.hidden = true; };
-    this._chart.addEventListener('mouseover', showTip);
-    this._chart.addEventListener('focusin', showTip);
-    this._chart.addEventListener('mouseleave', hideTip);
-    this._chart.addEventListener('focusout', hideTip);
+    attachChartTooltip(this._chart);
     this._t2Input.addEventListener('input', () => this._thresholdsChanged());
     this._t4Input.addEventListener('input', () => this._thresholdsChanged());
   }
@@ -85,6 +68,7 @@ export class GradesView {
   }
 
   renderCourse(course) {
+    this._courseId = course.id;
     document.title = `Grades · ${course.github_org}`;
     this._backLink.href = `/admin/courses/course/?id=${encodeURIComponent(course.id)}`;
     this._courseHeader.innerHTML = `
@@ -168,13 +152,52 @@ export class GradesView {
         · ${students.length} student${students.length === 1 ? '' : 's'}
         · fetched ${escapeHtml(new Date(data.fetchedAt).toLocaleTimeString())}
       </p>
-      <p class="muted small">Scores are Canvas's current grades: work that isn't graded yet doesn't count, and each group's drop rules apply. The total is Canvas's own current score.</p>
+      <p class="muted small">Scores are Canvas's current grades: work that isn't graded yet doesn't count, and each group's drop rules apply. The total is Canvas's own current score. Grades you haven't posted are included here; students see only posted grades.</p>
+      ${this._studentViewHtml(data)}
     `;
     this._toolbar.innerHTML = `
       <button id="refresh-btn" class="secondary-btn">Refresh from Canvas</button>
       <button id="csv-btn" class="secondary-btn">Download CSV</button>
     `;
     this._renderTable();
+  }
+
+  // Students find their own grades through a "GitHub" column in the Canvas
+  // gradebook; this says whether it's there and who it doesn't cover.
+  _studentViewHtml(data) {
+    const gh = data.github;
+    if (!gh?.column) {
+      return `<div class="student-view">
+        <p class="muted">Students can't see their grades yet: the Canvas gradebook needs a column holding each student's GitHub username.</p>
+        <button id="github-col-btn" class="secondary-btn">Create GitHub column in Canvas</button>
+        <span id="github-col-status" class="muted small"></span>
+      </div>`;
+    }
+    const list = names => names.map(n => escapeHtml(n ?? '(no name)')).join(', ');
+    const problems = [
+      gh.missing.length && `No GitHub username for ${gh.missing.length}: ${list(gh.missing)}.`,
+      gh.invalid.length && `Not a GitHub username for ${gh.invalid.length}: ${list(gh.invalid)}.`,
+      ...gh.duplicates.map(d => `<strong>${escapeHtml(d.login)}</strong> is entered for more than one student (${list(d.names)}); none of them can see grades until it's fixed.`),
+    ].filter(Boolean);
+    return `<div class="student-view">
+      <p class="muted">Students see their own grades at <a href="/grades/?course=${encodeURIComponent(this._courseId)}">their grades page</a>, matched by the <strong>${escapeHtml(gh.column)}</strong> column in Canvas. Use “view” next to a student to see their page.</p>
+      ${problems.map(p => `<p class="muted small">${p}</p>`).join('')}
+    </div>`;
+  }
+
+  onCreateGithubColumn(handler) {
+    this._status.addEventListener('click', async (e) => {
+      const button = e.target.closest('#github-col-btn');
+      if (!button) return;
+      button.disabled = true;
+      const status = this._status.querySelector('#github-col-status');
+      try {
+        await handler();
+      } catch (err) {
+        status.textContent = err.message;
+        button.disabled = false;
+      }
+    });
   }
 
   _settingsMessage(text, isError = false) {
@@ -245,7 +268,7 @@ export class GradesView {
       const gpa = this._gpa(s);
       return `
         <tr>
-          <td><span class="student-name">${escapeHtml(s.name ?? '(no name)')}</span>${s.login_id ? `<span class="login">${escapeHtml(s.login_id)}</span>` : ''}</td>
+          <td><span class="student-name">${escapeHtml(s.name ?? '(no name)')}</span>${s.login_id ? `<span class="login">${escapeHtml(s.login_id)}</span>` : ''}${s.github_user ? `<span class="login">${escapeHtml(s.github_user)} · <a href="/grades/?course=${encodeURIComponent(this._courseId)}&amp;user=${encodeURIComponent(s.github_user)}">view</a></span>` : ''}</td>
           ${groups.map(g => `<td class="num">${formatPercent(s.groups[g.id])}</td>`).join('')}
           <td class="num total">${formatPercent(s.total)}</td>
           <td class="num gpa">${formatGpa(gpa)}</td>
@@ -316,38 +339,7 @@ export class GradesView {
       this._chart.innerHTML = '';
       return;
     }
-    const bins = binGpas(gpas);
-    const axis = niceAxis(Math.max(...bins.map(b => b.count)));
-    const ticks = [];
-    for (let v = 0; v <= axis.max; v += axis.step) ticks.push(v);
-    const pct = v => (100 * v) / axis.max;
-    const plural = n => `${n} student${n === 1 ? '' : 's'}`;
-    this._chart.innerHTML = `
-      <figure class="gpa-chart">
-        <h2>GPA distribution</h2>
-        <p class="chart-sub">Students per GPA band, from the thresholds above</p>
-        <div class="chart">
-          <div class="y-axis" aria-hidden="true">
-            ${ticks.map(v => `<span class="y-tick" style="bottom:${pct(v)}%">${v}</span>`).join('')}
-          </div>
-          <div class="plot" role="list" aria-label="GPA distribution">
-            ${ticks.slice(1).map(v => `<div class="gridline" style="bottom:${pct(v)}%"></div>`).join('')}
-            ${bins.map(b => `
-              <div class="slot" role="listitem" tabindex="0" data-tip="GPA ${b.label}: ${plural(b.count)}" aria-label="GPA ${b.label}: ${plural(b.count)}">
-                <div class="bar" style="height:${pct(b.count)}%"></div>
-              </div>`).join('')}
-          </div>
-          <div class="x-labels" aria-hidden="true">${bins.map(b => `<span class="x-label">${b.label}</span>`).join('')}</div>
-          <div class="chart-tip" hidden></div>
-        </div>
-        <details class="chart-table">
-          <summary>Show as a table</summary>
-          <table>
-            <thead><tr><th>GPA</th><th class="num">Students</th></tr></thead>
-            <tbody>${bins.map(b => `<tr><td>${b.label}</td><td class="num">${b.count}</td></tr>`).join('')}</tbody>
-          </table>
-        </details>
-      </figure>`;
+    renderGpaChart(this._chart, binGpas(gpas), { subtitle: 'Students per GPA band, from the thresholds above' });
   }
 
   _downloadCsv() {

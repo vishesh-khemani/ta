@@ -74,6 +74,7 @@ const gradesHandler = new GradesHandler({
   getCourse: courseStore.getCourse,
   getGradeSettings: courseStore.getGradeSettings,
   setGpaThresholds: courseStore.setGpaThresholds,
+  listCourseRolesForUser: courseStore.listCourseRolesForUser,
   canvasClient: canvasUrl && CANVAS_TOKEN ? makeCanvasClient({ baseUrl: canvasUrl, token: CANVAS_TOKEN }) : null,
   canvasUrl,
 });
@@ -181,6 +182,8 @@ router.addRoute('DELETE', url => /^\/api\/courses\/\d+\/people\/\d+$/.test(url),
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/repos$/.test(url), courseHandler.listRepos());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/grades$/.test(url), gradesHandler.grades());
 router.addRoute('PUT', url => /^\/api\/courses\/\d+\/grade-settings$/.test(url), gradesHandler.saveSettings());
+router.addRoute('GET', url => /^\/api\/courses\/\d+\/my-grades$/.test(url), gradesHandler.myGrades());
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/canvas-github-column$/.test(url), gradesHandler.createGithubColumn());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), courseHandler.listAssignments());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments$/.test(url), courseHandler.createAssignment());
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), courseHandler.getAssignmentDetail());

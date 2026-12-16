@@ -19,6 +19,10 @@ export class GradesModel {
     return jsonOrThrow(await fetch(`/api/courses/${id}/grades${refresh ? '?refresh=true' : ''}`), 'Failed to get grades');
   }
 
+  async createGithubColumn(id) {
+    return jsonOrThrow(await fetch(`/api/courses/${id}/canvas-github-column`, { method: 'POST' }), 'Failed to create the column');
+  }
+
   async saveSettings(id, settings) {
     return jsonOrThrow(await fetch(`/api/courses/${id}/grade-settings`, {
       method: 'PUT',

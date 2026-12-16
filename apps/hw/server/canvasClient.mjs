@@ -17,11 +17,17 @@ export function nextLink(header) {
 export function makeCanvasClient({ baseUrl, token, fetchImpl = fetch }) {
   const origin = new URL(baseUrl).origin;
 
-  async function request(url) {
+  async function request(url, { method = 'GET', form = null } = {}) {
     // Never send the token anywhere but the configured Canvas.
     if (new URL(url).origin !== origin) throw new Error(`Canvas pagination left ${origin}`);
     const res = await fetchImpl(url, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      },
+      ...(form ? { body: new URLSearchParams(form).toString() } : {}),
     });
     if (!res.ok) {
       const path = new URL(url).pathname;
@@ -71,5 +77,23 @@ export function makeCanvasClient({ baseUrl, token, fetchImpl = fetch }) {
     ]);
   }
 
-  return { getCourse, listAssignmentGroups, listStudentEnrollments, listSubmissionsByStudent };
+  // Teacher-only gradebook columns, hidden ones included.
+  function listCustomColumns(courseId) {
+    return getAll(`/courses/${encodeURIComponent(courseId)}/custom_gradebook_columns`, [['include_hidden', 'true']]);
+  }
+
+  // [{ user_id, content }], only for students with an entry.
+  function listCustomColumnData(courseId, columnId) {
+    return getAll(`/courses/${encodeURIComponent(courseId)}/custom_gradebook_columns/${encodeURIComponent(columnId)}/data`, [['include_hidden', 'true']]);
+  }
+
+  async function createCustomColumn(courseId, title) {
+    const res = await request(`${origin}/api/v1/courses/${encodeURIComponent(courseId)}/custom_gradebook_columns`, {
+      method: 'POST',
+      form: { 'column[title]': title },
+    });
+    return res.json();
+  }
+
+  return { getCourse, listAssignmentGroups, listStudentEnrollments, listSubmissionsByStudent, listCustomColumns, listCustomColumnData, createCustomColumn };
 }

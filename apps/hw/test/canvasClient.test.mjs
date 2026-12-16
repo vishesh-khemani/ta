@@ -56,3 +56,20 @@ test('canvasClient: asks for grouped submissions for all students', async () => 
   assert.equal(params.get('student_ids[]'), 'all');
   assert.equal(params.get('grouped'), 'true');
 });
+
+test('canvasClient: reads and creates custom gradebook columns', async () => {
+  const seen = [];
+  const fetchImpl = async (url, opts) => {
+    seen.push({ url, method: opts.method, body: opts.body, type: opts.headers['Content-Type'] });
+    return response(opts.method === 'POST' ? { id: 8, title: 'GitHub' } : [{ id: 7, title: 'GitHub' }]);
+  };
+  const client = makeCanvasClient({ baseUrl: 'https://canvas.example.edu', token: 'tok', fetchImpl });
+  assert.deepEqual(await client.listCustomColumns('555'), [{ id: 7, title: 'GitHub' }]);
+  await client.listCustomColumnData('555', 7);
+  assert.deepEqual(await client.createCustomColumn('555', 'GitHub'), { id: 8, title: 'GitHub' });
+  assert.match(seen[0].url, /\/api\/v1\/courses\/555\/custom_gradebook_columns\?.*include_hidden=true/);
+  assert.match(seen[1].url, /\/api\/v1\/courses\/555\/custom_gradebook_columns\/7\/data\?.*include_hidden=true/);
+  assert.equal(seen[2].method, 'POST');
+  assert.equal(seen[2].type, 'application/x-www-form-urlencoded');
+  assert.equal(seen[2].body, 'column%5Btitle%5D=GitHub');
+});

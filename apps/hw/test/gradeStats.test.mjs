@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarize, binGpas, niceAxis, GPA_BINS } from '../public/admin/courses/course/grades/stats.js';
+import { summarize, binGpas, niceAxis, GPA_BINS, classStats, percentileOf, MIN_CLASS_SIZE } from '../public/grades/stats.js';
 
 test('summarize: mean, median, population SD and range, skipping blanks', () => {
   assert.deepEqual(summarize([90, null, 70, 80, undefined]), { n: 3, mean: 80, median: 80, sd: Math.sqrt(200 / 3), min: 70, max: 90 });
@@ -28,4 +28,20 @@ test('niceAxis: a round maximum with whole-number steps', () => {
   assert.deepEqual(niceAxis(7), { max: 8, step: 2 });
   assert.deepEqual(niceAxis(13), { max: 15, step: 5 });
   assert.deepEqual(niceAxis(42), { max: 60, step: 20 }); // at most 4 steps
+});
+
+test('classStats: mean, median and quartiles, nothing identifying', () => {
+  assert.deepEqual(classStats([10, 20, 30, 40, 50, null]), { n: 5, hidden: false, mean: 30, median: 30, q1: 20, q3: 40 });
+  assert.deepEqual(classStats([1, 2, 3, 4]), { n: 4, hidden: true });
+  assert.equal(MIN_CLASS_SIZE, 5);
+  assert.equal(classStats([1, 2], 2).hidden, false);
+  // Interpolates between neighbours.
+  assert.equal(classStats([0, 10, 20, 30, 40, 50]).q1, 12.5);
+});
+
+test('percentileOf: share below, ties counted as half', () => {
+  assert.equal(percentileOf(30, [10, 20, 30, 40]), 62.5);
+  assert.equal(percentileOf(10, [10, 10]), 50);
+  assert.equal(percentileOf(null, [1, 2]), null);
+  assert.equal(percentileOf(5, [null]), null);
 });

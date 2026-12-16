@@ -57,9 +57,11 @@ export function applyDropRules(items, rules = {}) {
 }
 
 // groups: Canvas assignment groups with their assignments.
-// submissionsByUser: Map(user id string -> [{ assignment_id, score, excused }]).
+// submissionsByUser: Map(user id string -> [{ assignment_id, score, excused, posted_at }]).
+// postedOnly leaves out scores not yet posted to students (posted_at null),
+// as students' own Canvas view does.
 // Returns Map(user id -> { groups: { [groupId]: percent | null }, total: percent | null }).
-export function computeGrades({ groups, weighted, userIds, submissionsByUser }) {
+export function computeGrades({ groups, weighted, userIds, submissionsByUser, postedOnly = false }) {
   const assignmentGroup = new Map();
   for (const g of groups) {
     for (const a of g.assignments ?? []) {
@@ -73,6 +75,7 @@ export function computeGrades({ groups, weighted, userIds, submissionsByUser }) 
     for (const s of submissionsByUser.get(String(userId)) ?? []) {
       const a = assignmentGroup.get(String(s.assignment_id));
       if (!a || s.excused || s.score == null) continue;
+      if (postedOnly && !s.posted_at) continue;
       byGroup.get(a.groupId).push({ assignmentId: String(s.assignment_id), score: s.score, possible: a.possible });
     }
 

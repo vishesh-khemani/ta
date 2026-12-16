@@ -58,6 +58,8 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
 | `GET` | `/api/courses/:id/grades` | Grades from Canvas (admin only, see [Grades](#grades)). `?refresh=true` skips the 5-minute cache |
+| `GET` | `/api/courses/:id/my-grades` | The signed-in student's own grades and class aggregates (see [Students' view](#students-view)). Roster members only; admins can preview a student with `?user=<github login>` |
+| `POST` | `/api/courses/:id/canvas-github-column` | Creates the *GitHub* column in the Canvas gradebook (admin only; 409 if one exists) |
 | `PUT` | `/api/courses/:id/grade-settings` | `{ gpa_threshold_2, gpa_threshold_4 }`; a field left out keeps its value. The Canvas course is set with the course (`canvas_course_id` on `POST /api/courses` and `PATCH /api/courses/:id`: a Canvas course link or id, or empty to clear) |
 
 ## Grades
@@ -65,8 +67,15 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 The admin **Grades** page (`/admin/courses/course/grades/?id=:id`, linked from the course list and the course page) shows every Canvas student's percentage in each assignment group, their total, and a GPA. Everything comes from Canvas; hw stores only each course's Canvas course and GPA thresholds.
 
 - **Setup:** set `CANVAS_URL` and `CANVAS_TOKEN` (in Canvas: *Account → Settings → New Access Token*, from an account that teaches the courses) and restart hw. In production these come from the `CANVAS_URL` and `CANVAS_TOKEN` repository secrets, which the deploy writes into `.env`. Then set each course's **Canvas course** in its settings (the course list's *Edit*, or when creating it): paste a link to the course in Canvas, or its id.
-- **Where the numbers come from:** hw reads the assignment groups, their weights and drop rules, the active students and their submissions, and works out each group's percentage the way Canvas's *current* grade does: ungraded and excused work is left out, and unpublished, "not graded" and "don't count toward final grade" assignments are ignored. The **Total** is Canvas's own current score; if Canvas has none, the total is worked out from the groups (weighted when the course uses group weights, otherwise points earned over points possible). Canvas data is cached for 5 minutes; *Refresh* fetches it again.
+- **Where the numbers come from:** hw reads the assignment groups, their weights and drop rules, the active students and their submissions, and works out each group's percentage the way Canvas's *current* grade does: ungraded and excused work is left out, and unpublished, "not graded" and "don't count toward final grade" assignments are ignored. Grades not yet posted to students are included here. The **Total** is Canvas's own current score (with unposted grades); if Canvas has none, the total is worked out from the groups (weighted when the course uses group weights, otherwise points earned over points possible). Canvas data is cached for 5 minutes; *Refresh* fetches it again.
 - **GPA:** enter the percentages that earn a 2.0 and a 4.0. GPAs are linear between them, rounded to 0.1, capped at 4.0. Below the 2.0 cutoff the same slope continues, and anything under 0.7 is 0.0. GPAs update as you type; *Save* keeps the thresholds. *Download CSV* exports the table as sorted.
+
+### Students' view
+
+Students open **Your grades** from the home page (`/grades/?course=:id`; the link shows for courses with a Canvas course). They see their own percentage in each group, their total, their GPA and percentile, and the class's mean, median and middle 50% for each group and the total, plus the class GPA distribution with their band marked.
+
+- **Who is who:** hw doesn't store a link between GitHub accounts and Canvas students. Each load reads a teacher-only custom column in the Canvas gradebook whose title contains "GitHub", holding each student's GitHub username (`octocat`, `@octocat` or `https://github.com/octocat`). Canvas only lets you add such a column through the API, so the admin Grades page has a **Create GitHub column in Canvas** button; fill it in from the Canvas gradebook (or import a CSV there). The admin page lists students with no username, with something that isn't one, and usernames entered for more than one student (none of whom then see grades). Each linked student has a *view* link that previews their page.
+- **What students can't see:** the page is built on the server from the signed-in user's GitHub login only; a student can't name another student. It holds no other student's name, id or score: only class aggregates, and no lowest or highest score. A group's class figures (and the total's, the percentile and the GPA chart) are left out when fewer than 5 students have a grade in it. Everything students see, their own grades and the class's, counts only grades that are posted in Canvas. Canvas errors are logged, not shown to students.
 
 ## Setting up a course's GitHub org
 

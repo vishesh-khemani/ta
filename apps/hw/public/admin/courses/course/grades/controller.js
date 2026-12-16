@@ -36,6 +36,10 @@ class GradesController {
       // Canvas data is cached on the server, so reloading is cheap.
       await this._load();
     });
+    this._view.onCreateGithubColumn(async () => {
+      await this._model.createGithubColumn(this._courseId);
+      await this._load({ refresh: true });
+    });
     this._view.onRefresh(() => this._load({ refresh: true }));
 
     await this._load();

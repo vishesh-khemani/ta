@@ -48,3 +48,32 @@ export function niceAxis(max) {
   const niceStep = Math.max(1, step); // counts are whole numbers
   return { max: Math.ceil(max / niceStep) * niceStep, step: niceStep };
 }
+
+// The value below which a share p of the values fall, interpolating between
+// neighbours (the usual "type 7" quantile). xs must be sorted.
+function quantile(xs, p) {
+  const at = (xs.length - 1) * p;
+  const lo = Math.floor(at);
+  return xs[lo] + (xs[Math.ceil(at)] - xs[lo]) * (at - lo);
+}
+
+// Stats a student may see about their class: no lowest or highest (each is
+// one student's score), and nothing at all when so few are graded that the
+// numbers would point at individuals.
+export const MIN_CLASS_SIZE = 5;
+
+export function classStats(values, minSize = MIN_CLASS_SIZE) {
+  const xs = values.filter(v => v != null && Number.isFinite(v)).sort((a, b) => a - b);
+  if (xs.length < minSize) return { n: xs.length, hidden: true };
+  const { mean, median } = summarize(xs);
+  return { n: xs.length, hidden: false, mean, median, q1: quantile(xs, 0.25), q3: quantile(xs, 0.75) };
+}
+
+// Share of the class (0-100) scoring below `value`, counting ties as half.
+export function percentileOf(value, values) {
+  const xs = values.filter(v => v != null && Number.isFinite(v));
+  if (value == null || !xs.length) return null;
+  const below = xs.filter(x => x < value).length;
+  const ties = xs.filter(x => x === value).length;
+  return (100 * (below + ties / 2)) / xs.length;
+}

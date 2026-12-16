@@ -84,6 +84,7 @@ export class View {
       <div class="claimed-box">
         <p>Assignments for ${label}.</p>
       </div>
+      ${course?.canvas_course_id ? `<p class="grades-link"><a href="/grades/?course=${encodeURIComponent(course.id)}">Your grades</a></p>` : ''}
       ${orgInvite ? `<div class="invite-notice org-invite-notice"><a href="${escapeHtml(orgInvite.url)}" target="_blank" rel="noopener">Accept your invitation to the ${escapeHtml(orgInvite.org)} GitHub organization</a> once, and you won't need to accept an invitation for each homework.</div>` : ''}
       <h2>Available</h2>
       ${availableHtml}

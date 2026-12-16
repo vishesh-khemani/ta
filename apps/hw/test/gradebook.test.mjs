@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDropRules, computeGrades } from '../server/gradebook.mjs';
-import { gpaFor, validThresholds } from '../public/admin/courses/course/grades/gpa.js';
+import { gpaFor, validThresholds } from '../public/grades/gpa.js';
 import { parseCanvasCourseId } from '../server/canvasCourseId.mjs';
 
 const item = (assignmentId, score, possible) => ({ assignmentId: String(assignmentId), score, possible });
@@ -144,4 +144,16 @@ test('computeGrades: applies a group\'s drop rules', () => {
   ]]]);
   const grades = computeGrades({ groups, weighted: true, userIds: ['7'], submissionsByUser });
   assert.equal(grades.get('7').groups[1], 90);
+});
+
+test('computeGrades: postedOnly leaves out scores not yet posted to students', () => {
+  const groups = [{ id: 1, group_weight: 100, rules: {}, assignments: [{ id: 11, points_possible: 10 }, { id: 12, points_possible: 10 }] }];
+  const submissionsByUser = new Map([['1', [
+    { assignment_id: 11, score: 10, posted_at: '2026-10-01T00:00:00Z' },
+    { assignment_id: 12, score: 0, posted_at: null },
+  ]]]);
+  const all = computeGrades({ groups, weighted: true, userIds: ['1'], submissionsByUser });
+  const posted = computeGrades({ groups, weighted: true, userIds: ['1'], submissionsByUser, postedOnly: true });
+  assert.equal(all.get('1').total, 50);
+  assert.equal(posted.get('1').total, 100);
 });
