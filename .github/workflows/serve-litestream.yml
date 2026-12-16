@@ -22,7 +22,7 @@ jobs:
       PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Shares the checkout dir with the running pm2 servers; see serve-auth.yml.
           clean: false

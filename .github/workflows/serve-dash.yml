@@ -16,14 +16,14 @@ jobs:
       PATH: /usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Deploys share this checkout dir with the running pm2 servers.
           # `git clean -ffdx` (the default) would wipe every app's .env and
           # node_modules on each run, crash-looping the other services.
           clean: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
