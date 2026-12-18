@@ -27,6 +27,8 @@ async function call(handlerFn, req) {
   return res;
 }
 
+const POSTED = '2026-10-01T00:00:00Z';
+
 function fakeCanvas(overrides = {}) {
   const calls = { count: 0 };
   return {
@@ -43,8 +45,8 @@ function fakeCanvas(overrides = {}) {
       { user_id: 100, user: { id: 100, name: 'Bo Zed', sortable_name: 'Zed, Bo', login_id: 'bozed@uni.edu' }, grades: { current_score: 85.5 } },
     ],
     listSubmissionsByStudent: async () => [
-      { user_id: 100, submissions: [{ assignment_id: 11, score: 9 }, { assignment_id: 21, score: 80 }] },
-      { user_id: 101, submissions: [{ assignment_id: 11, score: 5 }] },
+      { user_id: 100, submissions: [{ assignment_id: 11, score: 9, posted_at: POSTED }, { assignment_id: 21, score: 80, posted_at: POSTED }] },
+      { user_id: 101, submissions: [{ assignment_id: 11, score: 5, posted_at: POSTED }] },
     ],
     listCustomColumns: async () => [{ id: 7, title: 'GitHub' }],
     listCustomColumnData: async () => [{ user_id: 100, content: '@bozed' }],
@@ -180,7 +182,7 @@ function classCanvas({ github } = {}) {
     listStudentEnrollments: async () => CLASS.map(s => ({
       user_id: s.id,
       user: { id: s.id, name: s.name, sortable_name: s.name, login_id: `${s.login}@uni.edu` },
-      grades: { current_score: null, unposted_current_score: null },
+      grades: { current_score: null },
     })),
     listSubmissionsByStudent: async () => CLASS.map(s => ({
       user_id: s.id,
@@ -318,8 +320,10 @@ test('grades: admin sees GitHub column problems', async () => {
   assert.deepEqual(body.github.invalid, ['Ben Bell']);
   assert.deepEqual(body.github.duplicates, [{ login: 'twin', names: ['Cal Cole', 'Dee Dunn'] }]);
   assert.deepEqual(body.github.missing, ['Eve Ezra', 'Fay Fox']);
-  // The admin total includes unposted grades.
-  assert.equal(body.students.find(s => s.name === 'Eve Ezra').total, 0.6 * 60 + 0.4 * 33);
+  // Admins, like students, see posted grades only: Eve's exam isn't posted.
+  const eve = body.students.find(s => s.name === 'Eve Ezra');
+  assert.deepEqual(eve.groups, { 1: 60, 2: null });
+  assert.equal(eve.total, 60);
 });
 
 test('canvas-github-column: admin creates it once', async () => {

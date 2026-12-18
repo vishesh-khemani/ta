@@ -152,7 +152,7 @@ export class GradesView {
         · ${students.length} student${students.length === 1 ? '' : 's'}
         · fetched ${escapeHtml(new Date(data.fetchedAt).toLocaleTimeString())}
       </p>
-      <p class="muted small">Scores are Canvas's current grades: work that isn't graded yet doesn't count, and each group's drop rules apply. The total is Canvas's own current score. Grades you haven't posted are included here; students see only posted grades.</p>
+      <p class="muted small">Scores are Canvas's current grades: work that isn't graded yet doesn't count, and each group's drop rules apply. Only grades posted to students count. The total is Canvas's own current score.</p>
       ${this._studentViewHtml(data)}
     `;
     this._toolbar.innerHTML = `

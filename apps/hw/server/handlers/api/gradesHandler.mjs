@@ -116,8 +116,9 @@ export class GradesHandler {
   }
 
   // Active students, one per Canvas user (a student in two sections has two
-  // enrollments), with grades computed from all or only posted scores.
-  _gradebook(data, { postedOnly }) {
+  // enrollments). Only grades posted to students in Canvas count, for admins
+  // and students alike.
+  _gradebook(data) {
     const { course, groups, enrollments, submissions } = data;
     const students = new Map();
     for (const e of enrollments) {
@@ -126,12 +127,11 @@ export class GradesHandler {
     }
     const submissionsByUser = new Map(submissions.map(s => [String(s.user_id), s.submissions ?? []]));
     const weighted = !!course.apply_assignment_group_weights;
-    const computed = computeGrades({ groups, weighted, userIds: [...students.keys()], submissionsByUser, postedOnly });
+    const computed = computeGrades({ groups, weighted, userIds: [...students.keys()], submissionsByUser, postedOnly: true });
     const rows = [...students.entries()].map(([userId, e]) => {
       const grades = computed.get(userId);
-      // Canvas's own total is what students see: current_score covers posted
-      // scores only, unposted_current_score everything (teachers' view).
-      const canvasTotal = postedOnly ? e.grades?.current_score : (e.grades?.unposted_current_score ?? e.grades?.current_score);
+      // Canvas's current_score covers posted grades only.
+      const canvasTotal = e.grades?.current_score;
       return {
         canvas_user_id: userId,
         name: e.user?.name ?? null,
@@ -184,7 +184,7 @@ export class GradesHandler {
       console.error(`[canvas] course ${settings.canvas_course_id}: ${err.message}`);
       return send(res, 200, { ...base, error: err.message });
     }
-    const { course, weighted, groups, rows } = this._gradebook(fetched.data, { postedOnly: false });
+    const { course, weighted, groups, rows } = this._gradebook(fetched.data);
     const { index, problems } = this._githubIndex(fetched.data, rows);
     const loginOf = new Map();
     for (const [login, ids] of index) if (ids.length === 1) loginOf.set(ids[0], login);
@@ -202,8 +202,7 @@ export class GradesHandler {
   }
 
   // A student's own grades and their class's aggregates, never another
-  // student's row. Computed here from posted scores only, so nothing a
-  // student couldn't see in Canvas leaves the server.
+  // student's row.
   async _myGrades(req, res) {
     const id = courseIdFrom(req, 'my-grades');
     if (!Number.isFinite(id)) return send(res, 400, { error: 'invalid id' });
@@ -237,7 +236,7 @@ export class GradesHandler {
       return unavailable('no-github-column', 'Your instructor hasn\'t linked GitHub accounts to Canvas for this course yet.');
     }
 
-    const { course: canvasCourse, weighted, groups, rows } = this._gradebook(fetched.data, { postedOnly: true });
+    const { course: canvasCourse, weighted, groups, rows } = this._gradebook(fetched.data);
     const { index } = this._githubIndex(fetched.data, rows);
     const ids = index.get(login.toLowerCase()) ?? [];
     if (ids.length === 0) {
