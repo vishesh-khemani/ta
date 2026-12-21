@@ -70,7 +70,9 @@ write_env() {
     auth)  printf 'GH_CLIENT_ID=%s\nGH_CLIENT_SECRET=%s\nJWT_SECRET=%s\nPORT=%s\nCOOKIE_DOMAIN=.%s\n' \
              "$GH_CLIENT_ID" "$GH_CLIENT_SECRET" "$JWT_SECRET" "$port" "$DOMAIN" ;;
     poll)  printf 'APP_URL=%s\nJWT_SECRET=%s\nPORT=%s\nRESEND_API_KEY=%s\n' "$url" "$JWT_SECRET" "$port" "$RESEND_API_KEY" ;;
-    hw|grade) printf 'APP_URL=%s\nJWT_SECRET=%s\nPORT=%s\nGITHUB_TOKEN=%s\n' "$url" "$JWT_SECRET" "$port" "$GH_TOKEN" ;;
+    hw)    printf 'APP_URL=%s\nJWT_SECRET=%s\nPORT=%s\nGITHUB_TOKEN=%s\nCANVAS_URL=%s\nCANVAS_TOKEN=%s\n' \
+             "$url" "$JWT_SECRET" "$port" "$GH_TOKEN" "${CANVAS_URL:-}" "${CANVAS_TOKEN:-}" ;;
+    grade) printf 'APP_URL=%s\nJWT_SECRET=%s\nPORT=%s\nGITHUB_TOKEN=%s\n' "$url" "$JWT_SECRET" "$port" "$GH_TOKEN" ;;
     code|dash) printf 'APP_URL=%s\nJWT_SECRET=%s\nPORT=%s\n' "$url" "$JWT_SECRET" "$port" ;;
   esac > "$STANDBY_DIR/apps/$app/.env"
   chmod 600 "$STANDBY_DIR/apps/$app/.env"
