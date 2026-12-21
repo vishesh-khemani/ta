@@ -15,16 +15,7 @@ step "Stopping apps here (litestream keeps running)"
 pm2 stop "${APPS[@]}" >/dev/null
 
 step "Waiting for the last writes to reach R2 (standby/)"
-synced=0
-for attempt in 1 2 3 4 5 6; do
-  sleep 10
-  if out=$(REPLICA_ROOT=standby "$OPS_DIR/litestream-check.sh" 2>&1) && ! grep -q differs <<<"$out"; then
-    echo "$out"; synced=1; break
-  fi
-  echo "$out"
-  echo "  not caught up yet (attempt $attempt)"
-done
-(( synced )) || die "R2 never caught up; apps are stopped here. Check 'pm2 logs litestream', then rerun."
+wait_replicated standby || die "R2 never caught up; apps are stopped here. Check 'pm2 logs litestream', then rerun."
 pm2 stop litestream >/dev/null
 
 cat <<EOF
@@ -44,6 +35,7 @@ done
 
 step "Shutting down the standby"
 pm2 delete ta-standby-tunnel litestream "${APPS[@]}" >/dev/null 2>&1 || true
+pm2 save --force >/dev/null   # so a later 'pm2 resurrect' doesn't bring them back
 
 echo
 echo "Failed back. The mini serves *.$DOMAIN again."

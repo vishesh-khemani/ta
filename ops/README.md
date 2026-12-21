@@ -17,6 +17,8 @@ Keeps the apps recoverable when the Mac mini goes down:
 | `restore-from-standby.sh` | mini | Failback: take the standby's databases from R2 |
 | `standby/failover.sh` | standby | Take over from the mini |
 | `standby/failback.sh` | standby | Hand back to the mini |
+| `standby/stop.sh` | standby | Pause serving (sites go down) without losing writes |
+| `standby/start.sh` | standby | Resume serving after `stop.sh` or a reboot |
 
 ## What is and isn't backed up
 
@@ -87,6 +89,8 @@ Do this once, then again whenever you check that failover still works (see below
 1. Check it really is down (UptimeRobot alert, can't SSH or ping it). If it's only a reboot, give it five minutes.
 2. On the standby Mac: `ops/standby/failover.sh` (from any checkout of this repo). It restores the databases, installs and starts every app from its own checkout in `~/ta-standby`, starts the `ta-standby` tunnel and repoints DNS. UptimeRobot should go green within a few minutes.
 3. Keep the standby awake and on power (`caffeinate -s &`).
+
+To pause the standby, e.g. before closing the lid, run `ops/standby/stop.sh`. It stops the tunnel and apps and waits until R2 has every write. Every site is down until you run `ops/standby/start.sh`, which also brings everything back after a reboot. Don't rerun `failover.sh` to resume: it restores the mini's older backup over the standby's newer data.
 
 Logins survive: the JWT secret and `auth.db` are the same, and cookies are scoped to `.visheshk.org`.
 

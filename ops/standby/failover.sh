@@ -122,6 +122,8 @@ for app in "${APPS[@]}"; do
   cloudflared tunnel route dns --overwrite-dns "$STANDBY_TUNNEL" "$app.$DOMAIN"
 done
 
+pm2 save >/dev/null   # so ops/standby/start.sh can bring everything back after a reboot
+
 step "Checking from outside"
 sleep 5
 for app in "${APPS[@]}"; do

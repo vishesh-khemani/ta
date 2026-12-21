@@ -43,6 +43,21 @@ wait_healthy() {
   done
 }
 
+# Waits up to a minute for R2 (the given replica root) to hold every write to
+# the databases, using litestream-check.sh. Fails if it never catches up.
+wait_replicated() {
+  local root=$1 attempt out
+  for attempt in 1 2 3 4 5 6; do
+    sleep 10
+    if out=$(REPLICA_ROOT=$root "$OPS_DIR/litestream-check.sh" 2>&1) && ! grep -q differs <<<"$out"; then
+      echo "$out"; return 0
+    fi
+    echo "$out"
+    echo "  not caught up yet (attempt $attempt)"
+  done
+  return 1
+}
+
 # Moves a database and its -wal/-shm files aside with the given suffix.
 move_db_aside() {
   local db=$1 suffix=$2 f
