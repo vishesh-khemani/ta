@@ -20,7 +20,7 @@ function git(cwd, ...args) {
 }
 
 // A bare "GitHub" repo for alice plus a workspace root and store.
-function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser = null } = {}) {
+function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser = null, archivedAt = null } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hw-ws-test-'));
   const remotes = path.join(root, 'remotes');
   const seed = path.join(root, 'seed');
@@ -43,7 +43,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
 
   const assignment = {
     id: 7, course_id: 3, status, repo_prefix: 'hw1', template_repo: 'hw1-template',
-    github_org: ORG, solution_github_user: solutionUser,
+    github_org: ORG, solution_github_user: solutionUser, archived_at: archivedAt,
   };
   const runs = [];
   const programRuns = [];
@@ -125,6 +125,15 @@ test('a student without an acceptance gets 403', async () => {
   try {
     const res = await call(handler.status(), { url: base, user: 'mallory' });
     assert.equal(res.status, 403);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an archived course is hidden from students but not from an admin', async () => {
+  const { handler, root } = setup({ archivedAt: '2026-12-22 12:00:00' });
+  try {
+    assert.equal((await call(handler.status(), { url: base })).status, 404);
+    const res = await call(handler.status(), { url: `${base}?user=${STUDENT}`, user: 'boss' });
+    assert.equal(res.status, 200);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

@@ -45,6 +45,8 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `GET/POST` | `/api/courses` | List courses (non-admins see only their own) or create one |
 | `GET` | `/api/grader-courses` | Course ids the caller may grade (all for admins; otherwise courses where their roster role is `TA` or `Teacher`). Used by grade |
 | `GET/PATCH` | `/api/courses/:id` | Get or update a course |
+| `POST` | `/api/courses/:id/archive` | Archive a course (admin only, see [Archiving a course](#archiving-a-course)). Returns `{ course }` with `archived_at` set |
+| `POST` | `/api/courses/:id/unarchive` | Unarchive a course (admin only). Returns `{ course }` with `archived_at` cleared |
 | `GET` | `/api/courses/:id/people` | List people enrolled in course |
 | `POST` | `/api/courses/:id/people` | Add a person to a course by GitHub username. A student (role `Student` or none) is also invited to the course org; the response's `orgMembership` is `active`, `pending` or `skipped` (see [Org membership](#org-membership)) |
 | `POST` | `/api/courses/:id/people/bulk` | Add up to 500 people: `{ people: [{ github_user, role }] }`. People already enrolled (matched case-insensitively) just get the new role; students are invited to the org. Returns `{ results }`, one per entry, each with a `status` (`added`, `updated`, `unchanged`, `invalid`, `duplicate`) and `orgMembership` |
@@ -61,6 +63,15 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `GET` | `/api/courses/:id/my-grades` | The signed-in student's own grades and class aggregates (see [Students' view](#students-view)). Roster members only; admins can preview a student with `?user=<github login>` |
 | `POST` | `/api/courses/:id/canvas-github-column` | Creates the *GitHub* column in the Canvas gradebook (admin only; 409 if one exists) |
 | `PUT` | `/api/courses/:id/grade-settings` | `{ gpa_threshold_2, gpa_threshold_4 }`; a field left out keeps its value. The Canvas course is set with the course (`canvas_course_id` on `POST /api/courses` and `PATCH /api/courses/:id`: a Canvas course link or id, or empty to clear) |
+
+## Archiving a course
+
+When a course is over, **Archive** it from the admin Courses page instead of deleting it. Archiving keeps everything (roster, assignments, acceptances, grade settings) and is undone with **Unarchive**. Archived courses are listed last, in a collapsed *Archived courses* section.
+
+- **Students** and the course's solution user lose the course: it leaves their course list, and its assignment list, accepting, workspaces and *Your grades* return `403`/`404`.
+- **TAs and teachers** lose it in grade too, since `/api/grader-courses` leaves it out for them.
+- **Admins** keep full access in hw and grade, where it's labeled *(archived)*.
+- **GitHub** isn't touched: repos, collaborators and org members stay as they are. Lock the assignments first if you want the repos read-only. The 6-hour invite sweep skips archived courses.
 
 ## Grades
 

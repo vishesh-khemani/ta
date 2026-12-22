@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { makeCourseStore } from '../server/store/courseStore.mjs';
 
 function tmpDb() {
@@ -1107,6 +1108,107 @@ test('courseStore grade settings survive reopening (the courses migration leaves
     const second = makeCourseStore(dbPath);
     assert.deepEqual(second.getGradeSettings(id), { canvas_course_id: '123', gpa_threshold_2: 70, gpa_threshold_4: 95 });
     assert.equal(second.getCourse(id).canvas_course_id, '123');
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+// archiving
+
+test('courseStore setCourseArchived: sets and clears archived_at', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, setCourseArchived, getCourse } = makeCourseStore(dbPath);
+    const { id } = createCourse({ github_org: 'my-org' });
+    assert.equal(getCourse(id).archived_at, null);
+    const archived = setCourseArchived({ id, archived: true });
+    assert.ok(typeof archived.archived_at === 'string' && archived.archived_at.length > 0);
+    assert.equal(getCourse(id).archived_at, archived.archived_at);
+    assert.equal(setCourseArchived({ id, archived: false }).archived_at, null);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore setCourseArchived: throws NOT_FOUND for non-existent id', () => {
+  const dbPath = tmpDb();
+  try {
+    const { setCourseArchived } = makeCourseStore(dbPath);
+    assert.throws(() => setCourseArchived({ id: 999, archived: true }), err => err.code === 'NOT_FOUND');
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore listCourses: archived courses come last', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, setCourseArchived, listCourses } = makeCourseStore(dbPath);
+    const a = createCourse({ github_org: 'org-a' });
+    const b = createCourse({ github_org: 'org-b' });
+    const c = createCourse({ github_org: 'org-c' });
+    setCourseArchived({ id: a.id, archived: true });
+    const ids = listCourses().map(x => x.id);
+    assert.equal(ids[ids.length - 1], a.id);
+    assert.deepEqual(new Set(ids.slice(0, 2)), new Set([b.id, c.id]));
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore listCourseRolesForUser: leaves out archived courses', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, addCoursePerson, setCourseArchived, listCourseRolesForUser } = makeCourseStore(dbPath);
+    const a = createCourse({ github_org: 'org-a' });
+    const b = createCourse({ github_org: 'org-b' });
+    addCoursePerson({ course_id: a.id, github_user: 'alice', role: 'Student' });
+    addCoursePerson({ course_id: b.id, github_user: 'alice', role: 'TA' });
+    setCourseArchived({ id: a.id, archived: true });
+    assert.deepEqual(listCourseRolesForUser('alice'), [{ course_id: b.id, role: 'TA' }]);
+    setCourseArchived({ id: a.id, archived: false });
+    assert.equal(listCourseRolesForUser('alice').length, 2);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore getAssignmentWithCourse: includes the course archived_at', () => {
+  const dbPath = tmpDb();
+  try {
+    const { createCourse, createAssignment, setCourseArchived, getAssignmentWithCourse } = makeCourseStore(dbPath);
+    const course = createCourse({ github_org: 'org-a' });
+    const assignment = createAssignment({ course_id: course.id });
+    assert.equal(getAssignmentWithCourse(assignment.id).archived_at, null);
+    setCourseArchived({ id: course.id, archived: true });
+    assert.ok(getAssignmentWithCourse(assignment.id).archived_at);
+  } finally {
+    cleanup(dbPath);
+  }
+});
+
+test('courseStore: adds archived_at to an older courses table, through the Canvas-removal migration', () => {
+  const dbPath = tmpDb();
+  try {
+    const old = new Database(dbPath);
+    old.exec(`
+      CREATE TABLE courses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        github_org TEXT NOT NULL UNIQUE,
+        canvas_course_id TEXT,
+        solution_github_user TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO courses (github_org, canvas_course_id) VALUES ('old-org', '42');
+    `);
+    old.close();
+    const { listCourses, setCourseArchived } = makeCourseStore(dbPath);
+    const [course] = listCourses();
+    assert.equal(course.github_org, 'old-org');
+    assert.equal(course.archived_at, null);
+    setCourseArchived({ id: course.id, archived: true });
+    // Reopening keeps the value.
+    assert.ok(makeCourseStore(dbPath).getCourse(course.id).archived_at);
   } finally {
     cleanup(dbPath);
   }

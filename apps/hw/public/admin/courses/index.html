@@ -29,6 +29,12 @@
     .empty { color: var(--muted); font-size: 0.9rem; }
     .edit-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
     .edit-btn:hover { border-color: #888; color: var(--text); }
+    .archive-btn, .unarchive-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+    .archive-btn:hover, .unarchive-btn:hover { border-color: #888; color: var(--text); }
+    .archived-section { margin-top: 24px; }
+    .archived-section summary { cursor: pointer; color: var(--muted); font-size: 0.95rem; margin-bottom: 12px; }
+    .course-card.archived { background: #fafafa; }
+    .course-card.archived strong, .course-card.archived .course-name { color: var(--muted); }
     .delete-btn { font-size: 0.75rem; padding: 2px 8px; background: transparent; color: #b33; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
     .delete-btn:hover { border-color: #b33; }
     .settings-display { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -86,7 +92,7 @@
   </div>
 
   <div class="courses-section">
-    <h2>All courses</h2>
+    <h2>Courses</h2>
     <div id="courses-list"></div>
   </div>
 

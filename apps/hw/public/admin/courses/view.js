@@ -102,6 +102,28 @@ export class CourseView {
     });
   }
 
+  onArchive(handler) {
+    this._onCardButton('.archive-btn', (id, card) => {
+      const name = card.dataset.githubOrg;
+      if (!window.confirm(`Archive course "${name}"? Students and TAs lose access to it in hw and grade until you unarchive it. Nothing changes on GitHub.`)) return;
+      handler(id);
+    });
+  }
+
+  onUnarchive(handler) {
+    this._onCardButton('.unarchive-btn', (id) => handler(id));
+  }
+
+  _onCardButton(selector, handler) {
+    this._coursesList.addEventListener('click', (e) => {
+      const btn = e.target.closest(selector);
+      if (!btn) return;
+      const card = btn.closest('.course-card');
+      if (!card) return;
+      handler(parseInt(card.dataset.id, 10), card);
+    });
+  }
+
   showCardError(id, msg) {
     const el = this._coursesList.querySelector(`.course-card[data-id="${id}"] .card-error`);
     if (!el) return this.showError(msg);
@@ -137,44 +159,57 @@ export class CourseView {
       this._coursesList.innerHTML = '<p class="empty">No courses yet.</p>';
       return;
     }
-    this._coursesList.innerHTML = courses.map(c => {
-      const roleCounts = formatRoleCounts(c.people_by_role ?? {});
-      const collaborators = c.collaborators ?? [];
-      const settingsParts = [];
-      if (c.solution_github_user) settingsParts.push(`<span class="setting-item">Solution user: ${escapeHtml(c.solution_github_user)}</span>`);
-      if (collaborators.length > 0) settingsParts.push(`<span class="setting-item">Collaborators: ${escapeHtml(collaborators.join(', '))}</span>`);
-      if (c.canvas_course_id) settingsParts.push(`<span class="setting-item">Canvas course: ${escapeHtml(c.canvas_course_id)}</span>`);
-      return `
-        <div class="course-card" data-id="${c.id}" data-github-org="${escapeHtml(c.github_org)}">
-          <div class="course-card-top">
-            <strong>${escapeHtml(c.github_org)}</strong>
-            <a href="/admin/courses/course/?id=${c.id}" class="people-link">People</a>
-            <a href="/admin/courses/course/assignments/?id=${c.id}" class="people-link">Assignments</a>
-            <a href="/admin/courses/course/grades/?id=${c.id}" class="people-link">Grades</a>
-          </div>
-          ${c.name ? `<span class="course-name">${escapeHtml(c.name)}</span>` : ''}
-          <div class="settings-display">
-            ${settingsParts.join(' · ')}
-            <button class="edit-btn">Edit</button>
-            <button class="delete-btn">Delete</button>
-          </div>
-          <div class="settings-edit hidden">
-            <div class="settings-field"><label class="settings-label">Course name</label><input type="text" class="course-name-input" value="${escapeHtml(c.name ?? '')}" placeholder="Course name"></div>
-            <div class="settings-field"><label class="settings-label">Solution GitHub user</label><input type="text" class="solution-github-user-input" value="${escapeHtml(c.solution_github_user ?? '')}" placeholder="github-username"></div>
-            <div class="settings-field"><label class="settings-label">Collaborators</label><input type="text" class="collaborators-input" value="${escapeHtml(collaborators.join(', '))}" placeholder="user1, user2"></div>
-            <div class="settings-field"><label class="settings-label">Canvas course</label><input type="text" class="canvas-course-input" value="${escapeHtml(c.canvas_course_id ?? '')}" placeholder="Link to the Canvas course, or its id"></div>
-            <div class="edit-row">
-              <button class="save-btn">Save</button>
-              <button class="cancel-btn">Cancel</button>
-            </div>
-            <p class="card-error error-msg hidden"></p>
-          </div>
-          ${roleCounts ? `<span class="role-counts">${roleCounts}</span>` : ''}
-          <small class="created-at">${c.created_at}</small>
-        </div>
-      `;
-    }).join('');
+    const active = courses.filter(c => !c.archived_at);
+    const archived = courses.filter(c => c.archived_at);
+    const activeHtml = active.length
+      ? active.map(renderCourseCard).join('')
+      : '<p class="empty">No active courses.</p>';
+    const archivedHtml = archived.length
+      ? `<details class="archived-section"><summary>Archived courses (${archived.length})</summary>${archived.map(renderCourseCard).join('')}</details>`
+      : '';
+    this._coursesList.innerHTML = activeHtml + archivedHtml;
   }
+}
+
+function renderCourseCard(c) {
+  const roleCounts = formatRoleCounts(c.people_by_role ?? {});
+  const collaborators = c.collaborators ?? [];
+  const settingsParts = [];
+  if (c.solution_github_user) settingsParts.push(`<span class="setting-item">Solution user: ${escapeHtml(c.solution_github_user)}</span>`);
+  if (collaborators.length > 0) settingsParts.push(`<span class="setting-item">Collaborators: ${escapeHtml(collaborators.join(', '))}</span>`);
+  if (c.canvas_course_id) settingsParts.push(`<span class="setting-item">Canvas course: ${escapeHtml(c.canvas_course_id)}</span>`);
+  return `
+    <div class="course-card${c.archived_at ? ' archived' : ''}" data-id="${c.id}" data-github-org="${escapeHtml(c.github_org)}">
+      <div class="course-card-top">
+        <strong>${escapeHtml(c.github_org)}</strong>
+        <a href="/admin/courses/course/?id=${c.id}" class="people-link">People</a>
+        <a href="/admin/courses/course/assignments/?id=${c.id}" class="people-link">Assignments</a>
+        <a href="/admin/courses/course/grades/?id=${c.id}" class="people-link">Grades</a>
+      </div>
+      ${c.name ? `<span class="course-name">${escapeHtml(c.name)}</span>` : ''}
+      <div class="settings-display">
+        ${settingsParts.join(' · ')}
+        <button class="edit-btn">Edit</button>
+        ${c.archived_at
+          ? '<button class="unarchive-btn">Unarchive</button>'
+          : '<button class="archive-btn">Archive</button>'}
+        <button class="delete-btn">Delete</button>
+      </div>
+      <div class="settings-edit hidden">
+        <div class="settings-field"><label class="settings-label">Course name</label><input type="text" class="course-name-input" value="${escapeHtml(c.name ?? '')}" placeholder="Course name"></div>
+        <div class="settings-field"><label class="settings-label">Solution GitHub user</label><input type="text" class="solution-github-user-input" value="${escapeHtml(c.solution_github_user ?? '')}" placeholder="github-username"></div>
+        <div class="settings-field"><label class="settings-label">Collaborators</label><input type="text" class="collaborators-input" value="${escapeHtml(collaborators.join(', '))}" placeholder="user1, user2"></div>
+        <div class="settings-field"><label class="settings-label">Canvas course</label><input type="text" class="canvas-course-input" value="${escapeHtml(c.canvas_course_id ?? '')}" placeholder="Link to the Canvas course, or its id"></div>
+        <div class="edit-row">
+          <button class="save-btn">Save</button>
+          <button class="cancel-btn">Cancel</button>
+        </div>
+      </div>
+      <p class="card-error error-msg hidden"></p>
+      ${roleCounts ? `<span class="role-counts">${roleCounts}</span>` : ''}
+      <small class="created-at">${escapeHtml(c.created_at)}${c.archived_at ? ` · archived ${escapeHtml(c.archived_at)}` : ''}</small>
+    </div>
+  `;
 }
 
 function escapeHtml(str) {

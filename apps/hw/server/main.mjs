@@ -174,6 +174,8 @@ router.addRoute('POST', url => url === '/api/courses', courseHandler.create());
 router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.getOne());
 router.addRoute('PATCH', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.update());
 router.addRoute('DELETE', url => /^\/api\/courses\/\d+$/.test(url), courseHandler.deleteCourse());
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/archive$/.test(url), courseHandler.archiveCourse());
+router.addRoute('POST', url => /^\/api\/courses\/\d+\/unarchive$/.test(url), courseHandler.unarchiveCourse());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.listPeople());
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/org-policy$/.test(url), courseHandler.getOrgPolicy());
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/people$/.test(url), courseHandler.addPerson());

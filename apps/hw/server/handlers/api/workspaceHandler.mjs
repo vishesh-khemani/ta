@@ -158,7 +158,8 @@ export class WorkspaceHandler {
 
     const assignment = this._getAssignmentWithCourse(assignmentId);
     const isSolutionUser = isSameGithubUser(assignment?.solution_github_user, githubUser);
-    const visible = assignment && (
+    // An archived course is hidden from everyone but admins.
+    const visible = assignment && (!assignment.archived_at || this._isAdmin(req)) && (
       ['PUBLISHED', 'LOCKED', 'SOLUTION'].includes(assignment.status)
       || (assignment.status === 'PREVIEW' && isSolutionUser));
     if (!visible) throw new HttpError(404, 'assignment not found');

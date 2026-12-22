@@ -513,3 +513,31 @@ test('home page links to a course\'s grades when it has a Canvas course', async 
   await page.selectOption('#course-select', '1');
   await expect(page.getByRole('link', { name: 'Your grades' })).toHaveAttribute('href', '/grades/?course=1');
 });
+
+test('admin courses page archives a course into the collapsed Archived section', async ({ page, context }) => {
+  await context.addCookies([makeCookie(ADMIN)]);
+  let courses = [
+    { id: 1, github_org: 'org-live', name: 'CS 101', archived_at: null, created_at: '2026-09-01 12:00:00' },
+    { id: 2, github_org: 'org-old', name: 'CS 100', archived_at: '2026-06-01 12:00:00', created_at: '2026-01-01 12:00:00' },
+  ];
+  const archivedIds = [];
+  await page.route('**/api/courses', route => route.fulfill({ json: { courses } }));
+  await page.route('**/api/courses/1/archive', route => {
+    archivedIds.push(1);
+    courses = [{ ...courses[0], archived_at: '2026-12-22 12:00:00' }, courses[1]];
+    return route.fulfill({ json: { course: courses[0] } });
+  });
+  page.on('dialog', dialog => dialog.accept());
+  await page.goto('/admin/courses/');
+
+  const archived = page.locator('.archived-section');
+  await expect(archived.locator('summary')).toHaveText('Archived courses (1)');
+  await expect(archived.locator('.course-card[data-id="2"] .unarchive-btn')).toBeHidden(); // collapsed
+  await page.locator('.course-card[data-id="1"] .archive-btn').click();
+
+  await expect(archived.locator('summary')).toHaveText('Archived courses (2)');
+  expect(archivedIds).toEqual([1]);
+  await expect(page.locator('#courses-list > .course-card')).toHaveCount(0);
+  await archived.locator('summary').click();
+  await expect(archived.locator('.course-card[data-id="1"] .unarchive-btn')).toBeVisible();
+});

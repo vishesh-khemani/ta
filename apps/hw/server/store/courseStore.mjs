@@ -88,6 +88,10 @@ export function makeCourseStore(dbPath) {
   if (!courseCols.has('solution_github_user')) {
     db.exec(`ALTER TABLE courses ADD COLUMN solution_github_user TEXT`);
   }
+  // NULL while the course is active; when set, students and TAs lose access.
+  if (!courseCols.has('archived_at')) {
+    db.exec(`ALTER TABLE courses ADD COLUMN archived_at TEXT`);
+  }
 
   const hasPeopleGithubUser = db.prepare(`PRAGMA table_info(people)`).all().some(col => col.name === 'github_user');
   const hasCpGithubUser = db.prepare(`PRAGMA table_info(course_people)`).all().some(col => col.name === 'github_user');
@@ -137,10 +141,11 @@ export function makeCourseStore(dbPath) {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         github_org TEXT NOT NULL UNIQUE,
         solution_github_user TEXT,
+        archived_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
-      INSERT INTO courses_new (id, github_org, solution_github_user, created_at)
-        SELECT id, github_org, solution_github_user, created_at FROM courses;
+      INSERT INTO courses_new (id, github_org, solution_github_user, archived_at, created_at)
+        SELECT id, github_org, solution_github_user, archived_at, created_at FROM courses;
       DROP TABLE courses;
       ALTER TABLE courses_new RENAME TO courses;
     `);
@@ -155,10 +160,13 @@ export function makeCourseStore(dbPath) {
     'SELECT c.*, cn.name, gs.canvas_course_id FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id LEFT JOIN course_grade_settings gs ON gs.course_id = c.id WHERE c.id = ?'
   );
   const stmtList = db.prepare(
-    'SELECT c.*, cn.name, gs.canvas_course_id FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id LEFT JOIN course_grade_settings gs ON gs.course_id = c.id ORDER BY c.created_at DESC'
+    'SELECT c.*, cn.name, gs.canvas_course_id FROM courses c LEFT JOIN course_names cn ON cn.course_id = c.id LEFT JOIN course_grade_settings gs ON gs.course_id = c.id ORDER BY c.archived_at IS NOT NULL, c.created_at DESC'
   );
   const stmtUpdate = db.prepare(
     'UPDATE courses SET solution_github_user = @solution_github_user WHERE id = @id'
+  );
+  const stmtSetArchived = db.prepare(
+    "UPDATE courses SET archived_at = CASE WHEN @archived THEN datetime('now') ELSE NULL END WHERE id = @id"
   );
   const stmtSetName = db.prepare(
     'INSERT INTO course_names (course_id, name) VALUES (@course_id, @name) ON CONFLICT(course_id) DO UPDATE SET name = excluded.name'
@@ -179,8 +187,9 @@ export function makeCourseStore(dbPath) {
   const stmtGetCoursePeople = db.prepare(
     'SELECT p.*, cp.role FROM people p JOIN course_people cp ON cp.person_id = p.id WHERE cp.course_id = ? ORDER BY p.github_user'
   );
+  // Archived courses are left out: their roster no longer grants access.
   const stmtListCourseRolesForUser = db.prepare(
-    'SELECT cp.course_id, cp.role FROM course_people cp JOIN people p ON p.id = cp.person_id WHERE p.github_user = ? COLLATE NOCASE ORDER BY cp.course_id'
+    'SELECT cp.course_id, cp.role FROM course_people cp JOIN people p ON p.id = cp.person_id JOIN courses c ON c.id = cp.course_id WHERE p.github_user = ? COLLATE NOCASE AND c.archived_at IS NULL ORDER BY cp.course_id'
   );
   const stmtDeleteCoursePersonJunction = db.prepare(
     'DELETE FROM course_people WHERE course_id = ? AND person_id = ?'
@@ -289,6 +298,16 @@ export function makeCourseStore(dbPath) {
     deleteCourseTx(id);
   }
 
+  function setCourseArchived({ id, archived }) {
+    const result = stmtSetArchived.run({ id, archived: archived ? 1 : 0 });
+    if (result.changes === 0) {
+      const e = new Error('course not found');
+      e.code = 'NOT_FOUND';
+      throw e;
+    }
+    return stmtGetById.get(id);
+  }
+
   function getCourse(id) {
     const course = stmtGetById.get(id);
     if (!course) return null;
@@ -373,7 +392,7 @@ export function makeCourseStore(dbPath) {
     'UPDATE assignments SET template_repo = @template_repo, repo_prefix = @repo_prefix, status = @status WHERE id = @id'
   );
   const stmtGetAssignmentWithCourse = db.prepare(`
-    SELECT a.*, c.github_org, c.solution_github_user, c.id AS course_id_check
+    SELECT a.*, c.github_org, c.solution_github_user, c.archived_at, c.id AS course_id_check
     FROM assignments a
     JOIN courses c ON c.id = a.course_id
     WHERE a.id = ?
@@ -506,5 +525,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds };
 }

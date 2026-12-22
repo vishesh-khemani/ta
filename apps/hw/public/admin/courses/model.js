@@ -44,6 +44,21 @@ export class CourseModel {
     return data;
   }
 
+  async archiveCourse(id) {
+    return this._post(`/api/courses/${id}/archive`, 'Failed to archive course');
+  }
+
+  async unarchiveCourse(id) {
+    return this._post(`/api/courses/${id}/unarchive`, 'Failed to unarchive course');
+  }
+
+  async _post(url, fallbackError) {
+    const res = await fetch(url, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error ?? fallbackError), { status: res.status });
+    return data;
+  }
+
   async deleteCourse(id) {
     const res = await fetch(`/api/courses/${id}`, { method: 'DELETE' });
     if (!res.ok) {

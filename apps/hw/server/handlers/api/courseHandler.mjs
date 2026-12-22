@@ -68,13 +68,14 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived = () => { throw new Error('archiving not configured'); }, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
     this._listCourses = listCourses;
     this._updateCourse = updateCourse;
     this._deleteCourse = deleteCourse;
+    this._setCourseArchived = setCourseArchived;
     this._setCourseName = setCourseName;
     this._addCoursePerson = addCoursePerson;
     this._removeCoursePerson = removeCoursePerson;
@@ -120,6 +121,14 @@ export class CourseHandler {
 
   deleteCourse() {
     return (req, res) => this._deleteCourseHandler(req, res);
+  }
+
+  archiveCourse() {
+    return (req, res) => this._setArchivedHandler(req, res, true);
+  }
+
+  unarchiveCourse() {
+    return (req, res) => this._setArchivedHandler(req, res, false);
   }
 
   listPeople() {
@@ -266,12 +275,14 @@ export class CourseHandler {
 
   // Whether the user belongs to a course: admins, anyone on its roster in any
   // role, and its solution user (who previews assignments without a roster row).
-  _isInCourse(req, courseId, solutionGithubUser) {
+  // Only admins belong to an archived course.
+  _isInCourse(req, { id, solution_github_user, archived_at }) {
     if (this._isAdmin(req)) return true;
+    if (archived_at) return false;
     const username = req.user?.github_username;
     if (!username) return false;
-    return isSameGithubUser(solutionGithubUser, username)
-      || this._listCourseRolesForUser(username).some(r => r.course_id === courseId);
+    return isSameGithubUser(solution_github_user, username)
+      || this._listCourseRolesForUser(username).some(r => r.course_id === id);
   }
 
   _graderCoursesHandler(req, res) {
@@ -291,7 +302,7 @@ export class CourseHandler {
 
   _list(req, res) {
     const courses = this._listCourses()
-      .filter(c => this._isInCourse(req, c.id, c.solution_github_user));
+      .filter(c => this._isInCourse(req, c));
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ courses }));
   }
@@ -449,7 +460,7 @@ export class CourseHandler {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ assignments: this._listAssignments(id) }));
     }
-    if (!this._isInCourse(req, id, course.solution_github_user)) return this._forbidden(res);
+    if (!this._isInCourse(req, course)) return this._forbidden(res);
     const githubUser = req.user.github_username;
     const membership = await this._studentOrgMembership(course.github_org, githubUser);
     const assignments = await this._withPendingInvites(this._listStudentAssignments(id, githubUser), githubUser, membership);
@@ -835,6 +846,7 @@ export class CourseHandler {
     if (!this._githubClient) return [];
     const summary = [];
     for (const course of this._listCourses()) {
+      if (course.archived_at) continue;
       for (const assignment of this._listAssignments(course.id)) {
         if (assignment.status !== 'PUBLISHED') continue;
         try {
@@ -1223,10 +1235,12 @@ export class CourseHandler {
       return res.end(JSON.stringify({ error: 'assignment not found' }));
     }
     const githubUser = req.user.github_username;
-    const solutionGithubUser = this._getAssignmentWithCourse(id)?.solution_github_user;
+    const withCourse = this._getAssignmentWithCourse(id);
+    const solutionGithubUser = withCourse?.solution_github_user;
     // Accepting creates a repo and invites the user to the course's org, so
     // only people the course knows about may do it.
-    if (!this._isInCourse(req, assignment.course_id, solutionGithubUser)) return this._forbidden(res);
+    const courseAccess = { id: assignment.course_id, solution_github_user: solutionGithubUser, archived_at: withCourse?.archived_at };
+    if (!this._isInCourse(req, courseAccess)) return this._forbidden(res);
     const isPreviewForSolutionUser = assignment.status === 'PREVIEW'
       && isSameGithubUser(solutionGithubUser, githubUser);
     if (assignment.status !== 'PUBLISHED' && !isPreviewForSolutionUser) {
@@ -1326,6 +1340,30 @@ export class CourseHandler {
       }
       throw err;
     }
+  }
+
+  // Archiving only hides the course from students and TAs; nothing on GitHub
+  // changes, and unarchiving restores their access.
+  _setArchivedHandler(req, res, archived) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[segments.length - 2], 10);
+    if (!Number.isFinite(id)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'invalid id' }));
+    }
+    try {
+      this._setCourseArchived({ id, archived });
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'course not found' }));
+      }
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: err.message }));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ course: this._getCourse(id) }));
   }
 
   _deleteCourseHandler(req, res) {

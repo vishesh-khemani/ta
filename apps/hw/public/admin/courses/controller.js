@@ -17,6 +17,8 @@ class CourseController {
     this._view.onSubmit(course => this._onCreate(course));
     this._view.onEditSave(course => this._onEdit(course));
     this._view.onDelete((id) => this._onDelete(id));
+    this._view.onArchive((id) => this._onSetArchived(id, true));
+    this._view.onUnarchive((id) => this._onSetArchived(id, false));
     await this._loadCourses();
   }
 
@@ -47,6 +49,16 @@ class CourseController {
     } catch (err) {
       // The create form (and its error line) may be closed: show it on the card.
       this._view.showCardError(course.id, err.message);
+    }
+  }
+
+  async _onSetArchived(id, archived) {
+    this._view.clearError();
+    try {
+      await (archived ? this._model.archiveCourse(id) : this._model.unarchiveCourse(id));
+      await this._loadCourses();
+    } catch (err) {
+      this._view.showCardError(id, err.message);
     }
   }
 

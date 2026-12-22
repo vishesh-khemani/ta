@@ -4,7 +4,7 @@ import { CourseHandler } from '../server/handlers/api/courseHandler.mjs';
 
 const ADMIN = 'admin-user';
 
-function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId, listCourseRolesForUser, editableFiles, gradeUrl } = {}) {
+function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listCourses, updateCourse, deleteCourse, setCourseArchived, setCourseName, addCoursePerson, removeCoursePerson, githubClient, getCoursePeople, listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId, listCourseRolesForUser, editableFiles, gradeUrl } = {}) {
   let nextId = 1;
   const courses = [];
   let nextAssignmentId = 1;
@@ -28,6 +28,12 @@ function makeHandler({ admins = new Set([ADMIN]), createCourse, getCourse, listC
       const idx = courses.findIndex(c => c.id === id);
       if (idx === -1) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
       courses.splice(idx, 1);
+    }),
+    setCourseArchived: setCourseArchived ?? (({ id, archived }) => {
+      const course = courses.find(c => c.id === id);
+      if (!course) { const e = new Error('course not found'); e.code = 'NOT_FOUND'; throw e; }
+      course.archived_at = archived ? '2026-12-22 12:00:00' : null;
+      return course;
     }),
     setCourseCollaborators: setCourseCollaborators ?? (() => {}),
     setCanvasCourseId: setCanvasCourseId ?? (() => {}),
@@ -3396,4 +3402,110 @@ test('PATCH /api/courses/:id: sets, clears or keeps the Canvas course', async ()
   assert.deepEqual(saved, [{ course_id: 1, canvas_course_id: '777' }, { course_id: 1, canvas_course_id: null }]);
   assert.equal((await patch({ canvas_course_id: 'nope' })).statusCode, 400);
   assert.equal(saved.length, 2);
+});
+
+// archive / unarchive
+
+test('courseHandler archiveCourse: returns 403 for a non-admin and leaves the course alone', async () => {
+  let called = false;
+  const handler = makeHandler({ setCourseArchived: () => { called = true; } });
+  const { res, get } = makeRes();
+  await handler.archiveCourse()(makeReq({ method: 'POST', url: '/api/courses/1/archive', username: 'other' }), res);
+  assert.equal(get().statusCode, 403);
+  assert.equal(called, false);
+});
+
+test('courseHandler archiveCourse: returns 400 for a non-integer id', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.archiveCourse()(makeReq({ method: 'POST', url: '/api/courses/abc/archive' }), res);
+  assert.equal(get().statusCode, 400);
+});
+
+test('courseHandler archiveCourse: returns 404 when the course does not exist', async () => {
+  const handler = makeHandler();
+  const { res, get } = makeRes();
+  await handler.archiveCourse()(makeReq({ method: 'POST', url: '/api/courses/99/archive' }), res);
+  assert.equal(get().statusCode, 404);
+});
+
+test('courseHandler archiveCourse / unarchiveCourse: set and clear archived_at and return the course', async () => {
+  const handler = makeHandler();
+  await handler.create()(makeReq({ method: 'POST', body: { github_org: 'my-org' } }), makeRes().res);
+  const archived = makeRes();
+  await handler.archiveCourse()(makeReq({ method: 'POST', url: '/api/courses/1/archive' }), archived.res);
+  assert.equal(archived.get().statusCode, 200);
+  assert.equal(archived.get().body.course.archived_at, '2026-12-22 12:00:00');
+  const restored = makeRes();
+  await handler.unarchiveCourse()(makeReq({ method: 'POST', url: '/api/courses/1/unarchive' }), restored.res);
+  assert.equal(restored.get().statusCode, 200);
+  assert.equal(restored.get().body.course.archived_at, null);
+});
+
+test('courseHandler list: archived courses are hidden from students and the solution user, but not admins', async () => {
+  const handler = makeHandler({
+    listCourses: () => [
+      { id: 1, github_org: 'org-1', solution_github_user: null, archived_at: null },
+      { id: 2, github_org: 'org-2', solution_github_user: 'sol', archived_at: '2026-12-22 12:00:00' },
+    ],
+    listCourseRolesForUser: () => [{ course_id: 1, role: 'Student' }, { course_id: 2, role: 'Student' }],
+  });
+  const student = makeRes();
+  await handler.list()(makeReq({ username: 'alice' }), student.res);
+  assert.deepEqual(student.get().body.courses.map(c => c.id), [1]);
+  const sol = makeRes();
+  await handler.list()(makeReq({ username: 'sol' }), sol.res);
+  assert.deepEqual(sol.get().body.courses.map(c => c.id), [1]);
+  const admin = makeRes();
+  await handler.list()(makeReq(), admin.res);
+  assert.deepEqual(admin.get().body.courses.map(c => c.id), [1, 2]);
+});
+
+test('courseHandler listAssignments: returns 403 to a student in an archived course', async () => {
+  const handler = makeHandler({
+    getCourse: (id) => id === 1 ? { id: 1, github_org: 'org-1', solution_github_user: 'sol', archived_at: '2026-12-22 12:00:00' } : null,
+    listCourseRolesForUser: () => [{ course_id: 1, role: 'Student' }],
+  });
+  for (const username of ['alice', 'sol']) {
+    const { res, get } = makeRes();
+    await handler.listAssignments()(makeReq({ url: '/api/courses/1/assignments', username }), res);
+    assert.equal(get().statusCode, 403, username);
+  }
+});
+
+test('courseHandler acceptAssignment: returns 403 in an archived course, without provisioning', async () => {
+  const assignment = { id: 1, course_id: 1, template_repo: 'hw1', repo_prefix: 'hw1', status: 'PUBLISHED', created_at: '2026-06-07 12:00:00' };
+  let acceptCalled = false;
+  const handler = makeHandler({
+    getAssignment: (id) => id === 1 ? assignment : null,
+    getAssignmentWithCourse: () => ({ ...assignment, github_org: 'my-org', solution_github_user: 'sol', archived_at: '2026-12-22 12:00:00' }),
+    listCourseRolesForUser: () => [{ course_id: 1, role: 'Student' }],
+    acceptAssignment: () => { acceptCalled = true; },
+  });
+  for (const username of ['alice', 'sol']) {
+    const { res, get } = makeRes();
+    await handler.acceptAssignment()(makeReq({ method: 'POST', url: '/api/assignments/1/accept', username }), res);
+    assert.equal(get().statusCode, 403, username);
+  }
+  assert.equal(acceptCalled, false);
+});
+
+test('courseHandler graderCourses: admins still get archived courses', async () => {
+  const handler = makeHandler({
+    listCourses: () => [{ id: 1, archived_at: null }, { id: 2, archived_at: '2026-12-22 12:00:00' }],
+  });
+  const { res, get } = makeRes();
+  await handler.graderCourses()(makeReq({ url: '/api/grader-courses' }), res);
+  assert.deepEqual(get().body.courseIds, [1, 2]);
+});
+
+test('courseHandler resendExpiredInvites: skips archived courses', async () => {
+  const listed = [];
+  const handler = makeHandler({
+    listCourses: () => [{ id: 1, archived_at: null }, { id: 2, archived_at: '2026-12-22 12:00:00' }],
+    listAssignments: (courseId) => { listed.push(courseId); return []; },
+    githubClient: makeMockGithubClient(),
+  });
+  await handler.resendExpiredInvites();
+  assert.deepEqual(listed, [1]);
 });

@@ -23,8 +23,9 @@ export class View {
       this._content.innerHTML = '<p class="empty-msg">No courses found.</p>';
       return;
     }
+    // hw lists archived courses last; only admins get them.
     const options = courses.map(c =>
-      `<option value="${escapeHtml(String(c.id))}">${escapeHtml(c.name ?? c.github_org)}</option>`
+      `<option value="${escapeHtml(String(c.id))}">${escapeHtml(c.name ?? c.github_org)}${c.archived_at ? ' (archived)' : ''}</option>`
     ).join('');
     this._content.innerHTML = `
       <div class="field">
