@@ -191,6 +191,7 @@ router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments$/.test(url), c
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), courseHandler.getAssignmentDetail());
 router.addRoute('PATCH', url => /^\/api\/assignments\/\d+$/.test(url), courseHandler.patchAssignment());
 router.addRoute('DELETE', url => /^\/api\/assignments\/\d+$/.test(url), courseHandler.deleteAssignment());
+router.addRoute('PUT', url => /^\/api\/assignments\/\d+\/settings$/.test(url), courseHandler.assignmentSettings());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/accept$/.test(url), courseHandler.acceptAssignment());
 router.addRoute('GET', url => /^\/api\/assignments\/\d+\/repo-info$/.test(url), courseHandler.getAssignmentRepoInfo());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/update-stale-repos$/.test(url), courseHandler.updateStaleRepos());

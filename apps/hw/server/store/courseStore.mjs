@@ -75,6 +75,10 @@ export function makeCourseStore(dbPath) {
   if (!assignmentCols.has('repo_prefix')) {
     db.exec(`ALTER TABLE assignments ADD COLUMN repo_prefix TEXT`);
   }
+  // Students get read-only repos and can change them only through the workspace.
+  if (!assignmentCols.has('workspace_only')) {
+    db.exec(`ALTER TABLE assignments ADD COLUMN workspace_only INTEGER NOT NULL DEFAULT 0`);
+  }
 
   const acceptanceCols = new Set(db.prepare(`PRAGMA table_info(assignment_acceptances)`).all().map(c => c.name));
   if (!acceptanceCols.has('repo_url')) {
@@ -427,6 +431,23 @@ export function makeCourseStore(dbPath) {
     return stmtGetAssignmentById.get(id);
   }
 
+  const SETTING_COLUMNS = ['workspace_only'];
+
+  // Sets the given settings (any of SETTING_COLUMNS); the rest keep their values.
+  function updateAssignmentSettings(id, settings) {
+    const cols = SETTING_COLUMNS.filter(c => c in settings);
+    if (!stmtGetAssignmentById.get(id)) {
+      const e = new Error('assignment not found');
+      e.code = 'NOT_FOUND';
+      throw e;
+    }
+    if (cols.length > 0) {
+      const values = Object.fromEntries(cols.map(c => [c, c === 'workspace_only' ? (settings[c] ? 1 : 0) : settings[c]]));
+      db.prepare(`UPDATE assignments SET ${cols.map(c => `${c} = @${c}`).join(', ')} WHERE id = @id`).run({ ...values, id });
+    }
+    return stmtGetAssignmentById.get(id);
+  }
+
   const stmtDeleteAssignment = db.prepare('DELETE FROM assignments WHERE id = ?');
   const stmtDeleteAssignmentAcceptances = db.prepare('DELETE FROM assignment_acceptances WHERE assignment_id = ?');
   // Acceptances reference the assignment, so they must go first or the
@@ -525,5 +546,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, updateAssignmentSettings, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds };
 }

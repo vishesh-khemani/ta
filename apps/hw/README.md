@@ -58,6 +58,7 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/accept` | Accept as the caller: create their repo and invite them to the org. `403` unless they're on the course roster or are its solution user |
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). Students who have joined the course org are given access directly instead, and any invitation they still hold is deleted. The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
+| `PUT` | `/api/assignments/:id/settings` | Admin only. `{ workspace_only }`. When it changes on an open assignment, students' repo permissions are synced: `{ assignment, sync: { updated, failed } }` (see [Academic integrity](#academic-integrity)) |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
 | `GET` | `/api/courses/:id/grades` | Grades from Canvas (admin only, see [Grades](#grades)). `?refresh=true` skips the 5-minute cache |
 | `GET` | `/api/courses/:id/my-grades` | The signed-in student's own grades and class aggregates (see [Students' view](#students-view)). Roster members only; admins can preview a student with `?user=<github login>` |
@@ -158,6 +159,14 @@ GitHub makes an outside collaborator accept an invitation for every repo, but gi
 | `GET` | `/diff?base=` | Paths whose working-tree content differs from commit `base` (a full sha), untracked files included: `{ base, files }` |
 | `GET` | `/base-file?base=&path=` | A file as it was at commit `base`: `{ content }`, or `{ missing \| binary \| tooBig: true }` |
 | `GET` | `/solution-file?path=` | The solution repo's version of a file (`SOLUTION` only, not for the solution user). `{ missing: true }` when the solution has no such file |
+
+## Academic integrity
+
+These settings are on the admin assignment page under *Academic integrity*. Together they target AI-written and pasted code. None of them is proof of anything: they make copying harder and give graders something to ask about.
+
+### Workspace only
+
+Students normally get `push` on their repo, so they can write code anywhere (an IDE with an assistant, a chatbot) and push it. With *Workspace only* on, students get `pull` instead, and the workspace, which commits with `GITHUB_TOKEN`, is the only way to commit. The solution user and collaborators keep `push`. Changing the setting on a `PREVIEW` or `PUBLISHED` assignment updates every student's permission and replaces their pending invitations at the new level; the page shows how many were updated and how many failed (resending invites fixes those). The student home page says pushing from their own computer is turned off.
 
 ## Tests
 

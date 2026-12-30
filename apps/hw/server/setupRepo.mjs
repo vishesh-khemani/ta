@@ -10,7 +10,7 @@ const QUESTIONS_BRANCH = 'questions';
 
 export async function setupRepo(github, {
   org, templateOwner, templateRepo, repoPrefix,
-  collaborators = [], githubUser, onStep = () => {},
+  collaborators = [], githubUser, studentPermission = 'push', onStep = () => {},
 }) {
   const repoName = `${repoPrefix}-${githubUser}`;
   let currentStep = null;
@@ -34,7 +34,7 @@ export async function setupRepo(github, {
 
     // ADD_COLLABORATORS
     currentStep = STEPS.ADD_COLLABORATORS;
-    await github.addCollaborator(org, repoName, githubUser, 'push');
+    await github.addCollaborator(org, repoName, githubUser, studentPermission);
     for (const collaborator of collaborators) {
       try {
         await github.addCollaborator(org, repoName, collaborator, 'push');

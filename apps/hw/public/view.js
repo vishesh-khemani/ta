@@ -60,6 +60,13 @@ export class View {
       return `<div class="invite-notice">The workspace works now. To push from your own computer or see the repo on GitHub, <a href="${escapeHtml(invite.url)}" target="_blank" rel="noopener">accept the GitHub invitation</a>.</div>`;
     }
 
+    // Workspace-only assignments are done in the workspace, so a GitHub
+    // invitation (for read access) isn't worth nagging about.
+    function modeNote(a) {
+      if (a.workspace_only) return '<div class="mode-note">Work on this assignment in the workspace. Pushing from your own computer is turned off.</div>';
+      return '';
+    }
+
     function assignmentRow(a, showAccept) {
       const label = escapeHtml(a.template_repo ?? 'Assignment');
       const color = STATUS_COLORS[a.status] ?? '';
@@ -70,7 +77,7 @@ export class View {
       const btn = showAccept
         ? `<button class="accept-btn" data-assignment-id="${a.id}">Accept</button>`
         : '';
-      return `<li class="assignment-item" data-assignment-id="${a.id}">${label} ${badge} ${links ? `${links} ` : ''}${btn}${inviteNotice(a.invite)}</li>`;
+      return `<li class="assignment-item" data-assignment-id="${a.id}">${label} ${badge} ${links ? `${links} ` : ''}${btn}${modeNote(a)}${a.workspace_only ? '' : inviteNotice(a.invite)}</li>`;
     }
 
     const availableHtml = available.length

@@ -14,6 +14,17 @@ export class AssignmentDetailModel {
     return res.json();
   }
 
+  async saveSettings(id, settings) {
+    const res = await fetch(`/api/assignments/${id}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? 'Failed to save settings');
+    return data;
+  }
+
   async getRepoInfo(id, { force = false } = {}) {
     const url = `/api/assignments/${id}/repo-info${force ? '?force=true' : ''}`;
     const res = await fetch(url);

@@ -55,6 +55,7 @@ export class AssignmentDetailView {
         ${assignment.repo_prefix ? `<span class="repo-prefix">Prefix: <code>${escapeHtml(assignment.repo_prefix)}</code></span>` : ''}
         <span class="created-at">${formatDate(assignment.created_at)}</span>
       </div>
+      ${this._renderSettings(assignment)}
       <div class="people-header">
         <h2>People</h2>
         ${people.length > 0 ? `<button id="refresh-repo-btn">Refresh repo info</button>` : ''}
@@ -79,6 +80,51 @@ export class AssignmentDetailView {
             <tbody id="people-tbody">${this._renderPeopleRows()}</tbody>
           </table>`}
     `;
+  }
+
+  _renderSettings(a) {
+    return `
+      <section class="settings-section" aria-labelledby="settings-heading">
+        <h2 id="settings-heading">Academic integrity</h2>
+        <label class="setting-row">
+          <input type="checkbox" id="workspace-only-cb"${a.workspace_only ? ' checked' : ''}>
+          <span><strong>Workspace only.</strong> Students get read-only repos on GitHub and change their code only in the hw workspace.</span>
+        </label>
+        <div class="settings-actions"><button id="save-settings-btn">Save settings</button><span id="settings-result" role="status"></span></div>
+      </section>`;
+  }
+
+  onSaveSettings(fn) {
+    document.getElementById('save-settings-btn')?.addEventListener('click', fn);
+  }
+
+  // { workspace_only }.
+  readSettings() {
+    return { workspace_only: document.getElementById('workspace-only-cb').checked };
+  }
+
+  setSettingsLoading(loading) {
+    const btn = document.getElementById('save-settings-btn');
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Saving...' : 'Save settings';
+  }
+
+  showSettingsResult({ error, sync } = {}) {
+    const el = document.getElementById('settings-result');
+    if (!el) return;
+    if (error) {
+      el.className = 'result-failed';
+      el.textContent = error;
+      return;
+    }
+    let msg = 'Saved.';
+    if (sync) {
+      msg += sync.updated.length ? ` Repo access changed for ${sync.updated.length} student(s).` : ' No repo access needed changing.';
+      if (sync.failed.length) msg += ` ${sync.failed.length} failed: ${sync.failed.map(f => `${f.github_user}: ${f.error}`).join('; ')}`;
+    }
+    el.className = sync?.failed.length ? 'result-failed' : '';
+    el.textContent = msg;
   }
 
   onLockAssignment(fn) {

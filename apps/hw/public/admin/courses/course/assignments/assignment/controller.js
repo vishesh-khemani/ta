@@ -46,6 +46,7 @@ class AssignmentDetailController {
   }
 
   _bindViewHandlers() {
+    this._view.onSaveSettings(() => this._saveSettings());
     this._view.onRefreshRepoInfo(() => this._refreshRepoInfo({ force: true }));
     this._view.onUpdateStaleRepos(() => this._updateStaleRepos());
     this._view.onResendInvites(() => this._resendInvites());
@@ -53,6 +54,24 @@ class AssignmentDetailController {
     this._view.onUnlockAssignment(() => this._unlockAssignment());
     this._view.onOpenSolution(() => this._openSolution());
     this._view.onCloseSolution(() => this._closeSolution());
+  }
+
+  async _saveSettings() {
+    const settings = this._view.readSettings();
+    if (settings.error) return this._view.showSettingsResult(settings);
+    this._view.setSettingsLoading(true);
+    try {
+      const result = await this._model.saveSettings(this._assignmentId, settings);
+      const data = await this._model.getAssignment(this._assignmentId);
+      this._view.render(data);
+      this._bindViewHandlers();
+      this._view.showSettingsResult(result);
+      this._refreshRepoInfo({ force: true });
+    } catch (err) {
+      this._view.showSettingsResult({ error: err.message });
+    } finally {
+      this._view.setSettingsLoading(false);
+    }
   }
 
   async _lockAssignment({ skipConfirm = false } = {}) {
