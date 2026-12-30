@@ -192,4 +192,14 @@ export class StudentModel {
     }
     return res.json();
   }
+
+  // Workspace edit activity: { summary, flags, buckets, saves, context }.
+  async getActivity(assignmentId, githubUser) {
+    const res = await fetch(`/api/assignments/${assignmentId}/activity?user=${encodeURIComponent(githubUser)}`);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error ?? 'Failed to load activity');
+    }
+    return res.json();
+  }
 }

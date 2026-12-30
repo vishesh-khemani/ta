@@ -18,6 +18,31 @@
     .repo-subtitle { font-size: 0.8rem; color: #9ca3af; font-family: ui-monospace, monospace; margin-bottom: 6px; }
     .student-github-user { color: #6b7280; }
     .all-comments { margin-bottom: 20px; }
+    .edit-activity { margin-bottom: 20px; }
+    .edit-activity > details > summary { font-size: 0.85rem; font-weight: 600; color: #374151; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+    .edit-activity > details > summary::-webkit-details-marker { display: none; }
+    .edit-activity > details > summary::before { content: '▶'; font-size: 0.6rem; color: #9ca3af; transition: transform 0.1s; }
+    .edit-activity > details[open] > summary::before { transform: rotate(90deg); }
+    .activity-flag-count { font-weight: 600; font-size: 0.75rem; padding: 1px 7px; border-radius: 9px; background: #fef3c7; color: #92400e; }
+    .activity-flag-count.none { background: #f3f4f6; color: #6b7280; }
+    .activity-body { margin-top: 8px; font-size: 0.82rem; color: #374151; max-width: 900px; }
+    .activity-caveat { color: #6b7280; margin: 0 0 10px; }
+    .activity-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .activity-tile { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 10px; min-width: 120px; }
+    .activity-tile .v { font-size: 1.05rem; font-weight: 600; color: #111827; font-variant-numeric: tabular-nums; }
+    .activity-tile .k { font-size: 0.72rem; color: #6b7280; }
+    .activity-flags { margin: 0 0 12px; padding-left: 18px; }
+    .activity-flags li { margin-bottom: 3px; }
+    .activity-chart { margin: 4px 0 12px; }
+    .activity-legend { display: flex; gap: 14px; font-size: 0.75rem; color: #374151; margin-bottom: 4px; }
+    .activity-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+    .activity-chart svg { display: block; }
+    .activity-chart .axis { font-size: 10px; fill: #666666; }
+    .activity-tip { position: fixed; pointer-events: none; background: #111827; color: #fff; font-size: 0.75rem; padding: 4px 8px; border-radius: 4px; white-space: nowrap; z-index: 10; }
+    .activity-saves { border-collapse: collapse; font-size: 0.78rem; }
+    .activity-saves th, .activity-saves td { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid #f0f0f0; }
+    .activity-saves td.num, .activity-saves th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .activity-saves tr.flagged td { background: #fff7ed; }
     .all-comments-details > summary { font-size: 0.85rem; font-weight: 600; color: #374151; cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; padding: 2px 0; }
     .all-comments-details > summary::-webkit-details-marker { display: none; }
     .all-comments-details > summary::before { content: '▶'; font-size: 0.6rem; color: #9ca3af; flex-shrink: 0; transition: transform 0.1s; }
@@ -198,6 +223,7 @@
   </div>
   <div id="test-results" class="test-results"></div>
   <div id="all-comments" class="all-comments"></div>
+  <div id="edit-activity" class="edit-activity"></div>
   <div id="content"></div>
   <script type="module" src="./controller.js"></script>
 </body>

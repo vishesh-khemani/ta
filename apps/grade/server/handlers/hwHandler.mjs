@@ -8,9 +8,9 @@ export class HwHandler {
   handle() {
     return async (req, res) => {
       const token = this._extractToken(req);
-      const pathname = new URL(req.url, 'http://localhost').pathname;
+      const { pathname, search } = new URL(req.url, 'http://localhost');
       try {
-        const upstream = await fetch(`${this._hwUrl}${pathname}`, {
+        const upstream = await fetch(`${this._hwUrl}${pathname}${search}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         let body = await upstream.text();

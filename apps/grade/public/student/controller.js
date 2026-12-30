@@ -47,6 +47,10 @@ class StudentController {
     const githubUser = stripPrefix(repo, assignment.repo_prefix ?? '');
     this._view.setTitle(githubUser, repo, course.github_org ?? null);
     this._view.renderLoading();
+    this._view.renderActivity(null);
+    this._model.getActivity(assignmentId, githubUser)
+      .then(data => this._view.renderActivity(data))
+      .catch(err => this._view.renderActivity({ error: err.message }));
 
     await this._loadTree(courseId, assignmentId, repo);
     const openFile = params.get('file');

@@ -3,6 +3,7 @@ import { fileScore, totalMax as maxOf } from '/scoring.js';
 import { escapeHtml, renderTestHierarchy, testSummaryClass, testSummaryText } from '/testResults.js';
 import { renderFileTree, autoExpandDir } from '/fileTree.js';
 import { starterDiff, markHtml, summaryHtml } from '/diffMarks.js';
+import { activityHtml, wireActivityChart } from './activityView.js';
 
 export class StudentView {
   constructor() {
@@ -246,6 +247,17 @@ export class StudentView {
         const td = e.target.closest('[data-path]');
         if (td) onFileClick(td.dataset.path);
       });
+    }
+  }
+
+  // Workspace edit activity from hw: null while loading, or { error }.
+  renderActivity(data) {
+    const el = document.getElementById('edit-activity');
+    if (!el) return;
+    el.innerHTML = activityHtml(data);
+    if (!el.dataset.wired) {
+      wireActivityChart(el);
+      el.dataset.wired = '1';
     }
   }
 

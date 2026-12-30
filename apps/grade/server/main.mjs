@@ -124,6 +124,8 @@ router.addRoute('GET', url => url === '/api/courses', access.anyCourse(hwHandle)
 router.addRoute('GET', url => /^\/api\/courses\/\d+$/.test(url), access.course(hwHandle));
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments$/.test(url), access.course(hwHandle));
 router.addRoute('GET', url => /^\/api\/assignments\/\d+$/.test(url), access.anyCourse(hwHandle)); // hw enforces the per-course check
+// Workspace edit activity (hw checks the grader's course).
+router.addRoute('GET', url => /^\/api\/assignments\/\d+\/activity(-summary)?$/.test(url), access.anyCourse(hwHandle));
 
 router.addRoute('GET', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), access.course(cloneHandler.count()));
 router.addRoute('POST', url => /^\/api\/courses\/\d+\/assignments\/\d+\/clone$/.test(url), access.course(cloneHandler.handle()));

@@ -56,6 +56,10 @@ class AssignmentController {
         this._model.getFeedbackPushes(courseId, assignmentId),
       ]);
       this._view.renderStudentTable(people, repos, testResults, filePoints, scores, { courseId, assignmentId }, feedbackPushes, commentCounts, reusedComments);
+      // Best-effort: the table works without it.
+      this._model.getActivitySummary(assignmentId)
+        .then(summary => this._view.setActivitySummary(summary))
+        .catch(err => console.error('activity summary:', err.message));
     } catch (err) {
       this._view.renderError(err.message);
     }

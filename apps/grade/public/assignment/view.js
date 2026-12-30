@@ -147,10 +147,11 @@ export class AssignmentView {
               <th class="sortable" data-col="lastCommitAt" data-ck="lastCommitAt">Last Commit <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="testStatus" data-ck="testStatus">Tests <span class="sort-icon">⇅</span></th>
               <th class="sortable" data-col="feedbackAt" data-ck="feedbackAt"><a class="comments-link file-col-link" href="#">Feedback</a> <span class="sort-icon">⇅</span></th>
+              <th class="sortable" data-col="activityFlags" data-ck="activityFlags" title="Edit-activity flags from the hw workspace: code saved without being typed, blocked or large pastes, very fast typing, little active time">Flags <span class="sort-icon">⇅</span></th>
             </tr>
           </thead>
           <tbody id="student-tbody">
-            <tr><td colspan="8" class="table-empty">Loading...</td></tr>
+            <tr><td colspan="9" class="table-empty">Loading...</td></tr>
           </tbody>
         </table>
         </div>
@@ -373,12 +374,20 @@ export class AssignmentView {
         ...fileScores,
         totalScore,
       };
-    });
+    }).map(r => withActivity(r, this._activityByUser));
     this._refreshFilePointsHeader();
     this._refreshSecondaryFilters();
     this._refreshTableBody();
     this._updateSortHeaders();
     this._applyColumnWidths();
+  }
+
+  // hw's activity summary: per student flag counts. Rows without activity show '-'.
+  setActivitySummary({ students }) {
+    const byUser = new Map(students.map(s => [s.github_user.toLowerCase(), s]));
+    this._activityByUser = byUser;
+    this._rows = (this._rows ?? []).map(r => withActivity(r, byUser));
+    this._refreshTableBody();
   }
 
   renderCloneResult(result) {
@@ -787,6 +796,7 @@ export class AssignmentView {
       { key: 'lastCommitAt', label: 'Last Commit' },
       { key: 'testStatus', label: 'Tests' },
       { key: 'feedbackAt', label: 'Feedback' },
+      { key: 'activityFlags', label: 'Flags' },
       ...this._filePoints.map(({ file_path }) => ({ key: fileColKey(file_path), label: file_path.split('/').pop(), title: file_path })),
       ...(this._filePoints.length > 0 ? [{ key: 'totalScore', label: 'Total' }] : []),
     ];
@@ -873,7 +883,7 @@ export class AssignmentView {
     });
     this._displayedRows = filtered;
 
-    const totalCols = 8 + this._filePoints.length + (this._filePoints.length > 0 ? 1 : 0);
+    const totalCols = 9 + this._filePoints.length + (this._filePoints.length > 0 ? 1 : 0);
     if (filtered.length === 0) {
       const msg = this._rows.length === 0 ? 'No students found.' : 'No matching students.';
       tbody.innerHTML = `<tr><td colspan="${totalCols}" class="table-empty">${msg}</td></tr>`;
@@ -936,6 +946,7 @@ export class AssignmentView {
         <td class="col-cloned-at" data-ck="lastCommitAt">${lastCommitDisplay}</td>
         <td class="col-tests" data-ck="testStatus">${testDisplay}</td>
         <td class="col-feedback-at" data-ck="feedbackAt">${feedbackDisplay}</td>
+        <td class="col-activity-flags" data-ck="activityFlags">${formatActivityFlags(r)}</td>
         ${fileScoreCells}
         ${totalScoreCell}
       </tr>`;
@@ -1028,6 +1039,31 @@ function totalErrors(tr) {
 
 function isPassed(tr) {
   return !tr.run_error && totalFailures(tr) === 0 && totalErrors(tr) === 0;
+}
+
+const FLAG_LABELS = {
+  unexplained_insert: n => `${n} save${n === 1 ? '' : 's'} with code that wasn't typed`,
+  blocked_paste: n => `${n} blocked paste${n === 1 ? '' : 's'} from outside`,
+  large_paste: () => 'large pastes from inside the workspace',
+  fast_typing: () => 'very fast typing',
+  low_active_time: () => 'little active time for the code saved',
+};
+
+// Adds activityFlags (a sortable count) and its breakdown to a table row.
+function withActivity(row, byUser) {
+  const entry = byUser && row.github_user ? byUser.get(row.github_user.toLowerCase()) : null;
+  if (!entry) return { ...row, activityFlags: null, activityDetail: [] };
+  const detail = Object.entries(entry.flags)
+    .map(([type, v]) => [type, v === true ? 1 : v || 0])
+    .filter(([, n]) => n > 0);
+  const count = detail.reduce((n, [type, v]) => n + (type === 'blocked_paste' ? 1 : v), 0);
+  return { ...row, activityFlags: count, activityDetail: detail.map(([type, n]) => FLAG_LABELS[type]?.(n) ?? type) };
+}
+
+function formatActivityFlags(r) {
+  if (r.activityFlags == null) return '<span class="ts-none">-</span>';
+  if (r.activityFlags === 0) return '<span class="activity-ok">0</span>';
+  return `<span class="activity-flags" title="${escapeHtml(r.activityDetail.join('; '))}">${r.activityFlags}</span>`;
 }
 
 function testStatusKey(tr) {

@@ -72,9 +72,14 @@ If a repo has multiple independent `pom.xml`/`CMakeLists.txt` roots (e.g. one pe
 | `GET/POST` | `/api/courses/:cid/assignments/:aid/repos/:name/comments` | Get or add inline comments |
 | `GET` | `/api/courses/:cid/assignments/:aid/editable-files` | `{ files }`: paths of files with points. Open to any logged-in user (no points or grading data); hw's student workspace allows editing only these files |
 | `GET/PUT` | `/api/courses/:cid/assignments/:aid/file-points` | Get or set a file's points. PUT body: `{ filePath, totalPoints, extraCredit? }`; `totalPoints: null` clears the file, and omitting `extraCredit` keeps the file's current flag |
+| `GET` | `/api/assignments/:id/activity?user=`, `/api/assignments/:id/activity-summary` | A student's workspace edit activity, and per-student flag counts (proxied from hw, which checks the grader role) |
 | `POST` | `/api/courses/:cid/assignments/:aid/feedback` | Post feedback reviews to GitHub. Body: `{ repos?: string[], includePointsTable?: boolean }` (`includePointsTable` defaults to `true`). Reviews are posted with `GITHUB_TOKEN`, so each starts with _Graded by login_ (no @, so no notification) naming the grader who posted it |
 
 The bulk clone and test-run endpoints respond with newline-delimited JSON (`application/x-ndjson`) so the UI can show progress: `{type:"start", total}`, then for each repo `{type:"progress", index, repo}` and `{type:"result", result}`, then a final `{type:"done", results}` (or `{type:"error", error}`). Errors found before work starts (bad assignment, GitHub listing failure) are still plain JSON with a non-200 status.
+
+## Edit activity
+
+For assignments done in hw's workspace, the student page has an **Activity** section: active time, characters typed versus characters that reached the server, blocked pastes, a chart of typed and unexplained characters per hour (or per day for long spans, with a table view), and each flag with its time and file. The assignment page has a sortable **Flags** column. Flags are prompts to talk to the student, not verdicts; the section says what it can't see (code retyped from another screen, edits made before tracking started). See hw's README, *Academic integrity*, for how the counts and flags work.
 
 ## Tests
 

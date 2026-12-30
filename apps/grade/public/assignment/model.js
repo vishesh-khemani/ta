@@ -106,6 +106,12 @@ export class AssignmentModel {
     }
     return readNdjson(res, onEvent);
   }
+
+  async getActivitySummary(assignmentId) {
+    const res = await fetch(`/api/assignments/${assignmentId}/activity-summary`);
+    if (!res.ok) throw new Error(`activity summary ${res.status}`);
+    return res.json();
+  }
 }
 
 // Reads a streamed NDJSON response (start / progress / result events), passing
@@ -127,4 +133,5 @@ async function readNdjson(res, onEvent = () => {}) {
     }
     if (done) throw new Error('Connection closed before the run finished');
   }
+
 }
