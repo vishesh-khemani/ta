@@ -20,6 +20,7 @@ import { makeWorkspaceRunners } from './workspaceTests.mjs';
 import { makePrFeedback } from './prFeedback.mjs';
 import { makeCanvasClient } from './canvasClient.mjs';
 import { GradesHandler } from './handlers/api/gradesHandler.mjs';
+import { ActivityHandler } from './handlers/api/activityHandler.mjs';
 
 const {
   APP_NAME = 'hw',
@@ -84,11 +85,12 @@ const githubUrl = (org, repo, { auth }) => auth && GITHUB_TOKEN
   ? `https://x-access-token:${GITHUB_TOKEN}@github.com/${org}/${repo}`
   : `https://github.com/${org}/${repo}`;
 const authorEmails = new Map();
+const workspaceStore = makeWorkspaceStore(COURSES_DB ?? `${dataDir}/courses.db`);
 const workspaceHandler = new WorkspaceHandler({
   getAssignmentWithCourse: courseStore.getAssignmentWithCourse,
   getAcceptance: courseStore.getAcceptance,
   isAdmin: req => adminUsernames.has(req.user?.github_username),
-  workspaceStore: makeWorkspaceStore(COURSES_DB ?? `${dataDir}/courses.db`),
+  workspaceStore,
   workspacesDir: resolve(dataDir, 'workspaces'),
   remoteUrl: githubUrl,
   secret: GITHUB_TOKEN ?? null,
@@ -104,6 +106,12 @@ const workspaceHandler = new WorkspaceHandler({
   ...makeWorkspaceRunners({ templateUrl: githubUrl }),
   listFeedback: githubClient ? makePrFeedback(githubClient) : null,
   maxConcurrentRuns: parseInt(HW_MAX_TEST_RUNS, 10) || 2,
+});
+
+const activityHandler = new ActivityHandler({
+  getAssignment: courseStore.getAssignment,
+  canGrade: (req, courseId) => courseHandler.canGrade(req, courseId),
+  workspaceStore,
 });
 
 courseStore.purgeOrphanedPeople();
@@ -200,6 +208,8 @@ router.addRoute('POST', url => /^\/api\/assignments\/\d+\/lock$/.test(url), cour
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/unlock$/.test(url), courseHandler.unlockAssignment());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/open-solution$/.test(url), courseHandler.openSolution());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/close-solution$/.test(url), courseHandler.closeSolution());
+router.addRoute('GET', url => /^\/api\/assignments\/\d+\/activity$/.test(url), activityHandler.student());
+router.addRoute('GET', url => /^\/api\/assignments\/\d+\/activity-summary$/.test(url), activityHandler.summary());
 
 const ws = suffix => url => new RegExp(`^/api/assignments/\\d+/workspace${suffix}$`).test(url);
 router.addRoute('GET', ws(''), workspaceHandler.status());
@@ -218,6 +228,7 @@ router.addRoute('GET', ws('/feedback'), workspaceHandler.feedback());
 router.addRoute('GET', ws('/commits'), workspaceHandler.commits());
 router.addRoute('GET', ws('/diff'), workspaceHandler.diff());
 router.addRoute('GET', ws('/base-file'), workspaceHandler.baseFile());
+router.addRoute('POST', ws('/activity'), workspaceHandler.activity());
 
 router.addRoute('GET', () => true, fileHandler.handle());
 

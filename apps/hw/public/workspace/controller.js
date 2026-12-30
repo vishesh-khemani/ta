@@ -2,10 +2,12 @@ import { WorkspaceModel } from './model.js';
 import { WorkspaceView } from './view.js';
 import { diffLines } from '/lineDiff.js';
 import { makeWorkspaceClipboard, recordPageCopies } from './clipboard.js';
+import { ActivityTracker } from './activity.js';
 
 const AUTORUN_KEY = 'hw.workspace.autorun';
 const SOLUTION_KEY = 'hw.workspace.showSolution';
 const DIFF_DEBOUNCE_MS = 150;
+const ACTIVITY_FLUSH_MS = 60 * 1000;
 
 function readAutorun() {
   try { return localStorage.getItem(AUTORUN_KEY) === '1'; } catch { return false; }
@@ -40,6 +42,7 @@ class WorkspaceController {
     this._diffBase = 'HEAD'; // 'HEAD' (follows new commits), '' (off) or a commit sha
     this._baseFiles = new Map(); // `${sha}\0${path}` -> base-file response; commits don't change
     this._diffTimer = null;
+    this._activity = null; // ActivityTracker, in the student's own writable workspace
   }
 
   async init() {
@@ -80,6 +83,7 @@ class WorkspaceController {
       onDiffBaseChange: value => this._onDiffBaseChange(value),
       onOpenFile: path => this._openFile(path),
       onEdit: value => this._onEdit(value),
+      onEditStats: edit => this._file?.editable && this._activity?.edit(this._file.path, edit),
       onSave: () => this._save(),
       onDiscard: () => this._discard(),
       onPopOut: path => this._popOut(path),
@@ -107,8 +111,17 @@ class WorkspaceController {
     if (first) await this._openFile(first);
   }
 
-  // Pasting is allowed only for text copied inside the workspace (see clipboard.js).
+  // Pasting is allowed only for text copied inside the workspace, and edit
+  // counts are reported for graders (see activity.js).
   _watchEdits() {
+    this._activity = new ActivityTracker();
+    setInterval(() => this._flushActivity(), ACTIVITY_FLUSH_MS);
+    window.addEventListener('pagehide', () => {
+      if (!this._activity.pending) return;
+      const body = JSON.stringify(this._activity.payload(this._activity.take()));
+      navigator.sendBeacon?.(this._model.activityUrl(), new Blob([body], { type: 'application/json' }));
+    });
+    this._view.showActivityNote();
     const clipboard = makeWorkspaceClipboard(this._assignmentId);
     recordPageCopies(clipboard, { ignore: '#solution-pane' });
     this._view.setPasteGuard({
@@ -118,7 +131,19 @@ class WorkspaceController {
     });
   }
 
+  // Sends the counts so far; on failure they're kept for the next try.
+  async _flushActivity() {
+    if (!this._activity?.pending) return;
+    const rows = this._activity.take();
+    try {
+      await this._model.postActivity(this._activity.payload(rows));
+    } catch {
+      this._activity.putBack(rows);
+    }
+  }
+
   _onPasteBlocked({ chars, lines }) {
+    if (this._file) this._activity?.blocked(this._file.path, { chars });
     const size = lines > 1 ? `${lines} lines` : `${chars} characters`;
     this._view.showNotice(`Pasting from outside the workspace is turned off for this course (${size} not pasted). You can paste text you copied inside the workspace.`, { error: true });
   }
@@ -297,6 +322,8 @@ class WorkspaceController {
     const { path, current } = this._file;
     this._view.renderBusy('save', true);
     try {
+      // The server checks each save against the edits reported before it.
+      await this._flushActivity();
       await this._model.saveFile(path, current);
       if (this._file?.path === path) this._file.saved = current;
       this._view.showNotice('');

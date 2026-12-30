@@ -538,3 +538,53 @@ test('an admin can compare a student\'s workspace with a commit', async () => {
     assert.equal((await call(handler.commits(), { url: `${base}/commits?user=${STUDENT}`, user: 'mallory' })).status, 403);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// Edit activity
+
+test('a save records what changed, against the typing reported before it', async () => {
+  const ctx = await cloned();
+  try {
+    const key = { assignment_id: 7, github_user: STUDENT };
+    let res = await call(ctx.handler.activity(), { method: 'POST', url: `${base}/activity`, body: { rows: [
+      { path: 'src/Q1.java', ago_ms: 1000, typed: 12, changes: 12, active_ms: 5000 },
+      { path: 'src/Q1Test.java', typed: 500 }, // not editable: dropped
+      { path: '../etc/passwd', typed: 500 },
+    ] } });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.recorded, 1);
+    res = await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { int add; }\n' } });
+    assert.equal(res.status, 200);
+    // Saving the same content again records nothing.
+    await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { int add; }\n' } });
+    const big = `class Q1 {\n${'  int x = 1;\n'.repeat(40)}}\n`;
+    await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: big } });
+    const saves = ctx.handler._store.listSaves(key);
+    assert.equal(saves.length, 2);
+    assert.deepEqual([saves[0].added_chars, saves[0].explained_chars], [10, 12]);
+    assert.ok(saves[1].added_chars > 500, String(saves[1].added_chars));
+    assert.equal(saves[1].explained_chars, 0);
+    const [bucket] = ctx.handler._store.listActivity(key);
+    assert.equal(bucket.typed_chars, 12);
+    assert.match(bucket.bucket_start, /:00\.000Z$/);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('activity from an admin view or a locked assignment is accepted and dropped', async () => {
+  const ctx = await cloned();
+  try {
+    let res = await call(ctx.handler.activity(), { method: 'POST', url: `${base}/activity?user=${STUDENT}`, user: 'boss', body: { rows: [{ path: 'src/Q1.java', typed: 5 }] } });
+    assert.deepEqual([res.status, res.body.recorded], [200, 0]);
+    ctx.assignment.status = 'LOCKED';
+    res = await call(ctx.handler.activity(), { method: 'POST', url: `${base}/activity`, body: { rows: [{ path: 'src/Q1.java', typed: 5 }] } });
+    assert.deepEqual([res.status, res.body.recorded], [200, 0]);
+    assert.deepEqual(ctx.handler._store.listActivity({ assignment_id: 7, github_user: STUDENT }), []);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('activity rejects a body without rows', async () => {
+  const ctx = await cloned();
+  try {
+    const res = await call(ctx.handler.activity(), { method: 'POST', url: `${base}/activity`, body: { typed: 5 } });
+    assert.equal(res.status, 400);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});

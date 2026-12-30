@@ -83,6 +83,14 @@ function copiedText(cm) {
   return cm.somethingSelected() ? cm.getSelection() : cm.getLine(cm.getCursor().line) ?? '';
 }
 
+function editKind(origin, inserted) {
+  if (origin === 'paste' || origin === 'drop') return 'paste';
+  if (origin === '+input' || origin === '*compose') return inserted > MAX_TYPED_INSERT ? 'paste' : 'typed';
+  if (['complete', '+indent', '+delete', 'cut', 'drag'].includes(origin)) return 'typed';
+  if (origin === 'undo' || origin === 'redo') return 'history';
+  return 'other';
+}
+
 export class CodeEditor {
   // onRun: called on Shift-Enter. resizable: adds a drag handle (mouse only).
   // plainToggle: shows a "Plain text editor" checkbox before the editor.
@@ -91,6 +99,7 @@ export class CodeEditor {
     this._textarea = textarea;
     this._resizable = resizable;
     this._changeFns = [];
+    this._editFns = [];
     this._pasteGuard = null;
     this._readOnly = false;
     this._label = labelFor(textarea);
@@ -122,7 +131,11 @@ export class CodeEditor {
         completeSingle: false,
       },
     };
-    textarea.addEventListener('input', () => { if (!this._editor) this._emitChange(); });
+    textarea.addEventListener('input', e => {
+      if (this._editor) return;
+      this._emitPlainEdit(e);
+      this._emitChange();
+    });
     // The paste guard covers the plain textarea too.
     for (const type of ['paste', 'drop']) {
       textarea.addEventListener(type, e => {
@@ -133,6 +146,7 @@ export class CodeEditor {
         this._pasteGuard.onBlocked(pasteInfo(text));
       });
     }
+    this._plainLength = textarea.value.length;
     textarea.addEventListener('keydown', e => {
       if (!this._editor && e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onRun?.(); }
     });
@@ -173,6 +187,7 @@ export class CodeEditor {
     });
     this._editor.on('change', () => this._emitChange());
     this._editor.on('beforeChange', (cm, change) => this._guardChange(change));
+    this._editor.on('changes', (cm, changes) => this._emitEdits(changes));
     // Copies and drags out of this editor are the workspace's own text.
     for (const type of ['copy', 'cut', 'dragstart']) {
       this._editor.on(type, cm => this._pasteGuard?.onCopy?.(copiedText(cm)));
@@ -209,6 +224,31 @@ export class CodeEditor {
     if (!pasted || guard.isAllowed(text)) return;
     change.cancel();
     guard.onBlocked(pasteInfo(text));
+  }
+
+  _emitEdits(changes) {
+    if (!this._editFns.length) return;
+    for (const c of changes) {
+      const inserted = c.text.join('\n').length;
+      this._emitEdit({ kind: editKind(c.origin, inserted), inserted, removed: c.removed.join('\n').length });
+    }
+  }
+
+  // The textarea doesn't say what it replaced, so the change in length stands in.
+  _emitPlainEdit(e) {
+    const length = this._textarea.value.length;
+    const delta = length - this._plainLength;
+    this._plainLength = length;
+    if (!this._editFns.length) return;
+    const origin = e.inputType === 'insertFromPaste' ? 'paste'
+      : e.inputType === 'insertFromDrop' ? 'drop'
+      : e.inputType?.startsWith('history') ? 'undo' : '+input';
+    const inserted = Math.max(delta, 0);
+    this._emitEdit({ kind: editKind(origin, inserted), inserted, removed: Math.max(-delta, 0) });
+  }
+
+  _emitEdit(edit) {
+    for (const fn of this._editFns) fn(edit);
   }
 
   _emitChange() {
@@ -256,6 +296,12 @@ export class CodeEditor {
 
   onChange(fn) { this._changeFns.push(fn); }
 
+  // fn({ kind, inserted, removed }) for each edit the user makes, with
+  // character counts. kind: 'typed' (keys, input methods, autocomplete),
+  // 'paste' (pasted or dropped, as the paste guard allowed), 'history' (undo
+  // or redo) or 'other' (e.g. loading a file).
+  onEdit(fn) { this._editFns.push(fn); }
+
   // Blocks pasting and dropping text the guard doesn't allow, or null to
   // allow everything. guard: { isAllowed(text) -> bool, onBlocked({ chars,
   // lines }), onCopy?(text) } - onCopy hears text copied, cut or dragged out
@@ -295,7 +341,11 @@ export class CodeEditor {
 
   // Replaces the content as a fresh document, so undo can't reach a previous file.
   load(value) {
-    if (!this._editor) return this.setValue(value);
+    if (!this._editor) {
+      this.setValue(value);
+      this._plainLength = this._textarea.value.length;
+      return;
+    }
     this._editor.setValue(value);
     this._editor.clearHistory();
   }

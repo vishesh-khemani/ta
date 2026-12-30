@@ -283,6 +283,11 @@ export class CourseHandler {
     return this._isAdmin(req) || this._graderCourseIds(req).includes(courseId);
   }
 
+  // For other handlers: may this user grade the course (admin, or its TA/teacher)?
+  canGrade(req, courseId) {
+    return this._canGrade(req, courseId);
+  }
+
   // Whether the user belongs to a course: admins, anyone on its roster in any
   // role, and its solution user (who previews assignments without a roster row).
   // Only admins belong to an archived course.

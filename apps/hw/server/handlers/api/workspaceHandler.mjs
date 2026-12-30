@@ -9,6 +9,7 @@ import {
 import { findMainClasses as defaultFindMainClasses, checkRunInput } from '../../../../../shared/server/tests/mainRunner.mjs';
 import { testDelta, summarize } from '../../testDelta.mjs';
 import { runGit } from '../../git.mjs';
+import { saveDiff } from '../../saveDiff.mjs';
 
 const GIT_TIMEOUT_MS = 2 * 60 * 1000;
 const GITHUB_USER = /^[A-Za-z0-9-]+$/;
@@ -16,6 +17,55 @@ const SOLUTION_REFRESH_MS = 5 * 60 * 1000;
 const FEEDBACK_TTL_MS = 60 * 1000;
 const MAX_COMMITS = 50;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
+
+// Edit activity reports (POST .../workspace/activity). The workspace sends
+// what piled up since its last report, at least every minute.
+const MAX_ACTIVITY_ROWS = 200;
+const ACTIVITY_BUCKET_MS = 60 * 1000;
+const MAX_ACTIVITY_AGE_MS = 2 * 60 * 1000;
+// Per file and minute. Typing caps well above any human's speed (the
+// fast-typing flag starts far lower), so a forged report can't explain much.
+const ACTIVITY_LIMITS = {
+  typed: 6000, paste: 200_000, history: 200_000, deleted: 1_000_000, max_paste: 200_000,
+  changes: 100_000, active_ms: ACTIVITY_BUCKET_MS, blocked_pastes: 1000, blocked_chars: 10_000_000,
+};
+
+function clampCount(value, max) {
+  return Number.isFinite(value) ? Math.min(Math.max(Math.round(value), 0), max) : 0;
+}
+
+// Validates an activity report: { rows: [{ path, ago_ms, typed, paste,
+// history, deleted, max_paste, changes, active_ms, blocked_pastes,
+// blocked_chars }] } -> store rows on the server's clock, for editable files
+// only. ago_ms is how long before the report the row's minute started.
+export function parseActivityRows(body, { now = Date.now(), editable }) {
+  if (!Array.isArray(body?.rows)) throw new HttpError(400, 'rows must be a list');
+  if (body.rows.length > MAX_ACTIVITY_ROWS) throw new HttpError(413, 'too many rows');
+  const rows = new Map();
+  for (const r of body.rows) {
+    const path = normalizeRepoPath(typeof r?.path === 'string' ? r.path : '');
+    if (!path || !editable.has(path)) continue;
+    const at = now - clampCount(r.ago_ms, MAX_ACTIVITY_AGE_MS);
+    const bucket_start = new Date(at - (at % ACTIVITY_BUCKET_MS)).toISOString();
+    const key = `${path}\0${bucket_start}`;
+    const row = rows.get(key) ?? {
+      file_path: path, bucket_start, typed_chars: 0, paste_chars: 0, history_chars: 0, deleted_chars: 0,
+      max_paste: 0, changes: 0, active_ms: 0, blocked_pastes: 0, blocked_chars: 0,
+    };
+    const add = (col, field) => { row[col] = Math.min(row[col] + clampCount(r[field], ACTIVITY_LIMITS[field]), ACTIVITY_LIMITS[field]); };
+    add('typed_chars', 'typed');
+    add('paste_chars', 'paste');
+    add('history_chars', 'history');
+    add('deleted_chars', 'deleted');
+    add('changes', 'changes');
+    add('active_ms', 'active_ms');
+    add('blocked_pastes', 'blocked_pastes');
+    add('blocked_chars', 'blocked_chars');
+    row.max_paste = Math.max(row.max_paste, clampCount(r.max_paste, ACTIVITY_LIMITS.max_paste));
+    rows.set(key, row);
+  }
+  return [...rows.values()];
+}
 
 // GitHub logins are case-insensitive.
 function isSameGithubUser(a, b) {
@@ -114,6 +164,7 @@ export class WorkspaceHandler {
   commits()   { return this._wrap((req, res, ws) => this._commits(req, res, ws)); }
   diff()      { return this._wrap((req, res, ws) => this._diff(req, res, ws)); }
   baseFile()  { return this._wrap((req, res, ws) => this._baseFile(req, res, ws)); }
+  activity()  { return this._wrap((req, res, ws) => this._activity(req, res, ws)); }
 
   _wrap(fn) {
     return async (req, res) => {
@@ -362,8 +413,38 @@ export class WorkspaceHandler {
     const relPath = new URL(req.url, 'http://localhost').searchParams.get('path') ?? '';
     const normalized = await this._requireEditable(ws, relPath);
     const body = await readJson(req);
-    await this._lock(ws.key, async () => writeRepoFile(ws.dir, normalized, body.content));
+    await this._lock(ws.key, async () => {
+      const before = this._readText(ws, normalized);
+      writeRepoFile(ws.dir, normalized, body.content);
+      // What actually changed, against what the workspace reported typing
+      // (see activityFlags.mjs). Unchanged saves use nothing up.
+      if (typeof body.content === 'string' && before !== body.content) {
+        const { added, removed } = saveDiff(before ?? '', body.content);
+        this._store.recordSave({ assignment_id: ws.assignmentId, github_user: ws.githubUser, file_path: normalized, added_chars: added, removed_chars: removed });
+      }
+    });
     this._json(res, 200, { saved: true });
+  }
+
+  // A file's current text, or null when it is missing, binary or too big.
+  _readText(ws, relPath) {
+    try {
+      const data = readRepoFile(ws.dir, relPath);
+      return typeof data.content === 'string' ? data.content : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Edit activity from the student's own writable workspace. Anything else
+  // (an admin's view, a locked assignment) is accepted and dropped, so a
+  // late report never shows the student an error.
+  async _activity(req, res, ws) {
+    const body = await readJson(req);
+    if (ws.asAdmin || !ws.writable) return this._json(res, 200, { recorded: 0 });
+    const rows = parseActivityRows(body, { editable: await this._editableSet(ws) });
+    if (rows.length) this._store.addActivity({ assignment_id: ws.assignmentId, github_user: ws.githubUser, rows });
+    this._json(res, 200, { recorded: rows.length });
   }
 
   async _discard(req, res, ws) {

@@ -37,7 +37,7 @@ function results(addsPassing) {
 // end without git, Docker or GitHub.
 async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] }, mainClasses = null } = {}) {
   const state = {
-    cloned,
+    cloned, activity: [],
     files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' },
     committed: { 'src/Q1.java': 'class Q1 {}\n' },
     saves: [], commits: [], programRuns: [],
@@ -55,6 +55,7 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
     // Fixed list if given, else follows whether the saved Q1.java has a main.
     mainClasses: mainClasses ?? (state.files['src/Q1.java'].includes('static void main') ? [{ path: 'src/Q1.java', className: 'Q1' }] : []),
   } }));
+  await page.route(`${BASE}/activity`, route => { state.activity.push(route.request().postDataJSON()); return route.fulfill({ json: { recorded: true } }); });
   await page.route(`${BASE}/clone`, route => { state.cloned = true; return route.fulfill({ json: { cloned: true } }); });
   await page.route(`${BASE}/tree`, route => route.fulfill({ json: { tree: TREE } }));
   await page.route(`${BASE}/file?*`, route => {
@@ -458,10 +459,11 @@ function pasteInto(page, text) {
 
 const editorValue = page => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
 
-test('pasting from outside the workspace is blocked', async ({ page }) => {
-  await mockWorkspace(page);
+test('pasting from outside the workspace is blocked and counted', async ({ page }) => {
+  const state = await mockWorkspace(page);
   await page.goto('/workspace/?assignment=2');
   await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect(page.locator('.activity-note')).toBeVisible();
 
   await page.locator('.CodeMirror').click();
   await pasteInto(page, 'int add(int a, int b) { return a + b; } // from a chatbot\n');
@@ -472,6 +474,14 @@ test('pasting from outside the workspace is blocked', async ({ page }) => {
   await pasteInto(page, 'add');
   expect(await editorValue(page)).toContain('add');
 
+  // Saving sends the counts first: the blocked paste, never its text.
+  await page.keyboard.type(' x');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('#dirty-dot')).toBeHidden();
+  const rows = state.activity.flatMap(a => a.rows);
+  expect(rows.reduce((n, r) => n + (r.blocked_pastes ?? 0), 0)).toBe(1);
+  expect(rows.reduce((n, r) => n + (r.typed ?? 0), 0)).toBeGreaterThan(0);
+  expect(JSON.stringify(state.activity)).not.toContain('chatbot');
 });
 
 test('text copied inside the workspace can be pasted', async ({ page }) => {

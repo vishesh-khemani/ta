@@ -114,6 +114,7 @@ export class WorkspaceView {
     this._editor = new CodeEditor(document.getElementById('editor'));
     this._editor.setReadOnly('nocursor');
     this._editor.onChange(value => handlers.onEdit(value));
+    this._editor.onEdit(edit => handlers.onEditStats?.(edit));
     initResizers(this._content.querySelector('.workspace'), () => {
       this._editor.refresh();
       this._solution?.refresh();
@@ -314,6 +315,13 @@ export class WorkspaceView {
       btn.textContent = labels[action][0] ?? btn.dataset.label;
       btn.disabled = false;
     }
+  }
+
+  // Tells the student what is recorded, once, in the toolbar.
+  showActivityNote() {
+    const spacer = this._content.querySelector('.toolbar .spacer');
+    if (!spacer || this._content.querySelector('.activity-note')) return;
+    spacer.insertAdjacentHTML('beforebegin', '<span class="activity-note" title="Your instructor sees how many characters you typed and pasted, and when. Not what you typed.">Edit activity is recorded</span>');
   }
 
   // Blocks pasting into the editor from outside the workspace (see clipboard.js).

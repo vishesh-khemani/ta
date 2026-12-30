@@ -59,6 +59,8 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). Students who have joined the course org are given access directly instead, and any invitation they still hold is deleted. The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `PUT` | `/api/assignments/:id/settings` | Admin only. `{ workspace_only }`. When it changes on an open assignment, students' repo permissions are synced: `{ assignment, sync: { updated, failed } }` (see [Academic integrity](#academic-integrity)) |
+| `GET` | `/api/assignments/:id/activity?user=` | A student's workspace edit activity: `{ summary, flags, context, thresholds, buckets, saves }`. Admins and the course's graders; others get 403 |
+| `GET` | `/api/assignments/:id/activity-summary` | Per-student activity totals and flag counts for the whole assignment. Admins and graders |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
 | `GET` | `/api/courses/:id/grades` | Grades from Canvas (admin only, see [Grades](#grades)). `?refresh=true` skips the 5-minute cache |
 | `GET` | `/api/courses/:id/my-grades` | The signed-in student's own grades and class aggregates (see [Students' view](#students-view)). Roster members only; admins can preview a student with `?user=<github login>` |
@@ -154,6 +156,7 @@ GitHub makes an outside collaborator accept an invitation for every repo, but gi
 | `GET` | `/tests` | Latest run and history (last 20 runs kept) |
 | `POST` | `/run` | Run a main class. Body: `{ path, args?, stdin? }`, where `path` is one of the status's `mainClasses` (`[{ path, className, language }]`, where `className` is the file's path in its project for C++; at most 20 args, 64 KB of stdin). Returns `{ stdout, stderr, exitCode, compileFailed, timedOut, className }` |
 | `POST` | `/commit` | Commit editable files and push. Body: `{ message }` |
+| `POST` | `/activity` | Edit counts from the editor (see [Edit activity](#edit-activity)). Body: `{ rows: [{ path, ago_ms, typed, paste, history, deleted, max_paste, changes, active_ms, blocked_pastes, blocked_chars }] }`, at most 200 rows. Ignored for admins and once a workspace stops taking saves |
 | `GET` | `/feedback` | Posted reviews and inline comments from the Feedback PR(s): `{ reviews, comments, prUrl }`. Cached for 60 s; `?refresh=true` bypasses the cache |
 | `GET` | `/commits` | The latest 50 commits, newest first: `{ commits: [{ sha, author, date, subject }] }` |
 | `GET` | `/diff?base=` | Paths whose working-tree content differs from commit `base` (a full sha), untracked files included: `{ base, files }` |
@@ -172,7 +175,25 @@ Students normally get `push` on their repo, so they can write code anywhere (an 
 
 In a student's writable workspace, the editor refuses pastes and drops of text that wasn't copied inside the workspace, and says so. Text copied or cut in the workspace's editor or file viewer windows (not the solution pane) is remembered in `localStorage` (`hw-clip:<assignment>`, the last 20 copies), and pasting it back works. Pastes of 40 characters or fewer always go through.
 
-Limitations: the paste check runs in the browser, so it can be defeated (devtools, extensions, or retyping code from another screen).
+### Edit activity
+
+The workspace reports counts, never content, for graders: per file and minute, characters typed, pasted (from inside the workspace), undone or redone, and deleted; active time; and blocked pastes. It sends them with each save, every minute, and when the page closes. The toolbar says "Edit activity is recorded". On each save the server diffs the file against its previous content and records how many characters the save added, and how many of those the reported typing and pasting since the last save explains. That check doesn't rely on the browser: code that reaches the server without being typed shows up even if the page is tampered with.
+
+Tables (in the workspace database): `workspace_activity` (one row per student, file and minute, counters added up), `workspace_saves` (each save's added, removed and explained characters), `workspace_unsaved_edits` (explained characters since the last save).
+
+Flags (`server/activityFlags.mjs`):
+
+| Flag | When |
+| ---- | ---- |
+| `unexplained_insert` | A save adds more than 200 characters beyond what was typed or pasted, and that's at least half of what it added |
+| `blocked_paste` | A paste from outside the workspace was blocked |
+| `large_paste` | More than 500 characters pasted (from inside the workspace) into one file in one minute |
+| `fast_typing` | More than 900 characters typed into one file in one minute |
+| `low_active_time` | Active time under 10% of the class median while adding at least half the median amount of code (needs 5 students with activity) |
+
+grade shows these on its student page and as a *Flags* column on the assignment page.
+
+Limitations: browser-side checks can be defeated (devtools, extensions, retyping from another screen, forged activity reports), which is why save diffs are checked on the server and flags are only prompts for a conversation.
 
 ## Tests
 
