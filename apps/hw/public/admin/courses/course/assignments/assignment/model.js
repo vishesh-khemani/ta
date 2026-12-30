@@ -14,6 +14,22 @@ export class AssignmentDetailModel {
     return res.json();
   }
 
+  async getAttempts(id) {
+    const res = await fetch(`/api/assignments/${id}/attempts`);
+    if (!res.ok) throw new Error('Failed to load attempts');
+    return res.json();
+  }
+
+  async setTimeOverride(id, githubUser, minutes) {
+    const url = `/api/assignments/${id}/overrides/${encodeURIComponent(githubUser)}`;
+    const res = await fetch(url, minutes === null
+      ? { method: 'DELETE' }
+      : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time_limit_minutes: minutes }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? 'Failed to save the time limit');
+    return data;
+  }
+
   async saveSettings(id, settings) {
     const res = await fetch(`/api/assignments/${id}/settings`, {
       method: 'PUT',

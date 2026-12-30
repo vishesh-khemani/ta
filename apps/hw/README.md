@@ -59,6 +59,8 @@ Assignment status flow: `UNPUBLISHED` → `PREVIEW` → `PUBLISHED` → `LOCKED`
 | `POST` | `/api/assignments/:id/resend-invites` | Re-invite students who lack repo access and have no live GitHub invitation (expired invites are replaced). Students who have joined the course org are given access directly instead, and any invitation they still hold is deleted. The server also replaces expired invites automatically every 6 hours across all PUBLISHED assignments; that sweep skips students who declined or were never invited |
 | `POST` | `/api/assignments/:id/lock` | Lock all student repos |
 | `PUT` | `/api/assignments/:id/settings` | Admin only. `{ workspace_only?, opens_at?, closes_at?, time_limit_minutes? }`; a field left out keeps its value, `null` clears a timing field. Setting a time limit needs both window times, and the window needs a limit. When workspace-only or timed-ness changes on an open assignment, students' repo permissions are synced: `{ assignment, sync: { updated, failed } }` (see [Academic integrity](#academic-integrity)) |
+| `GET` | `/api/assignments/:id/attempts` | Admin only. Timed attempts and overrides: `{ attempts, overrides }` |
+| `PUT/DELETE` | `/api/assignments/:id/overrides/:githubUser` | Admin only. Set (`{ time_limit_minutes }`) or clear a student's time limit. A running attempt's end is recomputed |
 | `GET` | `/api/assignments/:id/activity?user=` | A student's workspace edit activity: `{ summary, flags, context, thresholds, buckets, saves }`. Admins and the course's graders; others get 403 |
 | `GET` | `/api/assignments/:id/activity-summary` | Per-student activity totals and flag counts for the whole assignment. Admins and graders |
 | `POST` | `/api/assignments/:id/open-solution` | Push solution to repos |
@@ -202,6 +204,7 @@ Give an assignment a window (*Opens*, *Closes*) and a *Time limit* in minutes, a
 - Before the student presses **Start** (twice, to confirm), the workspace shows only when it opens and how long they'll have. Every workspace route except status and `/start` returns 403.
 - Start fixes the attempt's end: `min(start + limit, close)`. The toolbar counts down from the server's figure (amber at 10 minutes, red at 2), autosaves every 30 seconds and saves at 10 seconds left. Commit & push still works as a checkpoint, and **Submit now** ends the attempt early.
 - At the end the workspace turns read-only. Saves are accepted for 15 more seconds so the last autosave lands. A sweep every 30 seconds commits whatever is saved ("Auto-submit at time limit"), pushes, marks the attempt submitted and gives the student `pull`. A failed push is retried (up to 20 times) and shown on the admin page.
+- **Extra time**: in the admin student table, give a student their own time limit (or 1.5×/2×). The extra minutes also move their close, so a student who starts late still gets their full time. Saving an override for a running attempt recomputes its end.
 
 Limitations: students who never start get repo access only when the assignment is locked. Granting access after an attempt is best effort; *Resend invites* fixes a miss. Browser-side checks can be defeated (devtools, extensions, retyping from another screen, forged activity reports), which is why save diffs are checked on the server and flags are only prompts for a conversation.
 

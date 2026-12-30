@@ -1,5 +1,6 @@
 import { studentRepoPermission, GITHUB_PERMISSION } from '../../repoPermission.mjs';
-import { parseAssignmentSettings } from '../../assignmentSettings.mjs';
+import { parseAssignmentSettings, MAX_TIME_LIMIT_MINUTES } from '../../assignmentSettings.mjs';
+import { isTimed, computeEndsAt } from '../../attemptTiming.mjs';
 import { setupRepo } from '../../setupRepo.mjs';
 import { parseCanvasCourseId } from '../../canvasCourseId.mjs';
 
@@ -70,7 +71,7 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived = () => { throw new Error('archiving not configured'); }, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null, updateAssignmentSettings = null, isAttemptEnded = () => false }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived = () => { throw new Error('archiving not configured'); }, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null, updateAssignmentSettings = null, isAttemptEnded = () => false, listAttempts = () => [], getAttempt = () => null, setAttemptEndsAt = null, listTimeOverrides = () => [], getTimeOverride = () => null, setTimeOverride = null, deleteTimeOverride = null }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
@@ -102,6 +103,13 @@ export class CourseHandler {
     this._gradeUrl = gradeUrl;
     this._updateAssignmentSettings = updateAssignmentSettings;
     this._isAttemptEnded = isAttemptEnded; // (assignmentId, githubUser) -> bool, for timed assignments
+    this._listAttempts = listAttempts;
+    this._getAttempt = getAttempt;
+    this._setAttemptEndsAt = setAttemptEndsAt;
+    this._listTimeOverrides = listTimeOverrides;
+    this._getTimeOverride = getTimeOverride;
+    this._setTimeOverride = setTimeOverride;
+    this._deleteTimeOverride = deleteTimeOverride;
     this._repoInfoCache = new Map(); // assignmentId -> { data, fetchedAt }
     this._orgPolicyCache = new Map(); // org -> { policy, fetchedAt }
     this._orgPolicyWarned = new Set();
@@ -220,6 +228,17 @@ export class CourseHandler {
 
   assignmentSettings() {
     return (req, res) => this._assignmentSettingsHandler(req, res).catch(err => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    });
+  }
+
+  listAttemptsRoute() {
+    return (req, res) => this._listAttemptsHandler(req, res);
+  }
+
+  timeOverride() {
+    return (req, res) => this._timeOverrideHandler(req, res).catch(err => {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));
     });
@@ -1183,6 +1202,61 @@ export class CourseHandler {
     const sync = accessChanged && open && this._githubClient ? await this.syncStudentPermissions(assignment) : null;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ assignment, sync }));
+  }
+
+  // A timed assignment's attempts and per-student time limits (admin only).
+  _listAttemptsHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const id = parseInt(new URL(req.url, 'http://localhost').pathname.split('/')[3], 10);
+    const assignment = Number.isFinite(id) ? this._getAssignment(id) : null;
+    if (!assignment) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'assignment not found' }));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ attempts: this._listAttempts(id), overrides: this._listTimeOverrides(id) }));
+  }
+
+  // PUT { time_limit_minutes } or DELETE .../overrides/:githubUser. A running
+  // attempt's end moves to match; a finished one stays as it was.
+  async _timeOverrideHandler(req, res) {
+    if (!this._isAdmin(req)) return this._forbidden(res);
+    const segments = new URL(req.url, 'http://localhost').pathname.split('/');
+    const id = parseInt(segments[3], 10);
+    const githubUser = decodeURIComponent(segments[5] ?? '');
+    const assignment = Number.isFinite(id) ? this._getAssignment(id) : null;
+    const send = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (!assignment) return send(404, { error: 'assignment not found' });
+    if (!GITHUB_LOGIN.test(githubUser)) return send(400, { error: 'invalid GitHub username' });
+    if (!this._setTimeOverride || !this._deleteTimeOverride) return send(501, { error: 'time overrides not configured' });
+    const key = { assignment_id: id, github_user: githubUser };
+    let override = null;
+    if (req.method === 'DELETE') {
+      this._deleteTimeOverride(key);
+    } else {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString());
+      } catch {
+        return send(400, { error: 'invalid_body' });
+      }
+      const minutes = body?.time_limit_minutes;
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_TIME_LIMIT_MINUTES) {
+        return send(400, { error: `time_limit_minutes must be a whole number from 1 to ${MAX_TIME_LIMIT_MINUTES}` });
+      }
+      override = this._setTimeOverride({ ...key, time_limit_minutes: minutes });
+    }
+    let attempt = this._getAttempt(key);
+    if (attempt && !attempt.submitted_at && isTimed(assignment) && this._setAttemptEndsAt) {
+      const endsAt = computeEndsAt(assignment, override, Date.parse(attempt.started_at));
+      attempt = this._setAttemptEndsAt({ ...key, ends_at: new Date(endsAt).toISOString() });
+    }
+    send(200, { override, attempt });
   }
 
   // Once a student's timed attempt ends they may read their repo (to see what

@@ -47,6 +47,8 @@ class AssignmentDetailController {
 
   _bindViewHandlers() {
     this._view.onSaveSettings(() => this._saveSettings());
+    this._view.onTimeOverride((user, minutes) => this._setTimeOverride(user, minutes));
+    this._loadAttempts();
     this._view.onRefreshRepoInfo(() => this._refreshRepoInfo({ force: true }));
     this._view.onUpdateStaleRepos(() => this._updateStaleRepos());
     this._view.onResendInvites(() => this._resendInvites());
@@ -54,6 +56,22 @@ class AssignmentDetailController {
     this._view.onUnlockAssignment(() => this._unlockAssignment());
     this._view.onOpenSolution(() => this._openSolution());
     this._view.onCloseSolution(() => this._closeSolution());
+  }
+
+  async _loadAttempts() {
+    if (!this._view.timed) return;
+    try {
+      this._view.setAttempts(await this._model.getAttempts(this._assignmentId));
+    } catch { /* the columns stay empty */ }
+  }
+
+  async _setTimeOverride(user, minutes) {
+    try {
+      await this._model.setTimeOverride(this._assignmentId, user, minutes);
+      await this._loadAttempts();
+    } catch (err) {
+      this._view.showOverrideError(user, err.message);
+    }
   }
 
   async _saveSettings() {

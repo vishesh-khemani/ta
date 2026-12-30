@@ -25,6 +25,9 @@ export class AssignmentDetailView {
     this._people = people;
     this._assignmentId = assignment.id;
     this._repoInfo = {};
+    this._timed = assignment.time_limit_minutes ? assignment : null;
+    this._attempts = new Map();
+    this._overrides = new Map();
 
     const courseId = course?.id ?? assignment.course_id;
     this._backLink.href = `/admin/courses/course/assignments/?id=${courseId}`;
@@ -75,6 +78,7 @@ export class AssignmentDetailView {
                 <th>Commits</th>
                 <th>Latest Commit</th>
                 <th>Questions Stale</th>
+                ${this._timed ? '<th>Attempt</th><th title="This student\'s own time limit, e.g. extra time. Empty uses the assignment\'s.">Time limit</th>' : ''}
               </tr>
             </thead>
             <tbody id="people-tbody">${this._renderPeopleRows()}</tbody>
@@ -387,6 +391,72 @@ export class AssignmentDetailView {
     btn.insertAdjacentHTML('afterend', `<span class="repo-info-fetch-error">${escapeHtml(msg)}</span>`);
   }
 
+  get timed() {
+    return !!this._timed;
+  }
+
+  // A timed assignment's attempts and time overrides (lists from the API).
+  setAttempts({ attempts, overrides }) {
+    const key = u => u.toLowerCase();
+    this._attempts = new Map(attempts.map(a => [key(a.github_user), a]));
+    this._overrides = new Map(overrides.map(o => [key(o.github_user), o]));
+    const tbody = document.getElementById('people-tbody');
+    if (tbody) tbody.innerHTML = this._renderPeopleRows();
+  }
+
+  // fn(githubUser, minutes | null) when an admin sets or clears a student's time limit.
+  onTimeOverride(fn) {
+    const tbody = document.getElementById('people-tbody');
+    if (!tbody || !this._timed) return;
+    const base = this._timed.time_limit_minutes;
+    tbody.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-override]');
+      if (!btn) return;
+      const factor = btn.dataset.override;
+      fn(btn.dataset.user, factor === 'clear' ? null : Math.round(base * Number(factor)));
+    });
+    tbody.addEventListener('change', e => {
+      const input = e.target.closest('input.override-input');
+      if (!input) return;
+      const text = input.value.trim();
+      const minutes = text === '' ? null : Number(text);
+      if (minutes !== null && (!Number.isInteger(minutes) || minutes < 1)) {
+        input.setCustomValidity('A whole number of minutes');
+        input.reportValidity();
+        return;
+      }
+      input.setCustomValidity('');
+      fn(input.dataset.user, minutes);
+    });
+  }
+
+  showOverrideError(githubUser, msg) {
+    const cell = document.querySelector(`.override-cell[data-user="${CSS.escape(githubUser)}"] .override-error`);
+    if (cell) cell.textContent = msg;
+  }
+
+  _timedCells(p) {
+    if (!p.github_user) return '<td></td><td></td>';
+    const key = p.github_user.toLowerCase();
+    const a = this._attempts.get(key);
+    const o = this._overrides.get(key);
+    const time = iso => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    let attempt = '<span class="none">Not started</span>';
+    if (a?.submitted_at) attempt = `<span class="access-ok" title="Started ${escapeHtml(time(a.started_at))}">Submitted ${escapeHtml(time(a.submitted_at))}</span>`;
+    else if (a?.submit_error) attempt = `<span class="access-bad" title="${escapeHtml(a.submit_error)}">Submit failed (${a.submit_tries}×)</span>`;
+    else if (a && Date.parse(a.ends_at) <= Date.now()) attempt = '<span class="access-warn">Submitting…</span>';
+    else if (a) attempt = `<span class="access-warn">In progress, until ${escapeHtml(time(a.ends_at))}</span>`;
+    const user = escapeHtml(p.github_user);
+    return `<td>${attempt}</td>
+      <td class="override-cell" data-user="${user}">
+        <input type="number" min="1" step="1" class="override-input" data-user="${user}" value="${o?.time_limit_minutes ?? ''}" placeholder="${this._timed.time_limit_minutes}" aria-label="Time limit for ${user} in minutes">
+        <button data-override="1.5" data-user="${user}" title="1.5 × ${this._timed.time_limit_minutes} minutes">1.5×</button>
+        <button data-override="2" data-user="${user}" title="2 × ${this._timed.time_limit_minutes} minutes">2×</button>
+        ${o ? `<button data-override="clear" data-user="${user}" title="Use the assignment's time limit">Clear</button>` : ''}
+        <span class="override-error"></span>
+      </td>`;
+  }
+
   showError(msg) {
     this._content.innerHTML = `<p style="color:#c00">${escapeHtml(msg)}</p>`;
   }
@@ -435,6 +505,7 @@ export class AssignmentDetailView {
           <td>${commitCount}</td>
           <td>${latestCommit}</td>
           <td>${questionsStale}</td>
+          ${this._timed ? this._timedCells(p) : ''}
         </tr>`;
     }).join('');
   }

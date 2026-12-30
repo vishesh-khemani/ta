@@ -100,11 +100,11 @@ test('courseStore: overrides set, replace and clear; deleting the assignment or 
   assert.equal(store.getTimeOverride(key), null);
 }));
 
-// courseHandler: access after an attempt
+// courseHandler: overrides and access after an attempt
 
 function handlerWith({ attempt = null, githubClient = null } = {}) {
   const row = { id: 5, course_id: 1, status: 'PUBLISHED', repo_prefix: 'hw1', ...A };
-  const state = { attempt };
+  const state = { override: null, attempt, endsAt: [] };
   const noop = () => {};
   const handler = new CourseHandler({
     adminUsernames: new Set(['admin']),
@@ -117,9 +117,47 @@ function handlerWith({ attempt = null, githubClient = null } = {}) {
     setAcceptanceUrls: noop, getAssignmentWithCourse: () => ({ ...row, solution_github_user: null }), setCourseCollaborators: noop,
     githubClient,
     isAttemptEnded: () => !!state.attempt?.submitted_at,
+    getAttempt: () => state.attempt,
+    setAttemptEndsAt: ({ ends_at }) => { state.endsAt.push(ends_at); state.attempt = { ...state.attempt, ends_at }; return state.attempt; },
+    listAttempts: () => (state.attempt ? [state.attempt] : []),
+    listTimeOverrides: () => (state.override ? [state.override] : []),
+    getTimeOverride: () => state.override,
+    setTimeOverride: o => { state.override = o; return o; },
+    deleteTimeOverride: () => { state.override = null; },
   });
   return { handler, state };
 }
+
+async function send(fn, { method = 'PUT', url, body, user = 'admin' }) {
+  const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
+  const req = { method, url, user: { github_username: user }, async *[Symbol.asyncIterator]() { yield* chunks; } };
+  const res = { writeHead(s) { this.status = s; }, end(b) { this.body = b ? JSON.parse(b) : undefined; } };
+  await fn(req, res);
+  return res;
+}
+
+test('overrides: admin only, validated, and they move a running attempt\'s end', async () => {
+  const { handler, state } = handlerWith({ attempt: { github_user: 'alice', started_at: '2027-01-10T09:00:00.000Z', ends_at: '2027-01-10T10:00:00.000Z', submitted_at: null } });
+  const url = '/api/assignments/5/overrides/alice';
+  assert.equal((await send(handler.timeOverride(), { url, body: { time_limit_minutes: 90 }, user: 'alice' })).status, 403);
+  assert.equal((await send(handler.timeOverride(), { url, body: { time_limit_minutes: 0 } })).status, 400);
+  assert.equal((await send(handler.timeOverride(), { url: '/api/assignments/5/overrides/-bad-', body: { time_limit_minutes: 90 } })).status, 400);
+  let res = await send(handler.timeOverride(), { url, body: { time_limit_minutes: 90 } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.attempt.ends_at, '2027-01-10T10:30:00.000Z');
+  res = await send(handler.timeOverride(), { url, method: 'DELETE' });
+  assert.equal(res.status, 200);
+  assert.equal(state.override, null);
+  assert.equal(res.body.attempt.ends_at, '2027-01-10T10:00:00.000Z');
+  res = await send(handler.listAttemptsRoute(), { method: 'GET', url: '/api/assignments/5/attempts' });
+  assert.equal(res.body.attempts.length, 1);
+});
+
+test('overrides: a submitted attempt keeps its end', async () => {
+  const { handler, state } = handlerWith({ attempt: { github_user: 'alice', started_at: '2027-01-10T09:00:00.000Z', ends_at: '2027-01-10T10:00:00.000Z', submitted_at: '2027-01-10T09:50:00.000Z' } });
+  await send(handler.timeOverride(), { url: '/api/assignments/5/overrides/alice', body: { time_limit_minutes: 90 } });
+  assert.deepEqual(state.endsAt, []);
+});
 
 test('grantAccessAfterAttempt adds the student read-only once their attempt is submitted', async () => {
   const calls = [];

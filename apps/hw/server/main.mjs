@@ -237,6 +237,8 @@ router.addRoute('POST', url => /^\/api\/assignments\/\d+\/lock$/.test(url), cour
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/unlock$/.test(url), courseHandler.unlockAssignment());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/open-solution$/.test(url), courseHandler.openSolution());
 router.addRoute('POST', url => /^\/api\/assignments\/\d+\/close-solution$/.test(url), courseHandler.closeSolution());
+router.addRoute('GET', url => /^\/api\/assignments\/\d+\/attempts$/.test(url), courseHandler.listAttemptsRoute());
+router.addRoute('PUT|DELETE', url => /^\/api\/assignments\/\d+\/overrides\/[A-Za-z0-9-]+$/.test(url), courseHandler.timeOverride());
 router.addRoute('GET', url => /^\/api\/assignments\/\d+\/activity$/.test(url), activityHandler.student());
 router.addRoute('GET', url => /^\/api\/assignments\/\d+\/activity-summary$/.test(url), activityHandler.summary());
 
