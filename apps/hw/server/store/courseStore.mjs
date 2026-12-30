@@ -71,6 +71,31 @@ export function makeCourseStore(dbPath) {
     )
   `);
 
+  db.exec(`
+    -- A student's run at a timed assignment. ends_at is fixed when they start
+    -- (and when an admin changes their time limit while it runs).
+    CREATE TABLE IF NOT EXISTS assignment_attempts (
+      assignment_id INTEGER NOT NULL,
+      github_user TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      ends_at TEXT NOT NULL,
+      submitted_at TEXT,
+      submit_sha TEXT,
+      submit_error TEXT,
+      submit_tries INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (assignment_id, github_user COLLATE NOCASE),
+      FOREIGN KEY (assignment_id) REFERENCES assignments(id)
+    );
+    -- A student's own time limit for a timed assignment (e.g. extra time).
+    CREATE TABLE IF NOT EXISTS assignment_time_overrides (
+      assignment_id INTEGER NOT NULL,
+      github_user TEXT NOT NULL,
+      time_limit_minutes INTEGER NOT NULL,
+      PRIMARY KEY (assignment_id, github_user COLLATE NOCASE),
+      FOREIGN KEY (assignment_id) REFERENCES assignments(id)
+    );
+  `);
+
   const assignmentCols = new Set(db.prepare(`PRAGMA table_info(assignments)`).all().map(c => c.name));
   if (!assignmentCols.has('repo_prefix')) {
     db.exec(`ALTER TABLE assignments ADD COLUMN repo_prefix TEXT`);
@@ -78,6 +103,10 @@ export function makeCourseStore(dbPath) {
   // Students get read-only repos and can change them only through the workspace.
   if (!assignmentCols.has('workspace_only')) {
     db.exec(`ALTER TABLE assignments ADD COLUMN workspace_only INTEGER NOT NULL DEFAULT 0`);
+  }
+  // A timed assignment: a window (ISO UTC) and a per-student time limit.
+  for (const col of ['opens_at TEXT', 'closes_at TEXT', 'time_limit_minutes INTEGER']) {
+    if (!assignmentCols.has(col.split(' ')[0])) db.exec(`ALTER TABLE assignments ADD COLUMN ${col}`);
   }
 
   const acceptanceCols = new Set(db.prepare(`PRAGMA table_info(assignment_acceptances)`).all().map(c => c.name));
@@ -180,6 +209,12 @@ export function makeCourseStore(dbPath) {
   const stmtDeleteAssignmentAcceptancesByCourse = db.prepare(
     'DELETE FROM assignment_acceptances WHERE assignment_id IN (SELECT id FROM assignments WHERE course_id = ?)'
   );
+  const stmtDeleteAttemptsByCourse = db.prepare(
+    'DELETE FROM assignment_attempts WHERE assignment_id IN (SELECT id FROM assignments WHERE course_id = ?)'
+  );
+  const stmtDeleteOverridesByCourse = db.prepare(
+    'DELETE FROM assignment_time_overrides WHERE assignment_id IN (SELECT id FROM assignments WHERE course_id = ?)'
+  );
   const stmtDeleteAssignmentsByCourse = db.prepare('DELETE FROM assignments WHERE course_id = ?');
   const stmtDeleteCourse = db.prepare('DELETE FROM courses WHERE id = ?');
   const stmtInsertPerson = db.prepare(
@@ -244,6 +279,8 @@ export function makeCourseStore(dbPath) {
   const stmtDeleteGradeSettings = db.prepare('DELETE FROM course_grade_settings WHERE course_id = ?');
   const deleteCourseTx = db.transaction((course_id) => {
     stmtDeleteGradeSettings.run(course_id);
+    stmtDeleteAttemptsByCourse.run(course_id);
+    stmtDeleteOverridesByCourse.run(course_id);
     stmtDeleteAssignmentAcceptancesByCourse.run(course_id);
     stmtDeleteAssignmentsByCourse.run(course_id);
     stmtDeleteCourseCollaborators.run(course_id);
@@ -431,7 +468,7 @@ export function makeCourseStore(dbPath) {
     return stmtGetAssignmentById.get(id);
   }
 
-  const SETTING_COLUMNS = ['workspace_only'];
+  const SETTING_COLUMNS = ['workspace_only', 'opens_at', 'closes_at', 'time_limit_minutes'];
 
   // Sets the given settings (any of SETTING_COLUMNS); the rest keep their values.
   function updateAssignmentSettings(id, settings) {
@@ -448,11 +485,92 @@ export function makeCourseStore(dbPath) {
     return stmtGetAssignmentById.get(id);
   }
 
+  const stmtGetAttempt = db.prepare('SELECT * FROM assignment_attempts WHERE assignment_id = ? AND github_user = ? COLLATE NOCASE');
+  const stmtStartAttempt = db.prepare(`
+    INSERT OR IGNORE INTO assignment_attempts (assignment_id, github_user, started_at, ends_at) VALUES (?, ?, ?, ?)
+  `);
+  const stmtSetAttemptEnd = db.prepare(`
+    UPDATE assignment_attempts SET ends_at = ? WHERE assignment_id = ? AND github_user = ? COLLATE NOCASE AND submitted_at IS NULL
+  `);
+  const stmtSubmitAttempt = db.prepare(`
+    UPDATE assignment_attempts SET submitted_at = ?, submit_sha = ?, submit_error = NULL
+    WHERE assignment_id = ? AND github_user = ? COLLATE NOCASE AND submitted_at IS NULL
+  `);
+  const stmtFailAttempt = db.prepare(`
+    UPDATE assignment_attempts SET submit_error = ?, submit_tries = submit_tries + 1
+    WHERE assignment_id = ? AND github_user = ? COLLATE NOCASE
+  `);
+  const stmtListAttempts = db.prepare('SELECT * FROM assignment_attempts WHERE assignment_id = ? ORDER BY github_user');
+  const stmtDueAttempts = db.prepare(`
+    SELECT * FROM assignment_attempts WHERE submitted_at IS NULL AND ends_at <= ? AND submit_tries < ? ORDER BY ends_at
+  `);
+  const stmtGetOverride = db.prepare('SELECT * FROM assignment_time_overrides WHERE assignment_id = ? AND github_user = ? COLLATE NOCASE');
+  const stmtSetOverride = db.prepare(`
+    INSERT INTO assignment_time_overrides (assignment_id, github_user, time_limit_minutes) VALUES (?, ?, ?)
+    ON CONFLICT (assignment_id, github_user) DO UPDATE SET time_limit_minutes = excluded.time_limit_minutes
+  `);
+  const stmtDeleteOverride = db.prepare('DELETE FROM assignment_time_overrides WHERE assignment_id = ? AND github_user = ? COLLATE NOCASE');
+  const stmtListOverrides = db.prepare('SELECT * FROM assignment_time_overrides WHERE assignment_id = ? ORDER BY github_user');
+
+  function getAttempt({ assignment_id, github_user }) {
+    return stmtGetAttempt.get(assignment_id, github_user) ?? null;
+  }
+
+  // Starts an attempt unless one exists; returns the attempt either way.
+  function startAttempt({ assignment_id, github_user, started_at, ends_at }) {
+    stmtStartAttempt.run(assignment_id, github_user, started_at, ends_at);
+    return getAttempt({ assignment_id, github_user });
+  }
+
+  function setAttemptEndsAt({ assignment_id, github_user, ends_at }) {
+    stmtSetAttemptEnd.run(ends_at, assignment_id, github_user);
+    return getAttempt({ assignment_id, github_user });
+  }
+
+  function submitAttempt({ assignment_id, github_user, submitted_at, submit_sha }) {
+    return stmtSubmitAttempt.run(submitted_at, submit_sha, assignment_id, github_user).changes > 0;
+  }
+
+  function failAttemptSubmit({ assignment_id, github_user, error }) {
+    stmtFailAttempt.run(error, assignment_id, github_user);
+  }
+
+  function listAttempts(assignment_id) {
+    return stmtListAttempts.all(assignment_id);
+  }
+
+  // Unsubmitted attempts that ended at or before `before` (ISO), giving up
+  // after maxTries failed submits.
+  function listDueAttempts({ before, maxTries }) {
+    return stmtDueAttempts.all(before, maxTries);
+  }
+
+  function getTimeOverride({ assignment_id, github_user }) {
+    return stmtGetOverride.get(assignment_id, github_user) ?? null;
+  }
+
+  function setTimeOverride({ assignment_id, github_user, time_limit_minutes }) {
+    stmtSetOverride.run(assignment_id, github_user, time_limit_minutes);
+    return getTimeOverride({ assignment_id, github_user });
+  }
+
+  function deleteTimeOverride({ assignment_id, github_user }) {
+    stmtDeleteOverride.run(assignment_id, github_user);
+  }
+
+  function listTimeOverrides(assignment_id) {
+    return stmtListOverrides.all(assignment_id);
+  }
+
   const stmtDeleteAssignment = db.prepare('DELETE FROM assignments WHERE id = ?');
   const stmtDeleteAssignmentAcceptances = db.prepare('DELETE FROM assignment_acceptances WHERE assignment_id = ?');
   // Acceptances reference the assignment, so they must go first or the
   // foreign key check rejects the delete.
+  const stmtDeleteAssignmentAttempts = db.prepare('DELETE FROM assignment_attempts WHERE assignment_id = ?');
+  const stmtDeleteAssignmentOverrides = db.prepare('DELETE FROM assignment_time_overrides WHERE assignment_id = ?');
   const deleteAssignmentTx = db.transaction((id) => {
+    stmtDeleteAssignmentAttempts.run(id);
+    stmtDeleteAssignmentOverrides.run(id);
     stmtDeleteAssignmentAcceptances.run(id);
     return stmtDeleteAssignment.run(id);
   });
@@ -546,5 +664,5 @@ export function makeCourseStore(dbPath) {
     return stmtPurgeOrphanedPeople.run().changes;
   }
 
-  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, updateAssignmentSettings, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds };
+  return { getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived, setCourseName, deleteCourseName, getCoursePeople, listCourseRolesForUser, addCoursePerson, removeCoursePerson, purgeOrphanedPeople, createAssignment, getAssignment, listAssignments, updateAssignment, updateAssignmentSettings, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, getPersonByGithubUser, setCourseCollaborators, getGradeSettings, setCanvasCourseId, setGpaThresholds, getAttempt, startAttempt, setAttemptEndsAt, submitAttempt, failAttemptSubmit, listAttempts, listDueAttempts, getTimeOverride, setTimeOverride, deleteTimeOverride, listTimeOverrides };
 }

@@ -65,6 +65,7 @@ const githubClient = GITHUB_TOKEN
 const gradeClient = makeGradeClient({ gradeUrl: GRADE_INTERNAL_URL, jwtSecret: JWT_SECRET });
 const courseHandler = new CourseHandler({
   adminUsernames, ...courseStore, githubClient,
+  isAttemptEnded: (assignment_id, github_user) => !!courseStore.getAttempt({ assignment_id, github_user })?.submitted_at,
   editableFiles: gradeClient.editableFiles,
   gradeUrl: GRADE_URL.replace(/\/+$/, ''),
 });
@@ -106,7 +107,35 @@ const workspaceHandler = new WorkspaceHandler({
   ...makeWorkspaceRunners({ templateUrl: githubUrl }),
   listFeedback: githubClient ? makePrFeedback(githubClient) : null,
   maxConcurrentRuns: parseInt(HW_MAX_TEST_RUNS, 10) || 2,
+  attempts: {
+    get: courseStore.getAttempt,
+    start: courseStore.startAttempt,
+    override: courseStore.getTimeOverride,
+    submit: courseStore.submitAttempt,
+    fail: courseStore.failAttemptSubmit,
+    listDue: courseStore.listDueAttempts,
+  },
+  onAttemptEnded: (assignmentId, githubUser) => courseHandler.grantAccessAfterAttempt(assignmentId, githubUser),
 });
+
+// Timed assignments: commit each student's work once their time is up.
+const ATTEMPT_SWEEP_INTERVAL_MS = 30 * 1000;
+let attemptSweepRunning = false;
+async function sweepDueAttempts() {
+  if (attemptSweepRunning) return;
+  attemptSweepRunning = true;
+  try {
+    for (const r of await workspaceHandler.submitDueAttempts()) {
+      if (r.error) console.error(`[attempts] assignment ${r.assignment_id}: ${r.github_user}: ${r.error}`);
+      else console.log(`[attempts] assignment ${r.assignment_id}: submitted ${r.github_user}`);
+    }
+  } catch (err) {
+    console.error(`[attempts] sweep failed: ${err.message}`);
+  } finally {
+    attemptSweepRunning = false;
+  }
+}
+setInterval(sweepDueAttempts, ATTEMPT_SWEEP_INTERVAL_MS).unref();
 
 const activityHandler = new ActivityHandler({
   getAssignment: courseStore.getAssignment,
@@ -229,6 +258,8 @@ router.addRoute('GET', ws('/commits'), workspaceHandler.commits());
 router.addRoute('GET', ws('/diff'), workspaceHandler.diff());
 router.addRoute('GET', ws('/base-file'), workspaceHandler.baseFile());
 router.addRoute('POST', ws('/activity'), workspaceHandler.activity());
+router.addRoute('POST', ws('/start'), workspaceHandler.start());
+router.addRoute('POST', ws('/submit'), workspaceHandler.submit());
 
 router.addRoute('GET', () => true, fileHandler.handle());
 

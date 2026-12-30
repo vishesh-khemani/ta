@@ -41,6 +41,8 @@ export class WorkspaceModel {
   getSolutionFile(path) { return this._request(`/solution-file?path=${encodeURIComponent(path)}`); }
   getCommits()          { return this._request('/commits'); }
   getDiff(base)         { return this._request(`/diff?base=${encodeURIComponent(base)}`); }
+  start()               { return this._request('/start', { method: 'POST' }); }
+  submit()              { return this._request('/submit', { method: 'POST' }); }
   postActivity(body)    { return this._request('/activity', { method: 'POST', body }); }
   // For navigator.sendBeacon when the page goes away.
   activityUrl()         { return `${this._base}/activity`; }

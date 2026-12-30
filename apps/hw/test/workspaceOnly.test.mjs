@@ -23,23 +23,51 @@ test('studentRepoPermission: an open assignment gives push, workspace-only gives
 test('studentRepoPermission: closed statuses are read-only whatever the settings', () => {
   for (const status of ['LOCKED', 'SOLUTION', 'UNPUBLISHED']) {
     assert.equal(studentRepoPermission({ status }, 'alice'), 'pull');
-    assert.equal(studentRepoPermission({ status, workspace_only: 1 }, 'alice'), 'pull');
+    assert.equal(studentRepoPermission({ status, workspace_only: 1, time_limit_minutes: 60 }, 'alice'), 'pull');
   }
 });
 
 test('studentRepoPermission: the solution user always gets push, matched case-insensitively', () => {
   for (const status of ['PUBLISHED', 'LOCKED']) {
-    assert.equal(studentRepoPermission({ status, workspace_only: 1, solution_github_user: 'Sol' }, 'sol'), 'push');
+    assert.equal(studentRepoPermission({ status, workspace_only: 1, time_limit_minutes: 60, solution_github_user: 'Sol' }, 'sol'), 'push');
   }
+});
+
+test('studentRepoPermission: a timed assignment gives no access until the attempt ends, then pull', () => {
+  const a = { status: 'PUBLISHED', time_limit_minutes: 60 };
+  assert.equal(studentRepoPermission(a, 'alice'), 'none');
+  assert.equal(studentRepoPermission(a, 'alice', { attemptEnded: true }), 'pull');
 });
 
 // parseAssignmentSettings
 
-test('parseAssignmentSettings: keeps only the keys given, and rejects bad values', () => {
-  assert.deepEqual(parseAssignmentSettings({ workspace_only: true }), { settings: { workspace_only: true } });
-  assert.deepEqual(parseAssignmentSettings({}), { settings: {} });
-  assert.match(parseAssignmentSettings({ workspace_only: 'yes' }).error, /workspace_only/);
-  assert.match(parseAssignmentSettings([]).error, /invalid_body/);
+test('parseAssignmentSettings: keeps only the keys given and normalizes dates to ISO UTC', () => {
+  assert.deepEqual(parseAssignmentSettings({ workspace_only: true }, {}), { settings: { workspace_only: true } });
+  const { settings } = parseAssignmentSettings({
+    opens_at: '2027-01-10T09:00:00-08:00', closes_at: '2027-01-10T12:00:00-08:00', time_limit_minutes: 90,
+  }, {});
+  assert.deepEqual(settings, { opens_at: '2027-01-10T17:00:00.000Z', closes_at: '2027-01-10T20:00:00.000Z', time_limit_minutes: 90 });
+});
+
+test('parseAssignmentSettings: rejects bad values', () => {
+  const cases = [
+    [{ workspace_only: 'yes' }, /workspace_only/],
+    [{ time_limit_minutes: 0, opens_at: '2027-01-10T09:00Z', closes_at: '2027-01-10T10:00Z' }, /time_limit_minutes/],
+    [{ time_limit_minutes: 1.5, opens_at: '2027-01-10T09:00Z', closes_at: '2027-01-10T10:00Z' }, /time_limit_minutes/],
+    [{ time_limit_minutes: 60 }, /open and a close/],
+    [{ opens_at: '2027-01-10T09:00Z', closes_at: '2027-01-10T10:00Z' }, /need a time limit/],
+    [{ opens_at: 'soon', closes_at: '2027-01-10T10:00Z', time_limit_minutes: 60 }, /opens_at/],
+    [{ opens_at: '2027-01-10T10:00Z', closes_at: '2027-01-10T09:00Z', time_limit_minutes: 60 }, /after the open/],
+    [[], /invalid_body/],
+  ];
+  for (const [body, pattern] of cases) assert.match(parseAssignmentSettings(body, {}).error ?? '', pattern, JSON.stringify(body));
+});
+
+test('parseAssignmentSettings: checks the merged result, so clearing all timing fields at once works', () => {
+  const timed = { opens_at: '2027-01-10T09:00:00.000Z', closes_at: '2027-01-10T10:00:00.000Z', time_limit_minutes: 30 };
+  assert.match(parseAssignmentSettings({ time_limit_minutes: null }, timed).error, /need a time limit/);
+  assert.deepEqual(parseAssignmentSettings({ time_limit_minutes: null, opens_at: null, closes_at: '' }, timed).settings,
+    { time_limit_minutes: null, opens_at: null, closes_at: null });
 });
 
 // courseStore.updateAssignmentSettings
@@ -51,10 +79,13 @@ test('courseStore updateAssignmentSettings: sets only the named settings', () =>
     const course = store.createCourse({ github_org: 'org' });
     const a = store.createAssignment({ course_id: course.id, template_repo: 'hw1', repo_prefix: 'hw1' });
     assert.equal(a.workspace_only, 0);
+    assert.equal(a.time_limit_minutes, null);
     let updated = store.updateAssignmentSettings(a.id, { workspace_only: true });
     assert.equal(updated.workspace_only, 1);
-    updated = store.updateAssignmentSettings(a.id, {});
+    updated = store.updateAssignmentSettings(a.id, { time_limit_minutes: 45, opens_at: '2027-01-10T09:00:00.000Z', closes_at: '2027-01-10T10:00:00.000Z' });
     assert.equal(updated.workspace_only, 1);
+    assert.equal(updated.time_limit_minutes, 45);
+    assert.equal(updated.closes_at, '2027-01-10T10:00:00.000Z');
     assert.throws(() => store.updateAssignmentSettings(999, { workspace_only: true }), { code: 'NOT_FOUND' });
   } finally {
     for (const suffix of ['', '-wal', '-shm']) { try { unlinkSync(dbPath + suffix); } catch {} }
@@ -63,8 +94,8 @@ test('courseStore updateAssignmentSettings: sets only the named settings', () =>
 
 // setupRepo
 
-test('setupRepo: adds the student at the given permission', async () => {
-  for (const [permission, expected] of [['pull', [['alice', 'pull'], ['ta', 'push']]], ['push', [['alice', 'push'], ['ta', 'push']]]]) {
+test('setupRepo: adds the student at the given permission, or not at all for none', async () => {
+  for (const [permission, expected] of [['pull', [['alice', 'pull'], ['ta', 'push']]], ['none', [['ta', 'push']]]]) {
     const calls = [];
     await setupRepo(mockGithub({ addCollaborator: async (o, r, user, perm) => { calls.push([user, perm]); } }), {
       org: 'org', templateOwner: 'org', templateRepo: 'hw1', repoPrefix: 'hw1',
@@ -105,8 +136,8 @@ const PEOPLE = [
   { github_user: 'carol', role: 'Student', repo_url: null },
 ];
 
-function makeHandler({ assignment, githubClient, people = PEOPLE }) {
-  const row = { id: 5, course_id: 1, template_repo: 'hw1', repo_prefix: 'hw1', status: 'PUBLISHED', workspace_only: 0, ...assignment };
+function makeHandler({ assignment, githubClient, people = PEOPLE, isAttemptEnded }) {
+  const row = { id: 5, course_id: 1, template_repo: 'hw1', repo_prefix: 'hw1', status: 'PUBLISHED', workspace_only: 0, opens_at: null, closes_at: null, time_limit_minutes: null, ...assignment };
   const noop = () => {};
   const handler = new CourseHandler({
     adminUsernames: new Set([ADMIN]),
@@ -126,6 +157,7 @@ function makeHandler({ assignment, githubClient, people = PEOPLE }) {
     getAssignmentWithCourse: () => ({ ...row, github_org: 'org', solution_github_user: 'Sol', archived_at: null }),
     setCourseCollaborators: noop,
     githubClient,
+    ...(isAttemptEnded && { isAttemptEnded }),
   });
   return { handler, row };
 }
@@ -157,9 +189,9 @@ test('settings: non-admins get 403 and nothing changes', async () => {
 test('settings: an invalid body is a 400 that says why', async () => {
   const { handler } = makeHandler({ githubClient: mockGithub() });
   const { res: r, out } = res();
-  await handler.assignmentSettings()(req({ body: { workspace_only: 'yes' } }), r);
+  await handler.assignmentSettings()(req({ body: { time_limit_minutes: 60 } }), r);
   assert.equal(out.status, 400);
-  assert.match(out.body.error, /workspace_only/);
+  assert.match(out.body.error, /open and a close/);
 });
 
 test('settings: turning workspace-only on downgrades students with write access to read, but not the solution user', async () => {
@@ -219,6 +251,28 @@ test('settings: a closed assignment and an unchanged setting do not touch GitHub
     assert.equal(out.body.sync, null);
     assert.equal(touched, false);
   }
+});
+
+test('settings: making an assignment timed removes students who have not finished, and their invitations', async () => {
+  const removed = [];
+  const deleted = [];
+  const { handler } = makeHandler({
+    isAttemptEnded: (id, user) => user === 'bob',
+    githubClient: mockGithub({
+      getCollaboratorPermission: async (o, repo, user) => user === 'alice' ? 'none' : 'write',
+      listRepoInvitations: async (o, repo) => repo === 'hw1-alice' ? [{ id: 3, invitee: { login: 'alice' } }] : [],
+      deleteRepoInvitation: async (o, repo, id) => { deleted.push(id); },
+      removeCollaborator: async (o, repo, user) => { removed.push(user); },
+      addCollaborator: async (o, repo, user, perm) => { removed.push(`${user}:${perm}`); },
+    }),
+  });
+  const { res: r, out } = res();
+  await handler.assignmentSettings()(req({ body: { time_limit_minutes: 60, opens_at: '2027-01-10T09:00Z', closes_at: '2027-01-10T12:00Z' } }), r);
+  assert.equal(out.status, 200);
+  assert.deepEqual(deleted, [3]);
+  // alice: invite deleted, no collaborator to remove; bob finished: read; sol: untouched.
+  assert.deepEqual(removed.sort(), ['bob:pull']);
+  assert.deepEqual(out.body.sync.updated.map(u => [u.github_user, u.permission]).sort(), [['alice', 'none'], ['bob', 'pull']]);
 });
 
 test('settings: a GitHub failure for one student is reported, the others still change', async () => {

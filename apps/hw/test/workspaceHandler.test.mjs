@@ -20,7 +20,7 @@ function git(cwd, ...args) {
 }
 
 // A bare "GitHub" repo for alice plus a workspace root and store.
-function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser = null, archivedAt = null } = {}) {
+function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser = null, archivedAt = null, assignmentExtra = {}, handlerOptions = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hw-ws-test-'));
   const remotes = path.join(root, 'remotes');
   const seed = path.join(root, 'seed');
@@ -43,7 +43,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
 
   const assignment = {
     id: 7, course_id: 3, status, repo_prefix: 'hw1', template_repo: 'hw1-template',
-    github_org: ORG, solution_github_user: solutionUser, archived_at: archivedAt,
+    github_org: ORG, solution_github_user: solutionUser, archived_at: archivedAt, ...assignmentExtra,
   };
   const runs = [];
   const programRuns = [];
@@ -75,6 +75,7 @@ function setup({ status = 'PUBLISHED', editable = ['src/Q1.java'], solutionUser 
         { name: 'adds', status: passed ? 'passed' : 'failed', message: passed ? null : 'expected 3' },
       ] }] }], run_error: null };
     },
+    ...handlerOptions,
   });
   return { root, bare, handler, assignment, runs, programRuns, feedbackCalls, wsDir: path.join(root, 'workspaces', '7', STUDENT) };
 }
@@ -586,5 +587,186 @@ test('activity rejects a body without rows', async () => {
   try {
     const res = await call(ctx.handler.activity(), { method: 'POST', url: `${base}/activity`, body: { typed: 5 } });
     assert.equal(res.status, 400);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+// Timed assignments
+
+function memoryAttempts() {
+  const attempts = new Map();
+  const overrides = new Map();
+  const k = ({ assignment_id, github_user }) => `${assignment_id}/${github_user.toLowerCase()}`;
+  return {
+    attempts, overrides,
+    get: key => attempts.get(k(key)) ?? null,
+    start: a => { if (!attempts.has(k(a))) attempts.set(k(a), { ...a, submitted_at: null, submit_sha: null, submit_error: null, submit_tries: 0 }); return attempts.get(k(a)); },
+    override: key => overrides.get(k(key)) ?? null,
+    submit: ({ submitted_at, submit_sha, ...key }) => { const a = attempts.get(k(key)); if (!a || a.submitted_at) return false; Object.assign(a, { submitted_at, submit_sha }); return true; },
+    fail: ({ error, ...key }) => { const a = attempts.get(k(key)); a.submit_error = error; a.submit_tries++; },
+    listDue: ({ before, maxTries }) => [...attempts.values()].filter(a => !a.submitted_at && a.ends_at <= before && a.submit_tries < maxTries),
+  };
+}
+
+const T0 = Date.parse('2027-01-10T09:00:00.000Z');
+const TIMED = { opens_at: '2027-01-10T09:00:00.000Z', closes_at: '2027-01-10T12:00:00.000Z', time_limit_minutes: 60 };
+
+function timedSetup({ now = T0 + 5 * 60_000 } = {}) {
+  const clock = { now };
+  const attempts = memoryAttempts();
+  const ended = [];
+  const ctx = setup({
+    assignmentExtra: TIMED,
+    handlerOptions: { attempts, now: () => clock.now, onAttemptEnded: async (id, user) => { ended.push([id, user]); } },
+  });
+  return { ...ctx, clock, attempts, ended };
+}
+
+test('timed: before Start only status and start work, and status says when it ends', async () => {
+  const ctx = timedSetup();
+  try {
+    let res = await call(ctx.handler.status(), { url: base });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.timed.phase, 'ready');
+    assert.equal(res.body.timed.limitMinutes, 60);
+    assert.equal(res.body.writable, false);
+    for (const [fn, method, url] of [[ctx.handler.clone(), 'POST', '/clone'], [ctx.handler.tree(), 'GET', '/tree'], [ctx.handler.file(), 'GET', '/file?path=src/Q1.java'], [ctx.handler.submit(), 'POST', '/submit']]) {
+      res = await call(fn, { method, url: `${base}${url}` });
+      assert.equal(res.status, 403, url);
+      assert.equal(res.body.phase, 'ready');
+    }
+    // An admin can look (there's nothing to see before the student starts).
+    res = await call(ctx.handler.status(), { url: `${base}?user=${STUDENT}`, user: 'boss' });
+    assert.equal(res.status, 200);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: Start clones, starts the clock once, and the workspace becomes writable', async () => {
+  const ctx = timedSetup();
+  try {
+    let res = await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.timed.phase, 'in_progress');
+    assert.equal(res.body.timed.endsAt, '2027-01-10T10:05:00.000Z');
+    assert.equal(res.body.timed.remainingMs, 60 * 60_000);
+    assert.ok(fs.existsSync(path.join(ctx.wsDir, '.git')));
+    ctx.clock.now += 60_000;
+    res = await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    assert.equal(res.body.timed.endsAt, '2027-01-10T10:05:00.000Z', 'starting again changes nothing');
+    res = await call(ctx.handler.status(), { url: base });
+    assert.equal(res.body.writable, true);
+    res = await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    assert.equal(res.status, 200);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: Start is refused before the window opens and after it closes', async () => {
+  for (const [now, phase] of [[T0 - 1000, 'not_open'], [Date.parse(TIMED.closes_at), 'closed']]) {
+    const ctx = timedSetup({ now });
+    try {
+      const res = await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.phase, phase);
+      assert.equal(ctx.attempts.attempts.size, 0);
+    } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+  }
+});
+
+test('timed: an override gives more time, past the close', async () => {
+  const ctx = timedSetup({ now: Date.parse('2027-01-10T11:30:00.000Z') });
+  try {
+    ctx.attempts.overrides.set(`7/${STUDENT}`, { time_limit_minutes: 90 });
+    const res = await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    // 90 minutes from 11:30, within the close moved 30 minutes to 12:30.
+    assert.equal(res.body.timed.endsAt, '2027-01-10T12:30:00.000Z');
+    assert.equal(res.body.timed.closesAt, '2027-01-10T12:30:00.000Z');
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: after the end saves are taken during the grace period only, and commit is refused', async () => {
+  const ctx = timedSetup();
+  try {
+    await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    ctx.clock.now = Date.parse('2027-01-10T10:05:05.000Z');
+    let res = await call(ctx.handler.status(), { url: base });
+    assert.equal(res.body.timed.phase, 'ended');
+    assert.equal(res.body.timed.submitting, true);
+    assert.equal(res.body.writable, false);
+    res = await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    assert.equal(res.status, 200, 'within the grace period');
+    res = await call(ctx.handler.commit(), { method: 'POST', url: `${base}/commit`, body: { message: 'late' } });
+    assert.equal(res.status, 403);
+    assert.match(res.body.error, /time .* is up/);
+    ctx.clock.now = Date.parse('2027-01-10T10:05:20.000Z');
+    res = await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { later }\n' } });
+    assert.equal(res.status, 403);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: the sweep commits saved work once the time and grace are up, then grants access', async () => {
+  const ctx = timedSetup();
+  try {
+    await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    fs.writeFileSync(path.join(ctx.wsDir, 'src', 'Q1Test.java'), 'class Q1Test { tampered }\n');
+    ctx.clock.now = Date.parse('2027-01-10T10:05:10.000Z');
+    assert.deepEqual(await ctx.handler.submitDueAttempts(), [], 'still in the grace period');
+    ctx.clock.now = Date.parse('2027-01-10T10:05:20.000Z');
+    const results = await ctx.handler.submitDueAttempts();
+    assert.deepEqual(results, [{ assignment_id: 7, github_user: STUDENT }]);
+    assert.equal(git(ctx.bare, 'log', '-1', '--format=%s %an'), `Auto-submit at time limit ${STUDENT}`);
+    assert.equal(git(ctx.bare, 'show', 'HEAD:src/Q1.java'), 'class Q1 { add }');
+    assert.equal(git(ctx.bare, 'show', 'HEAD:src/Q1Test.java'), 'class Q1Test {}');
+    const attempt = ctx.attempts.get({ assignment_id: 7, github_user: STUDENT });
+    assert.equal(attempt.submit_sha, git(ctx.bare, 'rev-parse', 'HEAD'));
+    assert.deepEqual(ctx.ended, [[7, STUDENT]]);
+    assert.deepEqual(await ctx.handler.submitDueAttempts(), [], 'only once');
+    const res = await call(ctx.handler.status(), { url: base });
+    assert.equal(res.body.timed.submittedAt, '2027-01-10T10:05:20.000Z');
+    assert.equal(res.body.timed.submitting, false);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: a failed push is recorded and retried by the next sweep', async () => {
+  const ctx = timedSetup();
+  try {
+    await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    const moved = `${ctx.bare}.away`;
+    fs.renameSync(ctx.bare, moved);
+    ctx.clock.now = Date.parse('2027-01-10T10:06:00.000Z');
+    const [failed] = await ctx.handler.submitDueAttempts();
+    assert.ok(failed.error);
+    const attempt = ctx.attempts.get({ assignment_id: 7, github_user: STUDENT });
+    assert.equal(attempt.submitted_at, null);
+    assert.equal(attempt.submit_tries, 1);
+    fs.renameSync(moved, ctx.bare);
+    assert.deepEqual(await ctx.handler.submitDueAttempts(), [{ assignment_id: 7, github_user: STUDENT }]);
+    assert.equal(git(ctx.bare, 'show', 'HEAD:src/Q1.java'), 'class Q1 { add }');
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: Submit now ends the attempt early', async () => {
+  const ctx = timedSetup();
+  try {
+    await call(ctx.handler.start(), { method: 'POST', url: `${base}/start` });
+    await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { add }\n' } });
+    let res = await call(ctx.handler.submit(), { method: 'POST', url: `${base}/submit` });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.timed.phase, 'ended');
+    assert.equal(git(ctx.bare, 'log', '-1', '--format=%s'), 'Submit');
+    res = await call(ctx.handler.submit(), { method: 'POST', url: `${base}/submit` });
+    assert.equal(res.status, 409);
+    res = await call(ctx.handler.saveFile(), { method: 'PUT', url: `${base}/file?path=src/Q1.java`, body: { content: 'class Q1 { more }\n' } });
+    assert.equal(res.status, 403);
+  } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
+});
+
+test('timed: the solution user is never timed', async () => {
+  const ctx = timedSetup();
+  try {
+    ctx.assignment.solution_github_user = STUDENT;
+    const res = await call(ctx.handler.status(), { url: base });
+    assert.equal(res.body.timed, null);
+    assert.equal(res.body.writable, true);
   } finally { fs.rmSync(ctx.root, { recursive: true, force: true }); }
 });

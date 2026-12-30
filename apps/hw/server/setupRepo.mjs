@@ -34,7 +34,8 @@ export async function setupRepo(github, {
 
     // ADD_COLLABORATORS
     currentStep = STEPS.ADD_COLLABORATORS;
-    await github.addCollaborator(org, repoName, githubUser, studentPermission);
+    // 'none': a timed assignment, where access comes once the attempt ends.
+    if (studentPermission !== 'none') await github.addCollaborator(org, repoName, githubUser, studentPermission);
     for (const collaborator of collaborators) {
       try {
         await github.addCollaborator(org, repoName, collaborator, 'push');

@@ -60,9 +60,13 @@ export class View {
       return `<div class="invite-notice">The workspace works now. To push from your own computer or see the repo on GitHub, <a href="${escapeHtml(invite.url)}" target="_blank" rel="noopener">accept the GitHub invitation</a>.</div>`;
     }
 
-    // Workspace-only assignments are done in the workspace, so a GitHub
-    // invitation (for read access) isn't worth nagging about.
+    // Workspace-only and timed assignments are done in the workspace, so a
+    // GitHub invitation (for read access) isn't worth nagging about.
     function modeNote(a) {
+      if (a.time_limit_minutes) {
+        const at = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        return `<div class="mode-note"><strong>Timed:</strong> ${a.time_limit_minutes} minutes, between ${escapeHtml(at(a.opens_at))} and ${escapeHtml(at(a.closes_at))}. Open the workspace and press Start when you're ready; your repo on GitHub opens once your time is up. Pasting code from outside the workspace is turned off.</div>`;
+      }
       if (a.workspace_only) return '<div class="mode-note">Work on this assignment in the workspace. Pushing from your own computer is turned off, and so is pasting code from outside the workspace.</div>';
       return '';
     }
@@ -77,7 +81,7 @@ export class View {
       const btn = showAccept
         ? `<button class="accept-btn" data-assignment-id="${a.id}">Accept</button>`
         : '';
-      return `<li class="assignment-item" data-assignment-id="${a.id}">${label} ${badge} ${links ? `${links} ` : ''}${btn}${modeNote(a)}${a.workspace_only ? '' : inviteNotice(a.invite)}</li>`;
+      return `<li class="assignment-item" data-assignment-id="${a.id}">${label} ${badge} ${links ? `${links} ` : ''}${btn}${modeNote(a)}${a.workspace_only || a.time_limit_minutes ? '' : inviteNotice(a.invite)}</li>`;
     }
 
     const availableHtml = available.length

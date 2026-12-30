@@ -10,6 +10,7 @@ import { findMainClasses as defaultFindMainClasses, checkRunInput } from '../../
 import { testDelta, summarize } from '../../testDelta.mjs';
 import { runGit } from '../../git.mjs';
 import { saveDiff } from '../../saveDiff.mjs';
+import { isTimed, attemptPhase, computeEndsAt, effectiveClose, effectiveLimitMinutes, acceptsSaves, SUBMIT_GRACE_MS } from '../../attemptTiming.mjs';
 
 const GIT_TIMEOUT_MS = 2 * 60 * 1000;
 const GITHUB_USER = /^[A-Za-z0-9-]+$/;
@@ -17,6 +18,8 @@ const SOLUTION_REFRESH_MS = 5 * 60 * 1000;
 const FEEDBACK_TTL_MS = 60 * 1000;
 const MAX_COMMITS = 50;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
+// The auto-submit sweep gives up on an attempt after this many failures.
+const MAX_SUBMIT_TRIES = 20;
 
 // Edit activity reports (POST .../workspace/activity). The workspace sends
 // what piled up since its last report, at least every minute.
@@ -128,6 +131,7 @@ export class WorkspaceHandler {
     getAssignmentWithCourse, getAcceptance, workspaceStore, workspacesDir, isAdmin = () => false,
     remoteUrl, secret = null, editableFiles, authorEmail, runTests, runMain = null, findMainClasses = defaultFindMainClasses,
     listFeedback = null, maxConcurrentRuns = 2,
+    attempts = null, onAttemptEnded = null, now = () => Date.now(),
   }) {
     this._getAssignmentWithCourse = getAssignmentWithCourse;
     this._getAcceptance = getAcceptance;
@@ -146,9 +150,14 @@ export class WorkspaceHandler {
     this._solutionFetchedAt = new Map(); // assignmentId -> ms
     this._listFeedback = listFeedback; // async (org, repo, prUrl) -> { reviews, comments }
     this._feedbackCache = new Map(); // ws.key -> { data, expires }
+    // Timed assignments: { get, start, override, submit, fail, listDue } over
+    // the course store's attempts and time overrides.
+    this._attempts = attempts;
+    this._onAttemptEnded = onAttemptEnded; // async (assignmentId, githubUser) -> grants repo access
+    this._now = now;
   }
 
-  status()    { return this._wrap((req, res, ws) => this._status(req, res, ws)); }
+  status()    { return this._wrap((req, res, ws) => this._status(req, res, ws), { beforeStart: true }); }
   clone()     { return this._wrap((req, res, ws) => this._clone(req, res, ws)); }
   pull()      { return this._wrap((req, res, ws) => this._pull(req, res, ws)); }
   tree()      { return this._wrap((req, res, ws) => this._tree(req, res, ws)); }
@@ -165,11 +174,18 @@ export class WorkspaceHandler {
   diff()      { return this._wrap((req, res, ws) => this._diff(req, res, ws)); }
   baseFile()  { return this._wrap((req, res, ws) => this._baseFile(req, res, ws)); }
   activity()  { return this._wrap((req, res, ws) => this._activity(req, res, ws)); }
+  start()     { return this._wrap((req, res, ws) => this._start(req, res, ws), { beforeStart: true }); }
+  submit()    { return this._wrap((req, res, ws) => this._submit(req, res, ws)); }
 
-  _wrap(fn) {
+  // beforeStart: the route works before a timed assignment is started (only
+  // status and start do, so nothing of the assignment is seen early).
+  _wrap(fn, { beforeStart = false } = {}) {
     return async (req, res) => {
       try {
         const ws = this._workspace(req);
+        if (ws.timing?.gated && !beforeStart) {
+          throw new HttpError(403, 'press Start to begin this timed assignment', { phase: ws.timing.phase });
+        }
         await fn(req, res, ws);
       } catch (err) {
         const status = err instanceof HttpError || err instanceof RepoPathError ? err.status
@@ -206,11 +222,21 @@ export class WorkspaceHandler {
     if (asAdmin && !this._isAdmin(req)) throw new HttpError(403, 'forbidden');
     const githubUser = asAdmin ? target : req.user?.github_username;
     if (!githubUser || !GITHUB_USER.test(githubUser)) throw new HttpError(403, 'forbidden');
+    return this._buildWorkspace(assignmentId, githubUser, { asAdmin, user: req.user, seesArchived: this._isAdmin(req) });
+  }
 
+  // The workspace of a student, for the auto-submit sweep (no request).
+  _workspaceFor(assignmentId, githubUser) {
+    return this._buildWorkspace(assignmentId, githubUser, {
+      asAdmin: false, user: { github_username: githubUser, sub: 0 }, seesArchived: true,
+    });
+  }
+
+  _buildWorkspace(assignmentId, githubUser, { asAdmin, user, seesArchived }) {
     const assignment = this._getAssignmentWithCourse(assignmentId);
     const isSolutionUser = isSameGithubUser(assignment?.solution_github_user, githubUser);
     // An archived course is hidden from everyone but admins.
-    const visible = assignment && (!assignment.archived_at || this._isAdmin(req)) && (
+    const visible = assignment && (!assignment.archived_at || seesArchived) && (
       ['PUBLISHED', 'LOCKED', 'SOLUTION'].includes(assignment.status)
       || (assignment.status === 'PREVIEW' && isSolutionUser));
     if (!visible) throw new HttpError(404, 'assignment not found');
@@ -218,11 +244,14 @@ export class WorkspaceHandler {
     const acceptance = this._getAcceptance({ assignment_id: assignmentId, github_user: githubUser });
     if (!acceptance?.repo_url) throw new HttpError(asAdmin ? 404 : 403, asAdmin ? `${githubUser} has not accepted this assignment` : 'accept the assignment first');
 
+    const open = assignment.status === 'PUBLISHED' || (assignment.status === 'PREVIEW' && isSolutionUser);
+    const timing = isSolutionUser ? null : this._timing(assignment, githubUser, { asAdmin });
+    const writable = !asAdmin && open && (!timing || timing.phase === 'in_progress');
     return {
       assignmentId,
       courseId: assignment.course_id,
       githubUser,
-      user: req.user,
+      user,
       org: assignment.github_org,
       repo: `${assignment.repo_prefix}-${githubUser}`,
       templateRepo: assignment.template_repo,
@@ -231,11 +260,43 @@ export class WorkspaceHandler {
         ? `${assignment.repo_prefix}-${assignment.solution_github_user}` : null,
       status: assignment.status,
       asAdmin,
-      writable: !asAdmin && (assignment.status === 'PUBLISHED' || (assignment.status === 'PREVIEW' && isSolutionUser)),
+      writable,
+      // Saves (and activity) also land briefly after a timed attempt ends.
+      acceptsSaves: writable || (!asAdmin && open && !!timing && acceptsSaves(timing.attempt, this._now())),
+      timing,
       prUrl: acceptance.pr_url ?? null,
       repoUrl: acceptance.repo_url,
       dir: join(this._workspacesDir, String(assignmentId), githubUser),
       key: `${assignmentId}/${githubUser}`,
+    };
+  }
+
+  // A timed assignment's state for this student, or null when it isn't timed:
+  // { assignment, attempt, override, phase, gated, info } - info is what the
+  // workspace shows (times as ISO, remainingMs on the server's clock).
+  _timing(assignment, githubUser, { asAdmin }) {
+    if (!isTimed(assignment) || !this._attempts) return null;
+    const key = { assignment_id: assignment.id, github_user: githubUser };
+    const attempt = this._attempts.get(key);
+    const override = this._attempts.override(key);
+    const now = this._now();
+    const phase = attemptPhase(assignment, attempt, override, now);
+    return {
+      assignment, attempt, override, phase,
+      gated: !asAdmin && !attempt,
+      info: {
+        phase,
+        opensAt: assignment.opens_at,
+        closesAt: new Date(effectiveClose(assignment, override)).toISOString(),
+        limitMinutes: effectiveLimitMinutes(assignment, override),
+        startedAt: attempt?.started_at ?? null,
+        endsAt: attempt?.ends_at ?? null,
+        remainingMs: attempt && !attempt.submitted_at ? Math.max(0, Date.parse(attempt.ends_at) - now) : null,
+        submittedAt: attempt?.submitted_at ?? null,
+        submitSha: attempt?.submit_sha ?? null,
+        // Until the sweep submits, the student's work isn't committed yet.
+        submitting: !!attempt && !attempt.submitted_at && phase === 'ended',
+      },
     };
   }
 
@@ -244,7 +305,9 @@ export class WorkspaceHandler {
   }
 
   _requireWritable(ws) {
-    if (!ws.writable) throw new HttpError(403, 'this assignment is locked');
+    if (ws.writable) return;
+    if (ws.timing && ws.timing.phase !== 'in_progress') throw new HttpError(403, 'your time for this assignment is up');
+    throw new HttpError(403, 'this assignment is locked');
   }
 
   async _git(ws, args) {
@@ -295,6 +358,7 @@ export class WorkspaceHandler {
       repo: ws.repo, repoUrl: ws.repoUrl, assignmentStatus: ws.status, writable: ws.writable && editableFiles.length > 0,
       locked: !ws.writable && !ws.asAdmin, asAdmin: ws.asAdmin, githubUser: ws.githubUser,
       editableFiles, solutionAvailable: !!ws.solutionRepo,
+      timed: ws.timing?.info ?? null,
     };
     if (!existsSync(join(ws.dir, '.git'))) return this._json(res, 200, { ...base, cloned: false });
 
@@ -327,6 +391,11 @@ export class WorkspaceHandler {
 
   async _clone(req, res, ws) {
     const reset = new URL(req.url, 'http://localhost').searchParams.get('reset') === 'true';
+    await this._cloneInto(ws, { reset });
+    this._json(res, 200, { cloned: true });
+  }
+
+  async _cloneInto(ws, { reset = false } = {}) {
     await this._lock(ws.key, async () => {
       if (existsSync(ws.dir)) {
         if (!reset) throw new HttpError(409, 'already cloned');
@@ -344,7 +413,78 @@ export class WorkspaceHandler {
       await this._git(ws, ['remote', 'set-url', 'origin', this._remoteUrl(ws.org, ws.repo, { auth: false })]);
       this._store.recordClone({ assignment_id: ws.assignmentId, github_user: ws.githubUser });
     });
-    this._json(res, 200, { cloned: true });
+  }
+
+  // Starts the student's timed attempt (once; again is a no-op), cloning
+  // first so a failed clone costs no time.
+  async _start(req, res, ws) {
+    if (!ws.timing) throw new HttpError(400, 'this assignment is not timed');
+    if (ws.asAdmin) throw new HttpError(403, 'only the student can start their attempt');
+    const { phase, assignment, override } = ws.timing;
+    if (phase === 'not_open') throw new HttpError(403, 'this assignment has not opened yet', { phase });
+    if (phase === 'closed') throw new HttpError(403, 'this assignment has closed', { phase });
+    if (!ws.timing.attempt) {
+      if (!existsSync(join(ws.dir, '.git'))) await this._cloneInto(ws);
+      const now = this._now();
+      this._attempts.start({
+        assignment_id: ws.assignmentId, github_user: ws.githubUser,
+        started_at: new Date(now).toISOString(),
+        ends_at: new Date(computeEndsAt(assignment, override, now)).toISOString(),
+      });
+    }
+    const fresh = this._workspaceFor(ws.assignmentId, ws.githubUser);
+    this._json(res, 200, { started: true, timed: fresh.timing.info });
+  }
+
+  // Ends the student's attempt now, committing their saved work.
+  async _submit(req, res, ws) {
+    if (!ws.timing) throw new HttpError(400, 'this assignment is not timed');
+    if (ws.asAdmin) throw new HttpError(403, 'only the student can submit');
+    if (ws.timing.phase !== 'in_progress') throw new HttpError(409, 'this attempt has already ended');
+    await this._submitAttempt(ws, 'Submit');
+    const fresh = this._workspaceFor(ws.assignmentId, ws.githubUser);
+    this._json(res, 200, { submitted: true, timed: fresh.timing.info });
+  }
+
+  // Commits and pushes the saved editable files, marks the attempt submitted
+  // and gives the student read access to their repo. Throws on failure.
+  async _submitAttempt(ws, message) {
+    let sha = null;
+    if (existsSync(join(ws.dir, '.git'))) {
+      const editable = await this._editableSet(ws);
+      const email = await this._authorEmail(ws.githubUser);
+      const result = await this._lock(ws.key, () => this._commitAndPush(ws, { editable, email, message }));
+      sha = result.sha;
+      if (result.committed) this._store.recordCommit({ assignment_id: ws.assignmentId, github_user: ws.githubUser, sha });
+    }
+    this._attempts.submit({
+      assignment_id: ws.assignmentId, github_user: ws.githubUser,
+      submitted_at: new Date(this._now()).toISOString(), submit_sha: sha,
+    });
+    try {
+      await this._onAttemptEnded?.(ws.assignmentId, ws.githubUser);
+    } catch (err) {
+      // The submission stands; resend-invites can grant access later.
+      console.error(`[attempts] ${ws.key}: granting repo access: ${this._mask(err.message)}`);
+    }
+  }
+
+  // Submits every attempt whose time (and grace) is up. For a timer.
+  async submitDueAttempts() {
+    if (!this._attempts) return [];
+    const before = new Date(this._now() - SUBMIT_GRACE_MS).toISOString();
+    const results = [];
+    for (const a of this._attempts.listDue({ before, maxTries: MAX_SUBMIT_TRIES })) {
+      try {
+        await this._submitAttempt(this._workspaceFor(a.assignment_id, a.github_user), 'Auto-submit at time limit');
+        results.push({ assignment_id: a.assignment_id, github_user: a.github_user });
+      } catch (err) {
+        const error = this._mask(err.message);
+        this._attempts.fail({ assignment_id: a.assignment_id, github_user: a.github_user, error });
+        results.push({ assignment_id: a.assignment_id, github_user: a.github_user, error });
+      }
+    }
+    return results;
   }
 
   async _pull(req, res, ws) {
@@ -409,7 +549,7 @@ export class WorkspaceHandler {
 
   async _saveFile(req, res, ws) {
     this._requireCloned(ws);
-    this._requireWritable(ws);
+    if (!ws.acceptsSaves) this._requireWritable(ws);
     const relPath = new URL(req.url, 'http://localhost').searchParams.get('path') ?? '';
     const normalized = await this._requireEditable(ws, relPath);
     const body = await readJson(req);
@@ -441,7 +581,7 @@ export class WorkspaceHandler {
   // late report never shows the student an error.
   async _activity(req, res, ws) {
     const body = await readJson(req);
-    if (ws.asAdmin || !ws.writable) return this._json(res, 200, { recorded: 0 });
+    if (ws.asAdmin || !ws.acceptsSaves) return this._json(res, 200, { recorded: 0 });
     const rows = parseActivityRows(body, { editable: await this._editableSet(ws) });
     if (rows.length) this._store.addActivity({ assignment_id: ws.assignmentId, github_user: ws.githubUser, rows });
     this._json(res, 200, { recorded: rows.length });
@@ -643,24 +783,32 @@ export class WorkspaceHandler {
     const editable = await this._editableSet(ws);
     const email = await this._authorEmail(ws.githubUser);
 
-    const sha = await this._lock(ws.key, async () => {
-      await this._restoreNonEditable(ws, editable);
-      const changed = (await this._changes(ws)).map(c => c.path).filter(p => editable.has(p));
-      if (changed.length === 0) throw new HttpError(400, 'nothing to commit');
-      await this._git(ws, ['add', '--', ...changed]);
-      await this._git(ws, [
-        '-c', `user.name=${ws.githubUser}`, '-c', `user.email=${email}`,
-        'commit', '--quiet', '-m', message,
-      ]);
-      await this._pullRebase(ws);
-      const branch = await this._branch(ws);
-      await this._git(ws, ['push', '--quiet', this._remoteUrl(ws.org, ws.repo, { auth: true }), `HEAD:${branch}`]);
-      return (await this._git(ws, ['rev-parse', 'HEAD'])).trim();
-    });
+    const { sha } = await this._lock(ws.key, () => this._commitAndPush(ws, { editable, email, message, requireChanges: true }));
     this._store.recordCommit({ assignment_id: ws.assignmentId, github_user: ws.githubUser, sha });
     this._json(res, 200, { committed: true, sha });
   }
 }
+
+// Under the workspace lock: commits the changed editable files as the student
+// and pushes. With nothing changed it still pushes, since an earlier commit
+// may not have reached GitHub (e.g. a failed auto-submit being retried), and
+// returns committed: false; with requireChanges it's a 400 instead.
+WorkspaceHandler.prototype._commitAndPush = async function (ws, { editable, email, message, requireChanges = false }) {
+  await this._restoreNonEditable(ws, editable);
+  const changed = (await this._changes(ws)).map(c => c.path).filter(p => editable.has(p));
+  if (changed.length === 0 && requireChanges) throw new HttpError(400, 'nothing to commit');
+  if (changed.length > 0) {
+    await this._git(ws, ['add', '--', ...changed]);
+    await this._git(ws, [
+      '-c', `user.name=${ws.githubUser}`, '-c', `user.email=${email}`,
+      'commit', '--quiet', '-m', message,
+    ]);
+  }
+  await this._pullRebase(ws);
+  const branch = await this._branch(ws);
+  await this._git(ws, ['push', '--quiet', this._remoteUrl(ws.org, ws.repo, { auth: true }), `HEAD:${branch}`]);
+  return { sha: (await this._git(ws, ['rev-parse', 'HEAD'])).trim(), committed: changed.length > 0 };
+};
 
 async function readJson(req) {
   const chunks = [];

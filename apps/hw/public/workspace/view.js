@@ -31,6 +31,77 @@ export class WorkspaceView {
     this._content.innerHTML = `<div class="center-msg"><p class="${error ? 'error-msg' : ''}">${escapeHtml(text)}</p></div>`;
   }
 
+  // Before a timed assignment is started: when it opens, how long it lasts,
+  // and Start (which takes a second click, so it can't start by accident).
+  renderTimedGate(timed, onStart) {
+    const at = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const limit = `${timed.limitMinutes} minute${timed.limitMinutes === 1 ? '' : 's'}`;
+    const body = {
+      not_open: `<p>This is a timed assignment. It opens <strong>${escapeHtml(at(timed.opensAt))}</strong>, and you'll have ${limit} from when you press Start.</p>`,
+      ready: `<p>This is a timed assignment. You'll have <strong>${limit}</strong> from when you press Start, ending at <strong>${escapeHtml(at(timed.closesAt))}</strong> at the latest.</p>
+        <p>The timer keeps running if you close this page. When time is up, your saved work is committed for you.</p>
+        <button id="start-btn" class="primary-btn">Start</button>
+        <p id="start-error" class="error-msg"></p>`,
+      closed: `<p>This timed assignment closed ${escapeHtml(at(timed.closesAt))}.</p>`,
+    }[timed.phase] ?? '';
+    this._content.innerHTML = `<div class="center-msg timed-gate">${body}</div>`;
+    const btn = document.getElementById('start-btn');
+    if (!btn) return;
+    let armed = false;
+    btn.addEventListener('click', async () => {
+      if (!armed) {
+        armed = true;
+        btn.textContent = `Start now: ${limit} begins`;
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+      try {
+        await onStart();
+      } catch (err) {
+        btn.disabled = false;
+        armed = false;
+        btn.textContent = 'Start';
+        document.getElementById('start-error').textContent = err.message;
+      }
+    });
+  }
+
+  // The countdown in the toolbar, or null to hide it. level: '', 'warn' or 'urgent'.
+  renderTimer(text, level = '') {
+    const el = document.getElementById('timer');
+    if (!el) return;
+    el.hidden = text === null;
+    el.textContent = text ?? '';
+    el.className = `timer-pill${level ? ` ${level}` : ''}`;
+  }
+
+  // "Submit now", for a running timed attempt. Takes a second click.
+  showSubmitNow(onSubmit) {
+    const btn = document.getElementById('submit-btn');
+    if (!btn) return;
+    btn.hidden = !onSubmit;
+    if (!onSubmit) return;
+    let timer = null;
+    btn.onclick = async () => {
+      if (!timer) {
+        btn.textContent = 'Click again to end and submit';
+        timer = setTimeout(() => { timer = null; btn.textContent = 'Submit now'; }, 5000);
+        return;
+      }
+      clearTimeout(timer);
+      btn.disabled = true;
+      btn.textContent = 'Submitting…';
+      try {
+        await onSubmit();
+      } finally {
+        timer = null;
+        btn.disabled = false;
+        btn.textContent = 'Submit now';
+      }
+    };
+  }
+
   renderNotCloned({ asAdmin = false } = {}, onClone) {
     this._content.innerHTML = `<div class="center-msg">
       <p>${asAdmin
@@ -70,7 +141,9 @@ export class WorkspaceView {
         <span class="spacer"></span>
         <span id="sync-status" class="status-pill"></span>
         <button id="pull-btn" hidden>Pull</button>
+        <span id="timer" class="timer-pill" role="timer" aria-live="off" hidden></span>
         <button id="commit-btn">Commit &amp; push</button>
+        <button id="submit-btn" class="primary-btn" hidden>Submit now</button>
       </div>
       <div id="notice"></div>
       <div class="workspace">
@@ -276,7 +349,7 @@ export class WorkspaceView {
     document.getElementById('save-btn').disabled = !dirty;
   }
 
-  renderSyncStatus({ writable, locked, asAdmin = false, changes, behind, editableCount }) {
+  renderSyncStatus({ writable, locked, asAdmin = false, changes, behind, editableCount, timeUp = false }) {
     const pill = document.getElementById('sync-status');
     const pull = document.getElementById('pull-btn');
     const commit = document.getElementById('commit-btn');
@@ -286,7 +359,7 @@ export class WorkspaceView {
       pill.textContent = changes > 0 ? `Admin view — ${changes} uncommitted file${changes === 1 ? '' : 's'}` : 'Admin view — read-only';
     } else if (locked) {
       pill.classList.add('locked');
-      pill.textContent = 'Locked — view and test only';
+      pill.textContent = timeUp ? 'Time is up — view and test only' : 'Locked — view and test only';
     } else if (editableCount === 0) {
       pill.classList.add('warn');
       pill.textContent = 'No editable files yet';

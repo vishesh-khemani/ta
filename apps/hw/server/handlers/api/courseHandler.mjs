@@ -70,7 +70,7 @@ const ALLOWED_TRANSITIONS = {
 };
 
 export class CourseHandler {
-  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived = () => { throw new Error('archiving not configured'); }, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null, updateAssignmentSettings = null }) {
+  constructor({ adminUsernames, getCourse, createCourse, listCourses, updateCourse, deleteCourse, setCourseArchived = () => { throw new Error('archiving not configured'); }, setCourseName, addCoursePerson, removeCoursePerson, getCoursePeople, listCourseRolesForUser = () => [], listAssignments, createAssignment, getAssignment, updateAssignment, deleteAssignment, getAssignmentPeople, listStudentAssignments, acceptAssignment, deleteAcceptance, getAcceptance, setAcceptanceUrls, getAssignmentWithCourse, setCourseCollaborators, setCanvasCourseId = null, githubClient = null, editableFiles = null, gradeUrl = null, updateAssignmentSettings = null, isAttemptEnded = () => false }) {
     this._admins = adminUsernames;
     this._getCourse = getCourse;
     this._createCourse = createCourse;
@@ -101,6 +101,7 @@ export class CourseHandler {
     this._editableFiles = editableFiles; // async (user, courseId, assignmentId) -> graded paths, from grade
     this._gradeUrl = gradeUrl;
     this._updateAssignmentSettings = updateAssignmentSettings;
+    this._isAttemptEnded = isAttemptEnded; // (assignmentId, githubUser) -> bool, for timed assignments
     this._repoInfoCache = new Map(); // assignmentId -> { data, fetchedAt }
     this._orgPolicyCache = new Map(); // org -> { policy, fetchedAt }
     this._orgPolicyWarned = new Set();
@@ -512,6 +513,7 @@ export class CourseHandler {
       if (!match) return a;
       const [, owner, repo] = match;
       const wanted = this._studentPermission(a, githubUser);
+      if (wanted === 'none') return a;
       try {
         const invitations = await this._githubClient.listRepoInvitations(owner, repo);
         const mine = invitations.filter(inv => isSameGithubUser(inv.invitee?.login, githubUser));
@@ -818,6 +820,8 @@ export class CourseHandler {
       if (!match) throw new Error(`invalid repo_url: ${repo_url}`);
       const [, owner, repo] = match;
       const wanted = this._studentPermission(assignment, github_user);
+      // A timed assignment's student gets access once their attempt ends.
+      if (wanted === 'none') return null;
       const [permission, invitations] = await Promise.all([
         this._githubClient.getCollaboratorPermission(owner, repo, github_user),
         this._githubClient.listRepoInvitations(owner, repo),
@@ -954,9 +958,10 @@ export class CourseHandler {
       const match = repo_url.match(/github\.com\/([^/]+)\/([^/]+)/);
       if (!match) throw new Error(`invalid repo_url: ${repo_url}`);
       const [, owner, repo] = match;
-      // Workspace-only assignments don't get write access back.
+      // Workspace-only and timed assignments don't get write access back.
       const wanted = this._studentPermission({ ...assignment, status: 'PUBLISHED' }, github_user);
-      await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
+      if (wanted === 'none') await this._githubClient.removeCollaborator(owner, repo, github_user);
+      else await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
       return { github_user };
     }));
 
@@ -1137,9 +1142,9 @@ export class CourseHandler {
     res.end(JSON.stringify({ assignment, ...(pointsSetupUrl && { pointsSetupUrl }) }));
   }
 
-  // Workspace only. Turning it on or off for an open assignment changes the
-  // access students should have, so their repos are brought in line (sync:
-  // { updated, failed }).
+  // Workspace-only and timing. Turning either on or off for an open
+  // assignment changes the access students should have, so their repos are
+  // brought in line (sync: { updated, failed }).
   async _assignmentSettingsHandler(req, res) {
     if (!this._isAdmin(req)) return this._forbidden(res);
     const segments = new URL(req.url, 'http://localhost').pathname.split('/');
@@ -1166,24 +1171,39 @@ export class CourseHandler {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: 'invalid_body' }));
     }
-    const { settings, error } = parseAssignmentSettings(body);
+    const { settings, error } = parseAssignmentSettings(body, existing);
     if (error) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error }));
     }
     const assignment = this._updateAssignmentSettings(id, settings);
-    const accessChanged = !!existing.workspace_only !== !!assignment.workspace_only;
+    const accessChanged = !!existing.workspace_only !== !!assignment.workspace_only
+      || !!existing.time_limit_minutes !== !!assignment.time_limit_minutes;
     const open = assignment.status === 'PUBLISHED' || assignment.status === 'PREVIEW';
     const sync = accessChanged && open && this._githubClient ? await this.syncStudentPermissions(assignment) : null;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ assignment, sync }));
   }
 
+  // Once a student's timed attempt ends they may read their repo (to see what
+  // was submitted, and later the feedback).
+  async grantAccessAfterAttempt(assignmentId, githubUser) {
+    if (!this._githubClient) return;
+    const assignment = this._getAssignment(assignmentId);
+    const repoUrl = this._getAcceptance({ assignment_id: assignmentId, github_user: githubUser })?.repo_url;
+    const match = repoUrl?.match(/github\.com\/([^/]+)\/([^/]+)/);
+    if (!assignment || !match) return;
+    const wanted = this._studentPermission(assignment, githubUser);
+    if (wanted !== 'none') await this._githubClient.addCollaborator(match[1], match[2], githubUser, wanted);
+  }
+
   // The access a student should have on their repo for this assignment (an
-  // assignments row), as 'push' | 'pull'.
+  // assignments row), as 'push' | 'pull' | 'none'.
   _studentPermission(assignment, githubUser) {
     const solution_github_user = this._getAssignmentWithCourse(assignment.id)?.solution_github_user ?? null;
-    return studentRepoPermission({ ...assignment, solution_github_user }, githubUser);
+    return studentRepoPermission({ ...assignment, solution_github_user }, githubUser, {
+      attemptEnded: !!assignment.time_limit_minutes && this._isAttemptEnded(assignment.id, githubUser),
+    });
   }
 
   // Sets every accepted student's repo access to what the assignment calls
@@ -1203,10 +1223,14 @@ export class CourseHandler {
       ]);
       const mine = invitations.filter(inv => isSameGithubUser(inv.invitee?.login, github_user));
       if (current === 'admin') return null; // an org owner; nothing hw grants changes that
-      if (current === GITHUB_PERMISSION[wanted]) return null;
-      if (current === 'none' && mine.length === 0) return null;
+      if (current === GITHUB_PERMISSION[wanted] && (wanted !== 'none' || mine.length === 0)) return null;
+      if (wanted !== 'none' && current === 'none' && mine.length === 0) return null;
       await Promise.all(mine.map(inv => this._githubClient.deleteRepoInvitation(owner, repo, inv.id)));
-      await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
+      if (wanted === 'none') {
+        if (current !== 'none') await this._githubClient.removeCollaborator(owner, repo, github_user);
+      } else {
+        await this._githubClient.addCollaborator(owner, repo, github_user, wanted);
+      }
       return { github_user, permission: wanted };
     }));
     return {

@@ -35,9 +35,9 @@ function results(addsPassing) {
 
 // In-memory stand-in for the workspace API, so the page is exercised end to
 // end without git, Docker or GitHub.
-async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] }, mainClasses = null } = {}) {
+async function mockWorkspace(page, { cloned = true, locked = false, solution = false, feedback = { reviews: [], comments: [] }, mainClasses = null, timed = null } = {}) {
   const state = {
-    cloned, activity: [],
+    cloned, timed, activity: [], started: 0, submitted: 0,
     files: { 'src/Q1.java': 'class Q1 {}\n', 'src/Q1Test.java': 'class Q1Test {}\n' },
     committed: { 'src/Q1.java': 'class Q1 {}\n' },
     saves: [], commits: [], programRuns: [],
@@ -54,8 +54,19 @@ async function mockWorkspace(page, { cloned = true, locked = false, solution = f
     editableFiles: ['src/Q1.java'], changes: changes(), behind: 0, headSha: state.history[0].sha,
     // Fixed list if given, else follows whether the saved Q1.java has a main.
     mainClasses: mainClasses ?? (state.files['src/Q1.java'].includes('static void main') ? [{ path: 'src/Q1.java', className: 'Q1' }] : []),
+    timed: state.timed,
   } }));
   await page.route(`${BASE}/activity`, route => { state.activity.push(route.request().postDataJSON()); return route.fulfill({ json: { recorded: true } }); });
+  await page.route(`${BASE}/start`, route => {
+    state.started++;
+    state.timed = { ...state.timed, phase: 'in_progress', startedAt: new Date().toISOString(), remainingMs: state.timed.limitMinutes * 60 * 1000 };
+    return route.fulfill({ json: { started: true, timed: state.timed } });
+  });
+  await page.route(`${BASE}/submit`, route => {
+    state.submitted++;
+    state.timed = { ...state.timed, phase: 'ended', remainingMs: null, submittedAt: new Date().toISOString(), submitSha: 'e'.repeat(40) };
+    return route.fulfill({ json: { submitted: true, timed: state.timed } });
+  });
   await page.route(`${BASE}/clone`, route => { state.cloned = true; return route.fulfill({ json: { cloned: true } }); });
   await page.route(`${BASE}/tree`, route => route.fulfill({ json: { tree: TREE } }));
   await page.route(`${BASE}/file?*`, route => {
@@ -506,3 +517,46 @@ test('text copied inside the workspace can be pasted', async ({ page }) => {
   await expect(page.locator('#notice')).not.toContainText('Pasting from outside');
 });
 
+const TIMED = { phase: 'ready', opensAt: '2026-01-01T00:00:00Z', closesAt: '2099-01-01T00:00:00Z', limitMinutes: 60, startedAt: null, endsAt: null, remainingMs: null, submittedAt: null, submitSha: null };
+
+test('timed assignments start on a second click and show a countdown', async ({ page }) => {
+  const state = await mockWorkspace(page, { timed: TIMED });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('.timed-gate')).toContainText('60 minutes');
+  await expect(page.locator('#editor-path')).toHaveCount(0);
+
+  const start = page.locator('#start-btn');
+  await start.click();
+  await expect(start).toContainText('Start now');
+  expect(state.started).toBe(0);
+  await start.click();
+
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  expect(state.started).toBe(1);
+  await expect(page.locator('#timer')).toHaveText(/^(60:00|59:5\d) left$/);
+  await expect(page.locator('#timer')).not.toHaveClass(/warn|urgent/);
+
+  const submit = page.locator('#submit-btn');
+  await submit.click();
+  await expect(submit).toHaveText('Click again to end and submit');
+  await submit.click();
+  await expect(page.locator('#notice')).toContainText('Your work was submitted');
+  await expect(page.locator('#notice')).toContainText('eeeeeee');
+  expect(state.submitted).toBe(1);
+  await expect(page.locator('#submit-btn')).toBeHidden();
+});
+
+test('a timed attempt near its end shows the urgent countdown', async ({ page }) => {
+  await mockWorkspace(page, { timed: { ...TIMED, phase: 'in_progress', startedAt: '2026-12-01T00:00:00Z', remainingMs: 90 * 1000 } });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+  await expect(page.locator('#timer')).toHaveClass(/urgent/);
+  await expect(page.locator('#timer')).toHaveText(/^1:[23]\d left$/);
+});
+
+test('timed assignments that have not opened show when they open', async ({ page }) => {
+  await mockWorkspace(page, { timed: { ...TIMED, phase: 'not_open', opensAt: '2099-01-01T00:00:00Z' } });
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('.timed-gate')).toContainText('It opens');
+  await expect(page.locator('#start-btn')).toHaveCount(0);
+});

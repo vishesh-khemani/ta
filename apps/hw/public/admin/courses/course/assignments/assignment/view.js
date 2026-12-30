@@ -83,24 +83,50 @@ export class AssignmentDetailView {
   }
 
   _renderSettings(a) {
+    const timed = !!a.time_limit_minutes;
     return `
       <section class="settings-section" aria-labelledby="settings-heading">
         <h2 id="settings-heading">Academic integrity</h2>
         <label class="setting-row">
-          <input type="checkbox" id="workspace-only-cb"${a.workspace_only ? ' checked' : ''}>
+          <input type="checkbox" id="workspace-only-cb"${a.workspace_only || timed ? ' checked' : ''}${timed ? ' disabled' : ''}>
           <span><strong>Workspace only.</strong> Students get read-only repos on GitHub and change their code only in the hw workspace, which blocks pasting from outside it.</span>
         </label>
+        <fieldset class="timing">
+          <legend>Timed</legend>
+          <label>Opens <input type="datetime-local" id="opens-at" value="${escapeHtml(toLocalInput(a.opens_at))}"></label>
+          <label>Closes <input type="datetime-local" id="closes-at" value="${escapeHtml(toLocalInput(a.closes_at))}"></label>
+          <label>Time limit <input type="number" id="time-limit" min="1" step="1" value="${a.time_limit_minutes ?? ''}"> minutes</label>
+          <p class="hint">Leave all three empty for an untimed assignment. A student's time starts when they press <em>Start</em> in the workspace and ends after the time limit or at the close, whichever comes first; their saved work is then committed for them. Timed assignments are workspace only, and students can't open their repo on GitHub until their time is up.</p>
+        </fieldset>
         <div class="settings-actions"><button id="save-settings-btn">Save settings</button><span id="settings-result" role="status"></span></div>
       </section>`;
   }
 
   onSaveSettings(fn) {
     document.getElementById('save-settings-btn')?.addEventListener('click', fn);
+    const limit = document.getElementById('time-limit');
+    const cb = document.getElementById('workspace-only-cb');
+    limit?.addEventListener('input', () => {
+      // A timed assignment is always workspace only.
+      const timed = limit.value.trim() !== '';
+      if (timed) cb.checked = true;
+      cb.disabled = timed;
+    });
   }
 
-  // { workspace_only }.
+  // { workspace_only, opens_at, closes_at, time_limit_minutes }, or { error }.
   readSettings() {
-    return { workspace_only: document.getElementById('workspace-only-cb').checked };
+    const opens = document.getElementById('opens-at').value;
+    const closes = document.getElementById('closes-at').value;
+    const limitText = document.getElementById('time-limit').value.trim();
+    const limit = limitText === '' ? null : Number(limitText);
+    if (limit !== null && !Number.isInteger(limit)) return { error: 'The time limit must be a whole number of minutes.' };
+    return {
+      workspace_only: document.getElementById('workspace-only-cb').checked,
+      opens_at: opens ? new Date(opens).toISOString() : null,
+      closes_at: closes ? new Date(closes).toISOString() : null,
+      time_limit_minutes: limit,
+    };
   }
 
   setSettingsLoading(loading) {
@@ -423,6 +449,14 @@ function formatAccess({ access, invite }) {
   if (invite === 'expired') return '<span class="access-bad" title="GitHub invitations expire after 7 days">Invite expired</span>';
   if (access === 'none') return '<span class="access-bad" title="No access and no invitation (declined, or never invited)">No access</span>';
   return '<span class="none">-</span>';
+}
+
+// An ISO time as a datetime-local input value, in the browser's time zone.
+function toLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function formatRole(role) {

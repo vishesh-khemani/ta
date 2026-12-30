@@ -8,6 +8,17 @@ const AUTORUN_KEY = 'hw.workspace.autorun';
 const SOLUTION_KEY = 'hw.workspace.showSolution';
 const DIFF_DEBOUNCE_MS = 150;
 const ACTIVITY_FLUSH_MS = 60 * 1000;
+// Timed assignments: autosave this often while there are unsaved edits, and
+// once more just before time runs out.
+const TIMED_AUTOSAVE_MS = 30 * 1000;
+const FINAL_SAVE_MS = 10 * 1000;
+
+function formatRemaining(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  const pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
 
 function readAutorun() {
   try { return localStorage.getItem(AUTORUN_KEY) === '1'; } catch { return false; }
@@ -56,6 +67,19 @@ class WorkspaceController {
       this._view.renderMessage(err.message, { error: true });
       return;
     }
+    const timed = this._status.timed;
+    if (timed && !timed.startedAt && !this._status.asAdmin) {
+      this._view.renderTimedGate(timed, async () => {
+        await this._model.start();
+        location.reload();
+      });
+      // Show Start once it opens, without a manual reload.
+      if (timed.phase === 'not_open') {
+        const wait = Date.parse(timed.opensAt) - Date.now();
+        if (wait < 24 * 60 * 60 * 1000) setTimeout(() => location.reload(), Math.max(wait, 0) + 1000);
+      }
+      return;
+    }
     if (!this._status.cloned) {
       this._view.renderNotCloned({ asAdmin: this._status.asAdmin }, async () => {
         await this._model.clone();
@@ -95,6 +119,7 @@ class WorkspaceController {
     });
     this._view.setSolutionVisible(this._status.solutionAvailable && this._showSolution);
     if (this._status.writable && !this._status.asAdmin) this._watchEdits();
+    if (this._status.timed && !this._status.asAdmin) this._watchTime();
     this._view.setMainClasses(this._status.mainClasses ?? []);
     if (this._status.asAdmin) {
       this._view.showNotice(`You're viewing ${this._status.githubUser}'s workspace as an admin. It's read-only, and your test runs aren't saved to their history.`);
@@ -129,6 +154,62 @@ class WorkspaceController {
       onCopy: text => clipboard.record(text),
       onBlocked: info => this._onPasteBlocked(info),
     });
+  }
+
+  // The countdown, autosaves, and the end of a timed attempt. The time left
+  // comes from the server, so the student's own clock doesn't matter.
+  _watchTime() {
+    const timed = this._status.timed;
+    if (timed.phase === 'ended') return this._showTimeUp();
+    const endsAt = performance.now() + timed.remainingMs;
+    this._view.showSubmitNow(() => this._submitNow());
+    let finalSaved = false;
+    const tick = async () => {
+      const left = endsAt - performance.now();
+      const level = left <= 2 * 60 * 1000 ? 'urgent' : left <= 10 * 60 * 1000 ? 'warn' : '';
+      this._view.renderTimer(`${formatRemaining(left)} left`, level);
+      if (left <= FINAL_SAVE_MS && !finalSaved) {
+        finalSaved = true;
+        await this._save({ autorun: false });
+      }
+      if (left <= 0) {
+        clearInterval(this._timerTick);
+        clearInterval(this._autosave);
+        await this._save({ autorun: false });
+        location.reload();
+      }
+    };
+    this._timerTick = setInterval(tick, 1000);
+    this._autosave = setInterval(() => { if (this._isDirty()) this._save({ autorun: false }); }, TIMED_AUTOSAVE_MS);
+    tick();
+  }
+
+  async _submitNow() {
+    if (!(await this._save({ autorun: false }))) return;
+    try {
+      await this._model.submit();
+      location.reload();
+    } catch (err) {
+      this._view.showNotice(`Couldn't submit: ${err.message}`, { error: true });
+    }
+  }
+
+  // After the end: say whether the work is committed yet, checking until it is.
+  _showTimeUp() {
+    const { submittedAt, submitSha } = this._status.timed;
+    this._view.renderTimer(null);
+    if (submittedAt) {
+      const at = new Date(submittedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      this._view.showNotice(`Time is up. Your work was submitted at ${at}${submitSha ? ` (commit ${submitSha.slice(0, 7)})` : ''}.`);
+      return;
+    }
+    this._view.showNotice('Time is up. Your saved work is being committed…');
+    setTimeout(async () => {
+      try {
+        await this._loadStatus();
+      } catch { /* try again next time */ }
+      this._showTimeUp();
+    }, 10 * 1000);
   }
 
   // Sends the counts so far; on failure they're kept for the next try.
@@ -225,6 +306,7 @@ class WorkspaceController {
       changes: (this._status.changes ?? []).length,
       behind: this._status.behind,
       editableCount: this._status.editableFiles.length,
+      timeUp: this._status.timed?.phase === 'ended',
     });
   }
 
