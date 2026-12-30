@@ -316,6 +316,11 @@ export class WorkspaceView {
     }
   }
 
+  // Blocks pasting into the editor from outside the workspace (see clipboard.js).
+  setPasteGuard(guard) {
+    this._editor?.setPasteGuard(guard);
+  }
+
   showNotice(text, { error = false } = {}) {
     document.getElementById('notice').innerHTML = text
       ? `<p class="notice${error ? ' error' : ''}">${escapeHtml(text)}</p>`

@@ -51,6 +51,10 @@ export const TEMPLATES = {
 };
 
 const PLAIN_KEY = 'codeEditor.plain';
+// Typing inserts a character or two per change (an input method a word).
+// Anything longer arriving as "typing" came from elsewhere, e.g. a
+// middle-click paste on Linux, so the paste guard treats it as a paste.
+const MAX_TYPED_INSERT = 40;
 const DIFF_GUTTER = 'cm-diff-gutter';
 
 // Plain-text mode swaps CodeMirror for the native textarea, which every screen
@@ -69,6 +73,16 @@ function labelFor(textarea) {
   return label?.textContent.trim() || textarea.getAttribute('aria-label') || 'Code editor';
 }
 
+function pasteInfo(text) {
+  return { chars: text.length, lines: text ? text.split('\n').length : 0 };
+}
+
+// What a copy or cut takes: the selection, or with nothing selected the
+// whole line (CodeMirror's line-wise copy).
+function copiedText(cm) {
+  return cm.somethingSelected() ? cm.getSelection() : cm.getLine(cm.getCursor().line) ?? '';
+}
+
 export class CodeEditor {
   // onRun: called on Shift-Enter. resizable: adds a drag handle (mouse only).
   // plainToggle: shows a "Plain text editor" checkbox before the editor.
@@ -77,6 +91,7 @@ export class CodeEditor {
     this._textarea = textarea;
     this._resizable = resizable;
     this._changeFns = [];
+    this._pasteGuard = null;
     this._readOnly = false;
     this._label = labelFor(textarea);
     this._options = {
@@ -108,6 +123,16 @@ export class CodeEditor {
       },
     };
     textarea.addEventListener('input', () => { if (!this._editor) this._emitChange(); });
+    // The paste guard covers the plain textarea too.
+    for (const type of ['paste', 'drop']) {
+      textarea.addEventListener(type, e => {
+        if (this._editor || !this._pasteGuard || textarea.readOnly) return;
+        const text = type === 'paste' ? e.clipboardData?.getData('text/plain') ?? '' : e.dataTransfer?.getData('text/plain') ?? '';
+        if (this._pasteGuard.isAllowed(text)) return;
+        e.preventDefault();
+        this._pasteGuard.onBlocked(pasteInfo(text));
+      });
+    }
     textarea.addEventListener('keydown', e => {
       if (!this._editor && e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onRun?.(); }
     });
@@ -147,6 +172,11 @@ export class CodeEditor {
       readOnly: this._readOnly,
     });
     this._editor.on('change', () => this._emitChange());
+    this._editor.on('beforeChange', (cm, change) => this._guardChange(change));
+    // Copies and drags out of this editor are the workspace's own text.
+    for (const type of ['copy', 'cut', 'dragstart']) {
+      this._editor.on(type, cm => this._pasteGuard?.onCopy?.(copiedText(cm)));
+    }
     if (this._resizable) this._initResize();
     this._applyDiffMarks();
   }
@@ -166,6 +196,19 @@ export class CodeEditor {
   _fitPlain() {
     const lines = this._textarea.value.split('\n').length;
     this._textarea.rows = Math.max(8, Math.min(lines + 1, 30));
+  }
+
+  // Pasted or dropped text (or a long "typed" insert) that the guard doesn't
+  // allow is dropped before it reaches the document.
+  _guardChange(change) {
+    const guard = this._pasteGuard;
+    if (!guard || this._readOnly) return;
+    const text = change.text.join('\n');
+    const pasted = change.origin === 'paste' || change.origin === 'drop'
+      || ((change.origin === '+input' || change.origin === '*compose') && text.length > MAX_TYPED_INSERT);
+    if (!pasted || guard.isAllowed(text)) return;
+    change.cancel();
+    guard.onBlocked(pasteInfo(text));
   }
 
   _emitChange() {
@@ -212,6 +255,12 @@ export class CodeEditor {
   }
 
   onChange(fn) { this._changeFns.push(fn); }
+
+  // Blocks pasting and dropping text the guard doesn't allow, or null to
+  // allow everything. guard: { isAllowed(text) -> bool, onBlocked({ chars,
+  // lines }), onCopy?(text) } - onCopy hears text copied, cut or dragged out
+  // of this editor.
+  setPasteGuard(guard) { this._pasteGuard = guard; }
 
   // Switches highlighting. Fills an empty editor with the language's skeleton;
   // an untouched skeleton is swapped (or cleared) for the new language.

@@ -1,6 +1,7 @@
 import { CodeEditor } from '/codeEditor.js';
 import { WorkspaceModel } from '../model.js';
 import { modeFor } from '../view.js';
+import { makeWorkspaceClipboard, recordPageCopies } from '../clipboard.js';
 
 // Read-only view of one workspace file (or the solution's copy, with
 // source=solution) in its own window. Reloads when the window regains focus,
@@ -15,6 +16,13 @@ const model = new WorkspaceModel(assignmentId, user);
 const editor = new CodeEditor(document.getElementById('viewer-editor'));
 editor.setReadOnly(true);
 editor.setMode(modeFor(path));
+// Copying from the student's own file here may be pasted back in the
+// workspace; the solution's text may not.
+if (!solution && !user && Number.isFinite(assignmentId)) {
+  const clipboard = makeWorkspaceClipboard(assignmentId);
+  recordPageCopies(clipboard);
+  editor.setPasteGuard({ isAllowed: () => true, onBlocked: () => {}, onCopy: text => clipboard.record(text) });
+}
 
 const label = document.getElementById('viewer-label');
 label.textContent = solution ? 'Solution' : user ? `${user} · read-only` : 'Read-only';

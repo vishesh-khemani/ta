@@ -168,6 +168,12 @@ These settings are on the admin assignment page under *Academic integrity*. Toge
 
 Students normally get `push` on their repo, so they can write code anywhere (an IDE with an assistant, a chatbot) and push it. With *Workspace only* on, students get `pull` instead, and the workspace, which commits with `GITHUB_TOKEN`, is the only way to commit. The solution user and collaborators keep `push`. Changing the setting on a `PREVIEW` or `PUBLISHED` assignment updates every student's permission and replaces their pending invitations at the new level; the page shows how many were updated and how many failed (resending invites fixes those). The student home page says pushing from their own computer is turned off.
 
+### Paste blocking
+
+In a student's writable workspace, the editor refuses pastes and drops of text that wasn't copied inside the workspace, and says so. Text copied or cut in the workspace's editor or file viewer windows (not the solution pane) is remembered in `localStorage` (`hw-clip:<assignment>`, the last 20 copies), and pasting it back works. Pastes of 40 characters or fewer always go through.
+
+Limitations: the paste check runs in the browser, so it can be defeated (devtools, extensions, or retyping code from another screen).
+
 ## Tests
 
 Unit tests (picked up by the pre-commit hook):

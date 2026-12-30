@@ -444,3 +444,55 @@ test('changed lines are marked against the latest commit, or an earlier one', as
   await expect(page.locator('.cm-diff-mark')).toHaveCount(0);
   await expect(page.locator('.tree-mark.modified')).toHaveCount(0);
 });
+
+// Pastes text into the workspace editor the way a browser does, through a
+// paste event on CodeMirror's hidden input.
+function pasteInto(page, text) {
+  return page.evaluate(t => {
+    const input = document.querySelector('.CodeMirror').CodeMirror.getInputField();
+    const data = new DataTransfer();
+    data.setData('text/plain', t);
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
+
+const editorValue = page => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+
+test('pasting from outside the workspace is blocked', async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto('/workspace/?assignment=2');
+  await expect(page.locator('#editor-path')).toHaveText('src/Q1.java');
+
+  await page.locator('.CodeMirror').click();
+  await pasteInto(page, 'int add(int a, int b) { return a + b; } // from a chatbot\n');
+  await expect(page.locator('#notice')).toContainText('Pasting from outside the workspace is turned off');
+  expect(await editorValue(page)).toBe('class Q1 {}\n');
+
+  // A short paste (an identifier) still goes through.
+  await pasteInto(page, 'add');
+  expect(await editorValue(page)).toContain('add');
+
+});
+
+test('text copied inside the workspace can be pasted', async ({ page }) => {
+  const state = await mockWorkspace(page);
+  state.files['src/Q1Test.java'] = 'class Q1Test {}\n// helper: int twice(int x) { return x + x; }\n';
+  await page.goto('/workspace/?assignment=2');
+  await page.locator('.tree-file-name[data-path="src/Q1Test.java"]').click();
+  await expect(page.locator('#readonly-banner')).toBeVisible();
+  const line = '// helper: int twice(int x) { return x + x; }';
+  await page.evaluate(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror;
+    cm.setSelection({ line: 1, ch: 0 }, { line: 1, ch: cm.getLine(1).length });
+    const data = new DataTransfer();
+    cm.getInputField().dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+
+  await page.locator('.tree-file-name[data-path="src/Q1.java"]').click();
+  await expect(page.locator('#readonly-banner')).toBeHidden();
+  await page.locator('.CodeMirror').click();
+  await pasteInto(page, line);
+  expect(await editorValue(page)).toContain(line);
+  await expect(page.locator('#notice')).not.toContainText('Pasting from outside');
+});
+

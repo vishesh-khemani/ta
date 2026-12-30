@@ -1,6 +1,7 @@
 import { WorkspaceModel } from './model.js';
 import { WorkspaceView } from './view.js';
 import { diffLines } from '/lineDiff.js';
+import { makeWorkspaceClipboard, recordPageCopies } from './clipboard.js';
 
 const AUTORUN_KEY = 'hw.workspace.autorun';
 const SOLUTION_KEY = 'hw.workspace.showSolution';
@@ -89,6 +90,7 @@ class WorkspaceController {
       onCommit: () => this._commit(),
     });
     this._view.setSolutionVisible(this._status.solutionAvailable && this._showSolution);
+    if (this._status.writable && !this._status.asAdmin) this._watchEdits();
     this._view.setMainClasses(this._status.mainClasses ?? []);
     if (this._status.asAdmin) {
       this._view.showNotice(`You're viewing ${this._status.githubUser}'s workspace as an admin. It's read-only, and your test runs aren't saved to their history.`);
@@ -103,6 +105,22 @@ class WorkspaceController {
     this._loadGraderFeedback();
     const first = this._status.editableFiles[0];
     if (first) await this._openFile(first);
+  }
+
+  // Pasting is allowed only for text copied inside the workspace (see clipboard.js).
+  _watchEdits() {
+    const clipboard = makeWorkspaceClipboard(this._assignmentId);
+    recordPageCopies(clipboard, { ignore: '#solution-pane' });
+    this._view.setPasteGuard({
+      isAllowed: text => clipboard.isAllowed(text),
+      onCopy: text => clipboard.record(text),
+      onBlocked: info => this._onPasteBlocked(info),
+    });
+  }
+
+  _onPasteBlocked({ chars, lines }) {
+    const size = lines > 1 ? `${lines} lines` : `${chars} characters`;
+    this._view.showNotice(`Pasting from outside the workspace is turned off for this course (${size} not pasted). You can paste text you copied inside the workspace.`, { error: true });
   }
 
   _runFromLatest(latest) {

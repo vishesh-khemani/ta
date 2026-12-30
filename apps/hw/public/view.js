@@ -63,7 +63,7 @@ export class View {
     // Workspace-only assignments are done in the workspace, so a GitHub
     // invitation (for read access) isn't worth nagging about.
     function modeNote(a) {
-      if (a.workspace_only) return '<div class="mode-note">Work on this assignment in the workspace. Pushing from your own computer is turned off.</div>';
+      if (a.workspace_only) return '<div class="mode-note">Work on this assignment in the workspace. Pushing from your own computer is turned off, and so is pasting code from outside the workspace.</div>';
       return '';
     }
 

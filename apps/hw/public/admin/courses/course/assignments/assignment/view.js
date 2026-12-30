@@ -88,7 +88,7 @@ export class AssignmentDetailView {
         <h2 id="settings-heading">Academic integrity</h2>
         <label class="setting-row">
           <input type="checkbox" id="workspace-only-cb"${a.workspace_only ? ' checked' : ''}>
-          <span><strong>Workspace only.</strong> Students get read-only repos on GitHub and change their code only in the hw workspace.</span>
+          <span><strong>Workspace only.</strong> Students get read-only repos on GitHub and change their code only in the hw workspace, which blocks pasting from outside it.</span>
         </label>
         <div class="settings-actions"><button id="save-settings-btn">Save settings</button><span id="settings-result" role="status"></span></div>
       </section>`;
